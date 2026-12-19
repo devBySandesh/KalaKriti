@@ -50,7 +50,7 @@ export function PipelineSection({
                     <h3 className="mt-3 text-base font-medium text-ink">{s.title}</h3>
                     <p className="mt-2 text-sm leading-relaxed text-ink-soft">{s.body}</p>
                   </div>
-                  <p className="mt-6 border-t border-rule pt-3 font-mono text-xs text-ink-muted tabular-nums">
+                  <p className="mt-6 border-t border-rule pt-3 text-xs font-medium text-ink-muted">
                     {s.tag}
                   </p>
                 </div>
@@ -61,7 +61,7 @@ export function PipelineSection({
 
         <div className="mt-6 rounded-xl bg-ink px-6 py-5 text-paper-card">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className="font-mono text-xs font-medium text-copper-on-ink tabular-nums">
+            <span className="text-xs font-semibold text-copper-on-ink">
               {copy.resultLead}
             </span>
             <span className="font-medium text-verdict-ok">{copy.verdictLabels.demonstrated}</span>
@@ -78,7 +78,7 @@ export function PipelineSection({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-6">
-          <p className="font-mono text-xs text-ink-muted tabular-nums">{copy.pipelineNote}</p>
+          <p className="text-sm text-ink-soft">{copy.pipelineNote}</p>
           <button
             type="button"
             onClick={onOpenWorkspace}
