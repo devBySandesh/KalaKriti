@@ -1287,10 +1287,10 @@ export function KalaKritiWorkspace({
 
               {/* Right 5-step session loop summary */}
               <div className="rounded-xl border border-rule bg-paper-card p-6 lg:col-span-5">
-                <p className="font-mono text-xs font-medium text-vector">Session loop · 2 AI calls total</p>
+                <p className="font-mono text-xs font-medium text-vector">How your session works · 5 quick steps</p>
                 <ol className="mt-4 space-y-3 text-sm leading-relaxed text-ink-soft">
                   <li>
-                    <span className="font-semibold text-ink">1. Extract:</span> Gemini reads mechanics values (angles,
+                    <span className="font-semibold text-ink">1. Read:</span> KalaKriti reads mechanics values (angles,
                     mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
                     without inventing missing numbers.
                   </li>
@@ -1299,8 +1299,8 @@ export function KalaKritiWorkspace({
                     choose “Assume frictionless”.
                   </li>
                   <li>
-                    <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction before
-                    running live Matter.js physics (0 AI calls).
+                    <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction, then
+                    press play to see the physics react live.
                   </li>
                   <li>
                     <span className="font-semibold text-ink">4. Teach Back:</span> Type or speak your reasoning in
@@ -2307,7 +2307,7 @@ export function KalaKritiWorkspace({
                   </h3>
                   <p className="mt-1 text-xs text-ink-muted">
                     {isOutcomeRevealed
-                      ? 'Adjust any slider to test your intuition — zero AI calls while simulating.'
+                      ? 'Adjust any slider to test your intuition — updates happen instantaneously as you explore.'
                       : predictionCopy.confirmedParamsHint}
                   </p>
                 </div>

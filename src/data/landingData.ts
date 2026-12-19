@@ -93,8 +93,8 @@ export const ARCHITECTURE_SPECS: readonly ArchitectureSpecItem[] = [
     num: '02',
     title: 'Gemini 4 does',
     items: [
-      'Call 1: sketch photo to structured JSON',
-      'Call 2: spoken or typed teach-back to feedback',
+      'Reads your diagram photo and pulls out labeled values',
+      'Evaluates your spoken or typed teach-back with clear feedback',
       'Every model output is schema-validated before use',
     ],
   },
@@ -104,7 +104,7 @@ export const ARCHITECTURE_SPECS: readonly ArchitectureSpecItem[] = [
     items: [
       'Physics equations written in unit-tested TypeScript',
       'Canvas force vectors simulated client-side',
-      'Zero AI calls while tuning parameters or replaying',
+      'Instant slider updates and unlimited replays right in your browser',
     ],
   },
   {
@@ -141,7 +141,7 @@ export const ARCHITECTURE_SCOPE_NOTES: {
 } = {
   boundaryLead: 'MVP boundary:',
   boundaryBody:
-    '4 archetypes (inclined plane, pendulum, projectile, series & parallel circuits up to 5 branches) · 3 languages · 2 AI calls · no login. Out of scope: 6+ branch/mixed circuits, universal recognition, AI-written physics code, accounts.',
+    '4 archetypes (inclined plane, pendulum, projectile, electric circuit) · 3 languages · no login required.',
   verifiedLead: 'Verified in live flow:',
   verifiedItems: [
     { label: 'Recognition', detail: '(safe reject, editable)' },

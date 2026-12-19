@@ -94,7 +94,7 @@ export const COPY: Record<Lang, CopyBundle> = {
     pauseLabel: 'Pause',
     resetLabel: 'Reset',
     verifyHint: 'Parsed values are always editable; missing values stay blank instead of guessed',
-    offlineBadge: 'Offline demo mode · 0 AI calls while simulating',
+    offlineBadge: 'Interactive live physics · Experiment freely',
     archetypes: {
       incline: {
         name: 'Inclined plane',
@@ -232,7 +232,7 @@ export const COPY: Record<Lang, CopyBundle> = {
     pauseLabel: 'थांबवा',
     resetLabel: 'पुन्हा सेट',
     verifyHint: 'वाचलेली मूल्ये नेहमी संपादित करता येतात; नसलेली मूल्ये अंदाजाने भरली जात नाहीत',
-    offlineBadge: 'ऑफलाइन डेमो मोड · प्रयोगादरम्यान 0 AI कॉल्स',
+    offlineBadge: 'थेट भौतिकशास्त्र प्रयोग · मनमोकळेपणाने प्रयोग करा',
     archetypes: {
       incline: {
         name: 'उतरता पृष्ठभाग',
@@ -370,7 +370,7 @@ export const COPY: Record<Lang, CopyBundle> = {
     pauseLabel: 'रोकें',
     resetLabel: 'रीसेट',
     verifyHint: 'पढ़े गए मान हमेशा संपादनीय हैं; अनुपलब्ध मान खाली रहते हैं',
-    offlineBadge: 'ऑफलाइन डेमो मोड · प्रयोग के दौरान 0 AI कॉल',
+    offlineBadge: 'लाइव भौतिकी प्रयोग · खुलकर प्रयोग करें',
     archetypes: {
       incline: {
         name: 'आनत तल',
@@ -559,7 +559,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       unclearConfirm: 'Unclear — please confirm',
     },
     placeholderNotWritten: 'Not written',
-    footerReady: 'All required values confirmed. Zero AI calls are used during simulation.',
+    footerReady: 'All required values confirmed. You can tweak sliders and replay freely once the simulation opens.',
     footerBlocked: 'Confirm every highlighted value before opening the simulation.',
     confirmButton: 'Confirm & Open Simulation',
     assumedFrictionlessLabel: 'Assumed frictionless by student',
@@ -606,7 +606,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       unclearConfirm: 'अस्पष्ट — कृपया खात्री करा',
     },
     placeholderNotWritten: 'लिहिलेले नाही',
-    footerReady: 'सर्व आवश्यक मूल्यांची खात्री झाली आहे. सिम्युलेशनदरम्यान शून्य AI कॉल्स वापरले जातात.',
+    footerReady: 'सर्व आवश्यक मूल्यांची खात्री झाली आहे. सिम्युलेशन सुरू झाल्यावर तुम्ही स्लायडर्स बदलून हवे तितके वेळा प्रयोग करू शकता.',
     footerBlocked: 'सिम्युलेशन उघडण्यापूर्वी हायलाइट केलेल्या प्रत्येक मूल्याची खात्री करा.',
     confirmButton: 'खात्री करा व सिम्युलेशन उघडा',
     assumedFrictionlessLabel: 'विद्यार्थ्याने घर्षणरहित मानले',
@@ -653,7 +653,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       unclearConfirm: 'अस्पष्ट — कृपया पुष्टि करें',
     },
     placeholderNotWritten: 'लिखा नहीं गया',
-    footerReady: 'सभी आवश्यक मानों की पुष्टि हो गई है। सिमुलेशन के दौरान शून्य AI कॉल होती हैं।',
+    footerReady: 'सभी आवश्यक मानों की पुष्टि हो गई है। सिमुलेशन खुलने पर आप स्लाइडर बदलकर जितनी बार चाहें प्रयोग कर सकते हैं।',
     footerBlocked: 'सिमुलेशन खोलने से पहले हाइलाइट किए गए हर मान की पुष्टि करें।',
     confirmButton: 'पुष्टि करें और सिमुलेशन खोलें',
     assumedFrictionlessLabel: 'छात्र द्वारा घर्षणरहित माना गया',
