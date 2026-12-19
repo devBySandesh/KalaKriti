@@ -76,7 +76,7 @@ export const COPY: Record<Lang, CopyBundle> = {
     heroGapLead: 'The gap:',
     heroGapBody:
       'students memorize formulas, never see forces become motion, and nobody checks whether the idea landed',
-    heroMeta: 'No login · English · मराठी · हिंदी · Inclined plane · Pendulum · Projectile motion',
+    heroMeta: 'No login · English · मराठी · हिंदी · Inclined plane · Pendulum · Projectile motion · Electric circuit',
     heroCta: 'Try live sandbox',
     heroSecondaryCta: 'See how it works',
     loopItems: [
@@ -214,7 +214,7 @@ export const COPY: Record<Lang, CopyBundle> = {
     heroGapLead: 'खरी अडचण:',
     heroGapBody:
       'विद्यार्थी सूत्रे पाठ करतात, बलांमुळे गती कशी निर्माण होते ते पाहत नाहीत आणि संकल्पना समजली का हे कोणीही तपासत नाही',
-    heroMeta: 'लॉगिन नाही · English · मराठी · हिंदी · उतरता पृष्ठभाग · लंबक · प्रक्षेप्य गती',
+    heroMeta: 'लॉगिन नाही · English · मराठी · हिंदी · उतरता पृष्ठभाग · लंबक · प्रक्षेप्य गती · विद्युत परिपथ',
     heroCta: 'थेट प्रयोग करून पहा',
     heroSecondaryCta: 'हे कसे चालते',
     loopItems: [
@@ -352,7 +352,7 @@ export const COPY: Record<Lang, CopyBundle> = {
     heroGapLead: 'असली कमी:',
     heroGapBody:
       'छात्र सूत्र रट लेते हैं, बलों को गति बनते नहीं देखते, और कोई नहीं जाँचता कि विचार सच में समझ आया या नहीं',
-    heroMeta: 'लॉगिन नहीं · English · मराठी · हिंदी · आनत तल · सरल लोलक · प्रक्षेप्य गति',
+    heroMeta: 'लॉगिन नहीं · English · मराठी · हिंदी · आनत तल · सरल लोलक · प्रक्षेप्य गति · विद्युत परिपथ',
     heroCta: 'लाइव सैंडबॉक्स चलाएं',
     heroSecondaryCta: 'यह कैसे काम करता है',
     loopItems: [
@@ -479,5 +479,298 @@ export const COPY: Record<Lang, CopyBundle> = {
     ctaButton: 'डेमो एक्सेस मांगें',
     ctaSuccess: 'धन्यवाद — अगले KalaKriti पायलट के लिए आपका अनुरोध दर्ज हो गया है',
     ctaError: 'मान्य ईमेल पता दर्ज करें',
+  },
+};
+
+export interface VerifyLocaleCopy {
+  stepKicker: string;
+  heading: string;
+  uploadDifferent: string;
+  ambiguousTitle: string;
+  unsupportedTitle: string;
+  unsupportedFallback: string;
+  chooseAnother: string;
+  geminiReadingPrefix: string;
+  confidenceLabel: string;
+  paramCol: string;
+  valueCol: string;
+  sourceCol: string;
+  diagramTypeRow: string;
+  archetypeLabels: Record<'inclined_plane' | 'simple_pendulum' | 'projectile' | 'electric_circuit', string>;
+  provenance: {
+    readFromDiagram: string;
+    editedByStudent: string;
+    enteredByStudent: string;
+    missingEnterValue: string;
+    missingSelectState: string;
+    unclearConfirm: string;
+  };
+  placeholderNotWritten: string;
+  footerReady: string;
+  footerBlocked: string;
+  confirmButton: string;
+  assumedFrictionlessLabel: string;
+  assumedUnitMassLabel: string;
+  assumedGroundLevelLabel: string;
+  voltageLabel: string;
+  resistanceLabel: string;
+  switchLabel: string;
+  switchOpen: string;
+  switchClosed: string;
+  invalidVoltage: string;
+  invalidResistance: string;
+  invalidSwitch: string;
+}
+
+export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
+  en: {
+    stepKicker: 'Step 2 of 5 · Verify Extracted Values',
+    heading: 'Confirm what Gemini read from your diagram',
+    uploadDifferent: 'Upload a different image',
+    ambiguousTitle: 'Diagram looks ambiguous',
+    unsupportedTitle: 'Diagram type not supported in this MVP',
+    unsupportedFallback:
+      'KalaKriti currently supports inclined plane, simple pendulum, projectile motion, and single-loop series electric circuit diagrams. Parallel circuits and other components are not supported yet.',
+    chooseAnother: 'Choose another image',
+    geminiReadingPrefix: 'Gemini reading',
+    confidenceLabel: 'Confidence',
+    paramCol: 'Parameter',
+    valueCol: 'Value',
+    sourceCol: 'Source',
+    diagramTypeRow: 'Diagram type',
+    archetypeLabels: {
+      inclined_plane: 'Inclined plane',
+      simple_pendulum: 'Simple pendulum',
+      projectile: 'Projectile motion',
+      electric_circuit: 'Electric circuit (series)',
+    },
+    provenance: {
+      readFromDiagram: 'Read from diagram',
+      editedByStudent: 'Edited by student',
+      enteredByStudent: 'Entered by student',
+      missingEnterValue: 'Missing — enter value',
+      missingSelectState: 'Missing, select state',
+      unclearConfirm: 'Unclear — please confirm',
+    },
+    placeholderNotWritten: 'Not written',
+    footerReady: 'All required values confirmed. Zero AI calls are used during simulation.',
+    footerBlocked: 'Confirm every highlighted value before opening the simulation.',
+    confirmButton: 'Confirm & Open Simulation',
+    assumedFrictionlessLabel: 'Assumed frictionless by student',
+    assumedUnitMassLabel: 'Assumed unit mass by student',
+    assumedGroundLevelLabel: 'Assumed ground level by student',
+    voltageLabel: 'Battery voltage (V)',
+    resistanceLabel: 'Total resistance (R)',
+    switchLabel: 'Switch state',
+    switchOpen: 'Open',
+    switchClosed: 'Closed',
+    invalidVoltage: 'Needs voltage (> 0–24 V)',
+    invalidResistance: 'Needs resistance (0.1–1000 Ω)',
+    invalidSwitch: 'Select Open or Closed',
+  },
+  mr: {
+    stepKicker: 'टप्पा 2 पैकी 5 · वाचलेल्या मूल्यांची पडताळणी',
+    heading: 'Gemini ने तुमच्या आकृतीतून काय वाचले ते तपासा',
+    uploadDifferent: 'दुसरी आकृती अपलोड करा',
+    ambiguousTitle: 'आकृती अस्पष्ट वाटत आहे',
+    unsupportedTitle: 'या MVP मध्ये हा आकृती प्रकार समर्थित नाही',
+    unsupportedFallback:
+      'KalaKriti सध्या उतरता पृष्ठभाग, साधा लंबक, प्रक्षेप्य गती आणि एकच लूप असलेला श्रेणी (series) विद्युत परिपथ यांना समर्थन देते. समांतर (parallel) परिपथ आणि इतर घटक समर्थित नाहीत.',
+    chooseAnother: 'दुसरी प्रतिमा निवडा',
+    geminiReadingPrefix: 'Gemini वाचन',
+    confidenceLabel: 'खात्री',
+    paramCol: 'घटक',
+    valueCol: 'मूल्य',
+    sourceCol: 'स्रोत',
+    diagramTypeRow: 'आकृतीचा प्रकार',
+    archetypeLabels: {
+      inclined_plane: 'उतरता पृष्ठभाग',
+      simple_pendulum: 'साधा लंबक',
+      projectile: 'प्रक्षेप्य गती',
+      electric_circuit: 'विद्युत परिपथ (श्रेणी)',
+    },
+    provenance: {
+      readFromDiagram: 'आकृतीतून वाचले',
+      editedByStudent: 'विद्यार्थ्याने बदलले',
+      enteredByStudent: 'विद्यार्थ्याने भरले',
+      missingEnterValue: 'गहाळ — मूल्य भरा',
+      missingSelectState: 'गहाळ — स्थिती निवडा',
+      unclearConfirm: 'अस्पष्ट — कृपया खात्री करा',
+    },
+    placeholderNotWritten: 'लिहिलेले नाही',
+    footerReady: 'सर्व आवश्यक मूल्यांची खात्री झाली आहे. सिम्युलेशनदरम्यान शून्य AI कॉल्स वापरले जातात.',
+    footerBlocked: 'सिम्युलेशन उघडण्यापूर्वी हायलाइट केलेल्या प्रत्येक मूल्याची खात्री करा.',
+    confirmButton: 'खात्री करा व सिम्युलेशन उघडा',
+    assumedFrictionlessLabel: 'विद्यार्थ्याने घर्षणरहित मानले',
+    assumedUnitMassLabel: 'विद्यार्थ्याने एकक वस्तुमान मानले',
+    assumedGroundLevelLabel: 'विद्यार्थ्याने जमिनीची पातळी मानली',
+    voltageLabel: 'बॅटरी व्होल्टेज (V)',
+    resistanceLabel: 'एकूण रोध (R)',
+    switchLabel: 'स्विच स्थिती',
+    switchOpen: 'उघडा',
+    switchClosed: 'बंद',
+    invalidVoltage: 'व्होल्टेज आवश्यक (> 0–24 V)',
+    invalidResistance: 'रोध आवश्यक (0.1–1000 Ω)',
+    invalidSwitch: 'उघडा किंवा बंद निवडा',
+  },
+  hi: {
+    stepKicker: 'चरण 2 / 5 · पढ़े गए मानों का सत्यापन',
+    heading: 'पुष्टि करें कि Gemini ने आपके आरेख से क्या पढ़ा',
+    uploadDifferent: 'दूसरी छवि अपलोड करें',
+    ambiguousTitle: 'आरेख अस्पष्ट लग रहा है',
+    unsupportedTitle: 'इस MVP में यह आरेख प्रकार समर्थित नहीं है',
+    unsupportedFallback:
+      'KalaKriti अभी आनत तल, सरल लोलक, प्रक्षेप्य गति और एकल-लूप श्रेणी (series) विद्युत परिपथ को समर्थन देता है। समांतर (parallel) परिपथ और अन्य घटक समर्थित नहीं हैं।',
+    chooseAnother: 'दूसरी छवि चुनें',
+    geminiReadingPrefix: 'Gemini पठन',
+    confidenceLabel: 'विश्वसनीयता',
+    paramCol: 'पैरामीटर',
+    valueCol: 'मान',
+    sourceCol: 'स्रोत',
+    diagramTypeRow: 'आरेख का प्रकार',
+    archetypeLabels: {
+      inclined_plane: 'आनत तल',
+      simple_pendulum: 'सरल लोलक',
+      projectile: 'प्रक्षेप्य गति',
+      electric_circuit: 'विद्युत परिपथ (श्रेणी)',
+    },
+    provenance: {
+      readFromDiagram: 'आरेख से पढ़ा गया',
+      editedByStudent: 'छात्र द्वारा संपादित',
+      enteredByStudent: 'छात्र द्वारा दर्ज',
+      missingEnterValue: 'अनुपस्थित — मान दर्ज करें',
+      missingSelectState: 'अनुपस्थित — स्थिति चुनें',
+      unclearConfirm: 'अस्पष्ट — कृपया पुष्टि करें',
+    },
+    placeholderNotWritten: 'लिखा नहीं गया',
+    footerReady: 'सभी आवश्यक मानों की पुष्टि हो गई है। सिमुलेशन के दौरान शून्य AI कॉल होती हैं।',
+    footerBlocked: 'सिमुलेशन खोलने से पहले हाइलाइट किए गए हर मान की पुष्टि करें।',
+    confirmButton: 'पुष्टि करें और सिमुलेशन खोलें',
+    assumedFrictionlessLabel: 'छात्र द्वारा घर्षणरहित माना गया',
+    assumedUnitMassLabel: 'छात्र द्वारा इकाई द्रव्यमान माना गया',
+    assumedGroundLevelLabel: 'छात्र द्वारा ज़मीन का स्तर माना गया',
+    voltageLabel: 'बैटरी वोल्टेज (V)',
+    resistanceLabel: 'कुल प्रतिरोध (R)',
+    switchLabel: 'स्विच की स्थिति',
+    switchOpen: 'खुला',
+    switchClosed: 'बंद',
+    invalidVoltage: 'वोल्टेज आवश्यक (> 0–24 V)',
+    invalidResistance: 'प्रतिरोध आवश्यक (0.1–1000 Ω)',
+    invalidSwitch: 'खुला या बंद चुनें',
+  },
+};
+
+export interface CircuitUiLocaleCopy {
+  statusPaused: string;
+  statusSwitchOpen: string;
+  statusCurrentFlowing: string;
+  statusPrePlay: string;
+  currentLabel: string;
+  powerLabel: string;
+  bulbStateLabel: string;
+  switchStateLabel: string;
+  bulbOn: string;
+  bulbOff: string;
+  switchOpen: string;
+  switchClosed: string;
+  loopTypeLabel: string;
+  loopTypeSeries: string;
+  voltageSliderLabel: string;
+  resistanceSliderLabel: string;
+  circuitSwitchLabel: string;
+  switchLockedHint: string;
+  teachBackPlaceholder: string;
+  extractFailed: string;
+  teachBackFailed: string;
+  batteryShortLabel: string;
+  resistorShortLabel: string;
+  bulbShortLabel: string;
+  switchShortLabel: string;
+}
+
+export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
+  en: {
+    statusPaused: 'Paused',
+    statusSwitchOpen: 'No current: switch open',
+    statusCurrentFlowing: 'Current flowing',
+    statusPrePlay: 'Predict & press Play to run',
+    currentLabel: 'Current (I = V/R)',
+    powerLabel: 'Power (P = V × I)',
+    bulbStateLabel: 'Bulb',
+    switchStateLabel: 'Switch',
+    bulbOn: 'On',
+    bulbOff: 'Off',
+    switchOpen: 'Open',
+    switchClosed: 'Closed',
+    loopTypeLabel: 'Loop type',
+    loopTypeSeries: 'Series loop',
+    voltageSliderLabel: 'Battery voltage (V)',
+    resistanceSliderLabel: 'Total resistance (R)',
+    circuitSwitchLabel: 'Circuit switch',
+    switchLockedHint: 'Select a prediction and press Play to operate the switch.',
+    teachBackPlaceholder:
+      'Explain why current needs a closed loop, how I = V/R changes current, and why the same current flows everywhere in series instead of being used up by the bulb...',
+    extractFailed: 'Could not read the diagram. Please try a clearer image.',
+    teachBackFailed: 'Could not evaluate your explanation right now. Please try again.',
+    batteryShortLabel: 'Battery',
+    resistorShortLabel: 'Resistor',
+    bulbShortLabel: 'Bulb',
+    switchShortLabel: 'Switch',
+  },
+  mr: {
+    statusPaused: 'थांबवले',
+    statusSwitchOpen: 'विद्युत प्रवाह नाही: स्विच उघडा आहे',
+    statusCurrentFlowing: 'विद्युत प्रवाह सुरू आहे',
+    statusPrePlay: 'अंदाज निवडा आणि सुरू करा दाबा',
+    currentLabel: 'विद्युत प्रवाह (I = V/R)',
+    powerLabel: 'शक्ती (P = V × I)',
+    bulbStateLabel: 'बल्ब',
+    switchStateLabel: 'स्विच',
+    bulbOn: 'चालू',
+    bulbOff: 'बंद',
+    switchOpen: 'उघडा',
+    switchClosed: 'बंद',
+    loopTypeLabel: 'लूपचा प्रकार',
+    loopTypeSeries: 'श्रेणी लूप',
+    voltageSliderLabel: 'बॅटरी व्होल्टेज (V)',
+    resistanceSliderLabel: 'एकूण रोध (R)',
+    circuitSwitchLabel: 'परिपथ स्विच',
+    switchLockedHint: 'स्विच चालवण्यासाठी अंदाज निवडा आणि सुरू करा दाबा.',
+    teachBackPlaceholder:
+      'विद्युत प्रवाहाला बंद लूप का लागतो, I = V/R मुळे प्रवाह कसा बदलतो आणि श्रेणी परिपथात बल्ब प्रवाह वापरून संपवत नसल्याने सर्वत्र सारखाच प्रवाह का असतो ते समजावा...',
+    extractFailed: 'आकृती वाचता आली नाही. कृपया अधिक स्पष्ट प्रतिमा वापरून पहा.',
+    teachBackFailed: 'सध्या तुमच्या स्पष्टीकरणाचे मूल्यांकन करता आले नाही. कृपया पुन्हा प्रयत्न करा.',
+    batteryShortLabel: 'बॅटरी',
+    resistorShortLabel: 'रोधक',
+    bulbShortLabel: 'बल्ब',
+    switchShortLabel: 'स्विच',
+  },
+  hi: {
+    statusPaused: 'रुका हुआ',
+    statusSwitchOpen: 'कोई धारा नहीं: स्विच खुला है',
+    statusCurrentFlowing: 'धारा प्रवाहित हो रही है',
+    statusPrePlay: 'अनुमान लगाएं और चलाएं दबाएं',
+    currentLabel: 'धारा (I = V/R)',
+    powerLabel: 'शक्ति (P = V × I)',
+    bulbStateLabel: 'बल्ब',
+    switchStateLabel: 'स्विच',
+    bulbOn: 'चालू',
+    bulbOff: 'बंद',
+    switchOpen: 'खुला',
+    switchClosed: 'बंद',
+    loopTypeLabel: 'लूप का प्रकार',
+    loopTypeSeries: 'श्रेणी लूप',
+    voltageSliderLabel: 'बैटरी वोल्टेज (V)',
+    resistanceSliderLabel: 'कुल प्रतिरोध (R)',
+    circuitSwitchLabel: 'परिपथ स्विच',
+    switchLockedHint: 'स्विच चलाने के लिए अनुमान चुनें और चलाएं दबाएं।',
+    teachBackPlaceholder:
+      'समझाएं कि धारा के लिए बंद लूप क्यों ज़रूरी है, I = V/R से धारा कैसे बदलती है, और श्रेणी परिपथ में बल्ब धारा को खर्च नहीं करता इसलिए हर जगह धारा समान क्यों रहती है...',
+    extractFailed: 'आरेख पढ़ा नहीं जा सका। कृपया अधिक स्पष्ट छवि आज़माएं।',
+    teachBackFailed: 'अभी आपकी व्याख्या का मूल्यांकन नहीं हो सका। कृपया पुनः प्रयास करें।',
+    batteryShortLabel: 'बैटरी',
+    resistorShortLabel: 'प्रतिरोधक',
+    bulbShortLabel: 'बल्ब',
+    switchShortLabel: 'स्विच',
   },
 };

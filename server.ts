@@ -13,6 +13,7 @@ const ALLOWED_DIAGRAM_TYPES = new Set([
   'inclined_plane',
   'projectile',
   'simple_pendulum',
+  'electric_circuit',
   'unsupported',
   'ambiguous',
 ]);
@@ -34,6 +35,11 @@ const DEFAULT_RUBRICS: Record<string, string[]> = {
     'Vertical motion is governed by constant downward gravity (9.81 m/s²).',
     'At the apex, vertical velocity is zero while horizontal velocity and gravity remain non-zero.',
   ],
+  electric_circuit: [
+    'Current requires a complete closed loop to flow; an open switch stops current everywhere (I = 0).',
+    'By Ohm\'s law (I = V / R), increasing total resistance decreases current for a fixed voltage.',
+    'Current is the same everywhere in a single-loop series circuit and is not used up by the bulb.',
+  ],
 };
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -52,6 +58,36 @@ function sanitizeNumber(value: unknown, min: number, max: number): number | null
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return null;
   return Math.min(max, Math.max(min, Number(num.toFixed(4))));
+}
+
+function sanitizeStrictNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  minExclusive = false
+): number | null {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return null;
+  }
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : NaN;
+  if (!Number.isFinite(num)) return null;
+  if (minExclusive ? num <= min : num < min) return null;
+  if (num > max) return null;
+  const rounded = Number(num.toFixed(4));
+  if (minExclusive ? rounded <= min : rounded < min) return null;
+  if (rounded > max) return null;
+  return rounded;
+}
+
+function sanitizeBoolean(value: unknown): boolean | null {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return null;
 }
 
 function sanitizeSource(value: unknown): 'read_from_diagram' | 'missing' | 'unclear' {
@@ -184,11 +220,24 @@ async function startServer() {
 
     const extractionPrompt = `You are reading a student's hand-drawn physics diagram.
 Identify the diagram type. Extract only values explicitly written or clearly labelled. Never invent a value: use null if it is missing or unreadable.
-Supported diagram types are "inclined_plane", "projectile", and "simple_pendulum".
+Supported diagram types are "inclined_plane", "projectile", "simple_pendulum", and "electric_circuit".
 If the diagram is another type, return "unsupported". If it could reasonably be more than one supported type, return "ambiguous".
+Scope rules for "electric_circuit":
+- ONLY a single-loop series circuit containing a battery, one resistor, one bulb, and one switch is supported.
+- Return "unsupported" for parallel circuits, multi-loop circuits, or any other/extra components (capacitors, inductors, diodes, extra branches, multiple bulbs/resistors in parallel, etc.).
+- battery_voltage_v: numeric voltage in V if explicitly written, else null with field source "missing". Never invent a value.
+- total_resistance_ohm:
+  * If one resistor is clearly labelled and the bulb has no resistance written, use the resistor value as total_resistance_ohm ("read_from_diagram") and note in explanation that the bulb is treated as an indicator with no separate resistance.
+  * If both resistor and bulb resistances are clearly labelled in series, sum them into total_resistance_ohm ("read_from_diagram") and show the exact breakdown in explanation (e.g., "6 Ω + 3 Ω = 9 Ω").
+  * If resistance is omitted, or if multiple resistances are indicated (or bulb resistance is explicitly labelled) and any value is missing/unreadable, return null with "missing" or "unclear". Never return a partial sum.
+- switch_closed: clearly drawn closed switch symbol (or written closed/on) -> true ("read_from_diagram"); clearly drawn open switch symbol (open gap/raised lever, or written open/off) -> false ("read_from_diagram"); absent or ambiguous -> null ("missing" or "unclear").
+- For "electric_circuit", rubric_principles must state these 3 principles in ${language}:
+  1. Current requires a complete closed loop to flow; an open switch stops current everywhere (I = 0).
+  2. By Ohm's law (I = V / R), increasing total resistance decreases current for a fixed voltage.
+  3. Current is the same everywhere in a single-loop series circuit and is not used up by the bulb.
 Return valid JSON only with this exact structure (write confirmation_note, explanation, and rubric_principles in ${language}):
 {
-  "diagram_type": "inclined_plane | projectile | simple_pendulum | unsupported | ambiguous",
+  "diagram_type": "inclined_plane | projectile | simple_pendulum | electric_circuit | unsupported | ambiguous",
   "confidence": 0.0,
   "parameters": {
     "angle_degrees": null,
@@ -197,7 +246,10 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
     "initial_velocity_mps": null,
     "length_m": null,
     "height_m": null,
-    "gravity_mps2": 9.81
+    "gravity_mps2": 9.81,
+    "battery_voltage_v": null,
+    "total_resistance_ohm": null,
+    "switch_closed": null
   },
   "field_sources": {
     "angle_degrees": "read_from_diagram | missing | unclear",
@@ -205,7 +257,10 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
     "friction_coefficient": "read_from_diagram | missing | unclear",
     "initial_velocity_mps": "read_from_diagram | missing | unclear",
     "length_m": "read_from_diagram | missing | unclear",
-    "height_m": "read_from_diagram | missing | unclear"
+    "height_m": "read_from_diagram | missing | unclear",
+    "battery_voltage_v": "read_from_diagram | missing | unclear",
+    "total_resistance_ohm": "read_from_diagram | missing | unclear",
+    "switch_closed": "read_from_diagram | missing | unclear"
   },
   "unclear_fields": [],
   "confirmation_note": "Short note telling the student what to confirm.",
@@ -256,8 +311,14 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
       const lengthM = sanitizeNumber(rawParams.length_m, 0.1, 100);
       const heightM = sanitizeNumber(rawParams.height_m, 0, 500);
       const gravityMps2 = sanitizeNumber(rawParams.gravity_mps2, 0.5, 50) ?? 9.81;
+      const batteryVoltageV = sanitizeStrictNumber(rawParams.battery_voltage_v, 0, 24, true);
+      const totalResistanceOhm = sanitizeStrictNumber(rawParams.total_resistance_ohm, 0.1, 1000, false);
+      const switchClosed = sanitizeBoolean(rawParams.switch_closed);
 
-      const resolveSource = (val: number | null, rawSrc: unknown): 'read_from_diagram' | 'missing' | 'unclear' => {
+      const resolveSource = (
+        val: number | boolean | null,
+        rawSrc: unknown
+      ): 'read_from_diagram' | 'missing' | 'unclear' => {
         const src = sanitizeSource(rawSrc);
         if (val === null && src === 'read_from_diagram') return 'missing';
         if (val !== null && src === 'missing') return 'read_from_diagram';
@@ -265,7 +326,7 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
       };
 
       const unclearFields = Array.isArray(parsed.unclear_fields)
-        ? parsed.unclear_fields.filter((f): f is string => typeof f === 'string').slice(0, 6)
+        ? parsed.unclear_fields.filter((f): f is string => typeof f === 'string').slice(0, 9)
         : [];
 
       const rubricPrinciples = Array.isArray(parsed.rubric_principles)
@@ -287,6 +348,9 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
           length_m: lengthM,
           height_m: heightM,
           gravity_mps2: gravityMps2,
+          battery_voltage_v: batteryVoltageV,
+          total_resistance_ohm: totalResistanceOhm,
+          switch_closed: switchClosed,
         },
         field_sources: {
           angle_degrees: resolveSource(angleDegrees, rawSources.angle_degrees),
@@ -295,6 +359,9 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
           initial_velocity_mps: resolveSource(initialVelocityMps, rawSources.initial_velocity_mps),
           length_m: resolveSource(lengthM, rawSources.length_m),
           height_m: resolveSource(heightM, rawSources.height_m),
+          battery_voltage_v: resolveSource(batteryVoltageV, rawSources.battery_voltage_v),
+          total_resistance_ohm: resolveSource(totalResistanceOhm, rawSources.total_resistance_ohm),
+          switch_closed: resolveSource(switchClosed, rawSources.switch_closed),
         },
         unclear_fields: unclearFields,
         confirmation_note:

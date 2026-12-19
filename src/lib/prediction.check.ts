@@ -2,11 +2,13 @@ import type { Lang } from './i18n';
 import {
   buildPredictionVerdict,
   getConfirmedParamReadouts,
+  getPredictionBundle,
   getPredictionCopy,
   haveParamsChangedSincePrediction,
   type LiveSimValues,
 } from './prediction';
 import type {
+  ConfirmedCircuitParams,
   ConfirmedInclineParams,
   ConfirmedPendulumParams,
   ConfirmedProjectileParams,
@@ -25,6 +27,7 @@ const expectedOptionIds = {
   inclined_plane: ['slide', 'stay_still', 'slide_if_friction_reduced'],
   simple_pendulum: ['same_period', 'faster_swing', 'slower_swing'],
   projectile: ['vx_const_g_on', 'all_zero', 'gravity_off'],
+  electric_circuit: ['brighter', 'dimmer', 'same'],
 } as const;
 
 const expectedChangedNote: Record<Lang, string> = {
@@ -40,7 +43,7 @@ for (const lang of langs) {
     `paramsChangedNote mismatch for ${lang}: got "${copy.paramsChangedNote}"`,
   );
 
-  for (const arch of ['inclined_plane', 'simple_pendulum', 'projectile'] as const) {
+  for (const arch of ['inclined_plane', 'simple_pendulum', 'projectile', 'electric_circuit'] as const) {
     const ids = copy.archetypes[arch].options.map((o) => o.id);
     const expected = expectedOptionIds[arch];
     assert(
@@ -249,5 +252,124 @@ assert(!haveParamsChangedSincePrediction(projectile, projectileSim), 'projectile
 assert(haveParamsChangedSincePrediction(projectile, { ...projectileSim, velocity: 22 }), 'projectile velocity change');
 assert(haveParamsChangedSincePrediction(projectile, { ...projectileSim, angle: 60 }), 'projectile angle change');
 assert(haveParamsChangedSincePrediction(projectile, { ...projectileSim, height: 0 }), 'projectile height change');
+
+// 6. Electric circuit: closed switch (9 V, 9 Ω, true)
+const closedCircuit: ConfirmedCircuitParams = {
+  diagram_type: 'electric_circuit',
+  battery_voltage_v: 9,
+  total_resistance_ohm: 9,
+  switch_closed: true,
+};
+
+const closedEnBundle = getPredictionBundle(closedCircuit, 'en');
+assert(
+  closedEnBundle.question ===
+    'If resistance doubles, will the bulb get brighter, dimmer, or stay the same?',
+  `Unexpected closed circuit EN question: ${closedEnBundle.question}`,
+);
+assert(
+  closedEnBundle.options.map((o) => o.id).join(',') === 'brighter,dimmer,same',
+  'closed circuit option IDs mismatch',
+);
+
+const expectedDimmerWord: Record<Lang, string> = {
+  en: 'dimmer',
+  hi: 'धीमा',
+  mr: 'मंद',
+};
+
+for (const lang of langs) {
+  const v = buildPredictionVerdict(closedCircuit, 'brighter', lang);
+  assert(
+    v.includes('1.00 A') && v.includes('0.50 A') && v.includes('9.00 W') && v.includes('4.50 W'),
+    `${lang} closed circuit verdict missing metrics: ${v}`,
+  );
+  assert(
+    v.includes(expectedDimmerWord[lang]),
+    `${lang} closed circuit verdict missing '${expectedDimmerWord[lang]}': ${v}`,
+  );
+  assert(v.includes('I = V / R'), `${lang} closed circuit verdict missing I = V / R: ${v}`);
+  const readouts = getConfirmedParamReadouts(closedCircuit, lang);
+  assert(readouts.length === 4, `${lang} circuit readouts length should be 4`);
+  assert(
+    readouts[0].value === '9 V' && readouts[1].value === '9 Ω',
+    `${lang} circuit readouts values mismatch: ${JSON.stringify(readouts)}`,
+  );
+}
+
+// 7. Electric circuit: open switch (9 V, 9 Ω, false)
+const openCircuit: ConfirmedCircuitParams = {
+  diagram_type: 'electric_circuit',
+  battery_voltage_v: 9,
+  total_resistance_ohm: 9,
+  switch_closed: false,
+};
+
+const openEnBundle = getPredictionBundle(openCircuit, 'en');
+assert(
+  openEnBundle.question ===
+    'The switch stays open and resistance doubles. Will the bulb get brighter, dimmer, or stay the same?',
+  `Unexpected open circuit EN question: ${openEnBundle.question}`,
+);
+assert(
+  openEnBundle.options.map((o) => o.id).join(',') === 'brighter,dimmer,same',
+  'open circuit option IDs mismatch',
+);
+
+const expectedClosePrompt: Record<Lang, string> = {
+  en: 'Close the switch',
+  hi: 'स्विच बंद करें',
+  mr: 'स्विच बंद करा',
+};
+
+for (const lang of langs) {
+  const v = buildPredictionVerdict(openCircuit, 'dimmer', lang);
+  assert(v.includes('0.00 A'), `${lang} open circuit verdict missing 0.00 A: ${v}`);
+  assert(v.includes('0.00 W'), `${lang} open circuit verdict missing 0.00 W: ${v}`);
+  assert(
+    v.includes(expectedClosePrompt[lang]),
+    `${lang} open circuit verdict missing close prompt '${expectedClosePrompt[lang]}': ${v}`,
+  );
+  const observedMarker = lang === 'hi' ? 'देखा गया: ' : lang === 'mr' ? 'प्रत्यक्षात दिसले: ' : 'Observed: ';
+  const observedPart = v.split(observedMarker)[1] ?? '';
+  assert(
+    observedPart.length > 0 &&
+      !observedPart.toLowerCase().includes('dimmer') &&
+      !observedPart.includes('धीमा') &&
+      !observedPart.includes('मंद'),
+    `${lang} open circuit observed/reason must NOT say dimmer: ${observedPart}`,
+  );
+  const vSame = buildPredictionVerdict(openCircuit, 'same', lang);
+  assert(
+    !vSame.toLowerCase().includes('dimmer') && !vSame.includes('धीमा') && !vSame.includes('मंद'),
+    `${lang} open circuit verdict with 'same' must NOT say dimmer: ${vSame}`,
+  );
+  const readouts = getConfirmedParamReadouts(openCircuit, lang);
+  assert(readouts.length === 4, `${lang} open circuit readouts length should be 4`);
+}
+
+// Parameter change detection for electric_circuit
+const circuitSim: LiveSimValues = {
+  ...baseSim,
+  voltage: 9,
+  resistance: 9,
+  switchClosed: true,
+};
+assert(
+  !haveParamsChangedSincePrediction(closedCircuit, circuitSim),
+  'circuit should be unchanged at confirmed values',
+);
+assert(
+  haveParamsChangedSincePrediction(closedCircuit, { ...circuitSim, voltage: 12 }),
+  'circuit should detect voltage change',
+);
+assert(
+  haveParamsChangedSincePrediction(closedCircuit, { ...circuitSim, resistance: 18 }),
+  'circuit should detect resistance change',
+);
+assert(
+  haveParamsChangedSincePrediction(closedCircuit, { ...circuitSim, switchClosed: false }),
+  'circuit should detect switchClosed change',
+);
 
 console.log('prediction.check passed: all assertions succeeded.');

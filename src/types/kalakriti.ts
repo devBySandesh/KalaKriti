@@ -11,10 +11,15 @@ export type DiagramArchetype =
   | 'inclined_plane'
   | 'projectile'
   | 'simple_pendulum'
+  | 'electric_circuit'
   | 'unsupported'
   | 'ambiguous';
 
-export type SupportedArchetype = 'inclined_plane' | 'projectile' | 'simple_pendulum';
+export type SupportedArchetype =
+  | 'inclined_plane'
+  | 'projectile'
+  | 'simple_pendulum'
+  | 'electric_circuit';
 
 export type FieldSource = 'read_from_diagram' | 'missing' | 'unclear';
 
@@ -26,6 +31,9 @@ export interface ExtractedParameters {
   length_m: number | null;
   height_m: number | null;
   gravity_mps2: number;
+  battery_voltage_v: number | null;
+  total_resistance_ohm: number | null;
+  switch_closed: boolean | null;
 }
 
 export interface ExtractionFieldSources {
@@ -35,6 +43,9 @@ export interface ExtractionFieldSources {
   initial_velocity_mps: FieldSource;
   length_m: FieldSource;
   height_m: FieldSource;
+  battery_voltage_v: FieldSource;
+  total_resistance_ohm: FieldSource;
+  switch_closed: FieldSource;
 }
 
 export interface ExtractionResponse {
@@ -55,6 +66,7 @@ export interface ConfirmedInclineParams {
   friction_coefficient: number;
   gravity_mps2: number;
   assumedFrictionless: boolean;
+  assumedUnitMass?: boolean;
 }
 
 export interface ConfirmedPendulumParams {
@@ -63,6 +75,7 @@ export interface ConfirmedPendulumParams {
   angle_degrees: number;
   mass_kg: number;
   gravity_mps2: number;
+  assumedUnitMass?: boolean;
 }
 
 export interface ConfirmedProjectileParams {
@@ -71,12 +84,21 @@ export interface ConfirmedProjectileParams {
   angle_degrees: number;
   height_m: number;
   gravity_mps2: number;
+  assumedGroundLevel?: boolean;
+}
+
+export interface ConfirmedCircuitParams {
+  diagram_type: 'electric_circuit';
+  battery_voltage_v: number;
+  total_resistance_ohm: number;
+  switch_closed: boolean;
 }
 
 export type ConfirmedParameters =
   | ConfirmedInclineParams
   | ConfirmedPendulumParams
-  | ConfirmedProjectileParams;
+  | ConfirmedProjectileParams
+  | ConfirmedCircuitParams;
 
 export interface TeachBackResponse {
   correct_point: string;

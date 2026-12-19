@@ -16,8 +16,10 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { CircuitCanvas } from './CircuitCanvas';
 import { MatterCanvas } from './MatterCanvas';
 import {
+  computeCircuitMetrics,
   computeInclineMetrics,
   computePendulumMetrics,
   computeProjectileMetrics,
@@ -26,14 +28,20 @@ import {
 import {
   buildPredictionVerdict,
   getConfirmedParamReadouts,
+  getPredictionBundle,
   getPredictionCopy,
   haveParamsChangedSincePrediction,
 } from '../lib/prediction';
-import type { Lang } from '../lib/i18n';
+import {
+  computeVerificationStatus,
+  createInitialVerifyFormState,
+  getFieldSourceDisplay,
+  getSwitchSourceDisplay,
+} from '../lib/verification';
+import { CIRCUIT_UI_COPY, VERIFY_COPY, type Lang } from '../lib/i18n';
 import type {
   ConfirmedParameters,
   ExtractionResponse,
-  FieldSource,
   LanguageOption,
   SupportedArchetype,
   TeachBackResponse,
@@ -89,22 +97,10 @@ const LANGUAGE_TO_SPEECH_LOCALE: Record<LanguageOption, string> = {
   Marathi: 'mr-IN',
 };
 
-const ARCHETYPE_LABELS: Record<SupportedArchetype, string> = {
-  inclined_plane: 'Inclined plane',
-  simple_pendulum: 'Simple pendulum',
-  projectile: 'Projectile motion',
-};
-
-const ARCHETYPE_TO_CANVAS: Record<SupportedArchetype, ArchetypeId> = {
+const ARCHETYPE_TO_CANVAS: Record<Exclude<SupportedArchetype, 'electric_circuit'>, ArchetypeId> = {
   inclined_plane: 'incline',
   simple_pendulum: 'pendulum',
   projectile: 'projectile',
-};
-
-const SOURCE_LABELS: Record<FieldSource, string> = {
-  read_from_diagram: 'Read from diagram',
-  missing: 'Missing — enter value',
-  unclear: 'Unclear — please confirm',
 };
 
 const STEP_LIST: Array<{ id: WorkspaceScreen; num: string; label: string }> = [
@@ -116,13 +112,24 @@ const STEP_LIST: Array<{ id: WorkspaceScreen; num: string; label: string }> = [
 ];
 
 function isSupportedArchetype(type: string): type is SupportedArchetype {
-  return type === 'inclined_plane' || type === 'simple_pendulum' || type === 'projectile';
+  return (
+    type === 'inclined_plane' ||
+    type === 'simple_pendulum' ||
+    type === 'projectile' ||
+    type === 'electric_circuit'
+  );
 }
 
 function sliderStep(value: number, defaultStep: number, fineStep: number): number {
   return Math.abs(value / defaultStep - Math.round(value / defaultStep)) < 1e-6
     ? defaultStep
     : fineStep;
+}
+
+function sourceToneClass(tone: 'vector' | 'copper' | 'ink'): string {
+  if (tone === 'vector') return 'text-vector';
+  if (tone === 'copper') return 'font-medium text-copper-dark';
+  return 'font-medium text-ink';
 }
 
 function svgToDataUri(svg: string): string {
@@ -135,6 +142,8 @@ export function KalaKritiWorkspace({
   onBackToLanding,
 }: KalaKritiWorkspaceProps) {
   const language = LANG_TO_OPTION[lang];
+  const verifyCopy = VERIFY_COPY[lang];
+  const circuitCopy = CIRCUIT_UI_COPY[lang];
 
   const [screen, setScreen] = useState<WorkspaceScreen>('start');
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
@@ -147,9 +156,14 @@ export function KalaKritiWorkspace({
   const [massInput, setMassInput] = useState('');
   const [frictionInput, setFrictionInput] = useState('');
   const [assumedFrictionless, setAssumedFrictionless] = useState(false);
+  const [assumedUnitMass, setAssumedUnitMass] = useState(false);
+  const [assumedGroundLevel, setAssumedGroundLevel] = useState(false);
   const [lengthInput, setLengthInput] = useState('');
   const [velocityInput, setVelocityInput] = useState('');
   const [heightInput, setHeightInput] = useState('');
+  const [voltageInput, setVoltageInput] = useState('');
+  const [resistanceInput, setResistanceInput] = useState('');
+  const [switchClosedInput, setSwitchClosedInput] = useState<boolean | null>(null);
 
   // Step 3 confirmed & live simulation parameters
   const [confirmedParams, setConfirmedParams] = useState<ConfirmedParameters | null>(null);
@@ -157,9 +171,14 @@ export function KalaKritiWorkspace({
   const [simMass, setSimMass] = useState(2);
   const [simFriction, setSimFriction] = useState(0.2);
   const [simAssumedFrictionless, setSimAssumedFrictionless] = useState(false);
+  const [simAssumedUnitMass, setSimAssumedUnitMass] = useState(false);
+  const [simAssumedGroundLevel, setSimAssumedGroundLevel] = useState(false);
   const [simLength, setSimLength] = useState(1.8);
   const [simVelocity, setSimVelocity] = useState(18);
   const [simHeight, setSimHeight] = useState(4);
+  const [simVoltage, setSimVoltage] = useState(9);
+  const [simResistance, setSimResistance] = useState(9);
+  const [simSwitchClosed, setSimSwitchClosed] = useState(false);
 
   const [prediction, setPrediction] = useState<string | null>(null);
   const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
@@ -227,6 +246,16 @@ export function KalaKritiWorkspace({
     [simVelocity, simAngle, simHeight]
   );
 
+  const circuitMetrics = useMemo(
+    () =>
+      computeCircuitMetrics({
+        voltageV: simVoltage,
+        resistanceOhm: simResistance,
+        switchClosed: simSwitchClosed,
+      }),
+    [simVoltage, simResistance, simSwitchClosed]
+  );
+
   const resetPredictionState = () => {
     setPrediction(null);
     setHasPlayedOnce(false);
@@ -239,6 +268,12 @@ export function KalaKritiWorkspace({
     setExtractError('');
     setImageDataUrl(dataUrl);
     setConfirmedParams(null);
+    setAssumedFrictionless(false);
+    setAssumedUnitMass(false);
+    setAssumedGroundLevel(false);
+    setSimAssumedFrictionless(false);
+    setSimAssumedUnitMass(false);
+    setSimAssumedGroundLevel(false);
     setTeachBackResult(null);
     setExplanationText('');
     resetPredictionState();
@@ -254,25 +289,27 @@ export function KalaKritiWorkspace({
       });
       const payload = (await response.json()) as ExtractionResponse & { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error || 'Could not extract diagram values.');
+        throw new Error(payload.error || circuitCopy.extractFailed);
       }
 
+      const init = createInitialVerifyFormState(payload);
       setExtraction(payload);
-      setAngleInput(payload.parameters.angle_degrees !== null ? String(payload.parameters.angle_degrees) : '');
-      setMassInput(payload.parameters.mass_kg !== null ? String(payload.parameters.mass_kg) : '');
-      setFrictionInput(
-        payload.parameters.friction_coefficient !== null ? String(payload.parameters.friction_coefficient) : ''
-      );
-      setLengthInput(payload.parameters.length_m !== null ? String(payload.parameters.length_m) : '');
-      setVelocityInput(
-        payload.parameters.initial_velocity_mps !== null ? String(payload.parameters.initial_velocity_mps) : ''
-      );
-      setHeightInput(payload.parameters.height_m !== null ? String(payload.parameters.height_m) : '0');
-      setAssumedFrictionless(false);
+      setAngleInput(init.angleInput);
+      setMassInput(init.massInput);
+      setFrictionInput(init.frictionInput);
+      setLengthInput(init.lengthInput);
+      setVelocityInput(init.velocityInput);
+      setHeightInput(init.heightInput);
+      setVoltageInput(init.voltageInput);
+      setResistanceInput(init.resistanceInput);
+      setSwitchClosedInput(init.switchClosed);
+      setAssumedFrictionless(init.assumedFrictionless);
+      setAssumedUnitMass(init.assumedUnitMass);
+      setAssumedGroundLevel(init.assumedGroundLevel);
       setScreen('verify');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setExtractError(err instanceof Error ? err.message : 'Diagram analysis failed.');
+      setExtractError(err instanceof Error ? err.message : circuitCopy.extractFailed);
     } finally {
       setExtracting(false);
     }
@@ -329,58 +366,38 @@ export function KalaKritiWorkspace({
   };
 
   // Step 2: Validation per detected archetype
-  const verificationStatus = useMemo(() => {
-    const dType = extraction?.diagram_type;
-    const supported = dType ? isSupportedArchetype(dType) : false;
-
-    const parsedAngle = Number(angleInput);
-    const angleValid = angleInput.trim() !== '' && Number.isFinite(parsedAngle) && parsedAngle >= 1 && parsedAngle <= 89;
-
-    const parsedMass = Number(massInput);
-    const massValid = massInput.trim() !== '' && Number.isFinite(parsedMass) && parsedMass >= 0.1 && parsedMass <= 500;
-
-    const parsedFriction = frictionInput.trim() === '' ? null : Number(frictionInput);
-    const frictionValid =
-      assumedFrictionless ||
-      (parsedFriction !== null && Number.isFinite(parsedFriction) && parsedFriction >= 0 && parsedFriction <= 2);
-
-    const parsedLength = Number(lengthInput);
-    const lengthValid =
-      lengthInput.trim() !== '' && Number.isFinite(parsedLength) && parsedLength >= 0.2 && parsedLength <= 50;
-
-    const parsedVelocity = Number(velocityInput);
-    const velocityValid =
-      velocityInput.trim() !== '' && Number.isFinite(parsedVelocity) && parsedVelocity >= 1 && parsedVelocity <= 200;
-
-    const parsedHeight = heightInput.trim() === '' ? 0 : Number(heightInput);
-    const heightValid = Number.isFinite(parsedHeight) && parsedHeight >= 0 && parsedHeight <= 200;
-
-    let canProceed = false;
-    if (dType === 'inclined_plane') {
-      canProceed = angleValid && massValid && frictionValid;
-    } else if (dType === 'simple_pendulum') {
-      canProceed = lengthValid && angleValid && massValid;
-    } else if (dType === 'projectile') {
-      canProceed = velocityValid && angleValid && heightValid;
-    }
-
-    return {
-      supported,
-      angleValid,
-      massValid,
-      frictionValid,
-      lengthValid,
-      velocityValid,
-      heightValid,
-      parsedAngle,
-      parsedMass,
-      parsedFriction: assumedFrictionless ? 0 : (parsedFriction ?? 0),
-      parsedLength,
-      parsedVelocity,
-      parsedHeight,
-      canProceed,
-    };
-  }, [extraction, angleInput, massInput, frictionInput, assumedFrictionless, lengthInput, velocityInput, heightInput]);
+  const verificationStatus = useMemo(
+    () =>
+      computeVerificationStatus(extraction, {
+        angleInput,
+        massInput,
+        frictionInput,
+        lengthInput,
+        velocityInput,
+        heightInput,
+        voltageInput,
+        resistanceInput,
+        switchClosed: switchClosedInput,
+        assumedFrictionless,
+        assumedUnitMass,
+        assumedGroundLevel,
+      }),
+    [
+      extraction,
+      angleInput,
+      massInput,
+      frictionInput,
+      lengthInput,
+      velocityInput,
+      heightInput,
+      voltageInput,
+      resistanceInput,
+      switchClosedInput,
+      assumedFrictionless,
+      assumedUnitMass,
+      assumedGroundLevel,
+    ]
+  );
 
   const handleConfirmValues = () => {
     if (!extraction || !verificationStatus.canProceed || !isSupportedArchetype(extraction.diagram_type)) {
@@ -397,11 +414,14 @@ export function KalaKritiWorkspace({
         friction_coefficient: verificationStatus.parsedFriction,
         gravity_mps2: g,
         assumedFrictionless,
+        assumedUnitMass,
       });
       setSimAngle(verificationStatus.parsedAngle);
       setSimMass(verificationStatus.parsedMass);
       setSimFriction(verificationStatus.parsedFriction);
       setSimAssumedFrictionless(assumedFrictionless);
+      setSimAssumedUnitMass(assumedUnitMass);
+      setSimAssumedGroundLevel(false);
     } else if (extraction.diagram_type === 'simple_pendulum') {
       setConfirmedParams({
         diagram_type: 'simple_pendulum',
@@ -409,10 +429,28 @@ export function KalaKritiWorkspace({
         angle_degrees: verificationStatus.parsedAngle,
         mass_kg: verificationStatus.parsedMass,
         gravity_mps2: g,
+        assumedUnitMass,
       });
       setSimLength(verificationStatus.parsedLength);
       setSimAngle(verificationStatus.parsedAngle);
       setSimMass(verificationStatus.parsedMass);
+      setSimAssumedFrictionless(false);
+      setSimAssumedUnitMass(assumedUnitMass);
+      setSimAssumedGroundLevel(false);
+    } else if (extraction.diagram_type === 'electric_circuit') {
+      const resolvedSwitch = verificationStatus.parsedSwitchClosed === true;
+      setConfirmedParams({
+        diagram_type: 'electric_circuit',
+        battery_voltage_v: verificationStatus.parsedVoltage,
+        total_resistance_ohm: verificationStatus.parsedResistance,
+        switch_closed: resolvedSwitch,
+      });
+      setSimVoltage(verificationStatus.parsedVoltage);
+      setSimResistance(verificationStatus.parsedResistance);
+      setSimSwitchClosed(resolvedSwitch);
+      setSimAssumedFrictionless(false);
+      setSimAssumedUnitMass(false);
+      setSimAssumedGroundLevel(false);
     } else {
       setConfirmedParams({
         diagram_type: 'projectile',
@@ -420,10 +458,14 @@ export function KalaKritiWorkspace({
         angle_degrees: verificationStatus.parsedAngle,
         height_m: verificationStatus.parsedHeight,
         gravity_mps2: g,
+        assumedGroundLevel,
       });
       setSimVelocity(verificationStatus.parsedVelocity);
       setSimAngle(verificationStatus.parsedAngle);
       setSimHeight(verificationStatus.parsedHeight);
+      setSimAssumedFrictionless(false);
+      setSimAssumedUnitMass(false);
+      setSimAssumedGroundLevel(assumedGroundLevel);
     }
 
     resetPredictionState();
@@ -519,6 +561,17 @@ export function KalaKritiWorkspace({
         releaseHeightM: Number(pendulumMetrics.releaseHeightM.toFixed(2)),
       };
     }
+    if (activeArchetype === 'electric_circuit') {
+      return {
+        diagram_type: 'electric_circuit',
+        battery_voltage_v: simVoltage,
+        total_resistance_ohm: simResistance,
+        switch_closed: simSwitchClosed,
+        currentA: Number(circuitMetrics.currentA.toFixed(2)),
+        powerW: Number(circuitMetrics.powerW.toFixed(2)),
+        bulbOn: circuitMetrics.bulbOn,
+      };
+    }
     return {
       diagram_type: 'projectile',
       initial_velocity_mps: simVelocity,
@@ -538,9 +591,13 @@ export function KalaKritiWorkspace({
     simLength,
     simVelocity,
     simHeight,
+    simVoltage,
+    simResistance,
+    simSwitchClosed,
     inclineMetrics,
     pendulumMetrics,
     projectileMetrics,
+    circuitMetrics,
   ]);
 
   const handleSubmitTeachBack = async () => {
@@ -568,13 +625,24 @@ export function KalaKritiWorkspace({
       });
       const payload = (await response.json()) as TeachBackResponse & { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error || 'Could not grade your explanation.');
+        throw new Error(
+          payload.error ||
+            (activeArchetype === 'electric_circuit'
+              ? circuitCopy.teachBackFailed
+              : 'Could not grade your explanation.')
+        );
       }
       setTeachBackResult(payload);
       setScreen('understandingCheck');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setGradeError(err instanceof Error ? err.message : 'Could not submit explanation.');
+      setGradeError(
+        err instanceof Error
+          ? err.message
+          : activeArchetype === 'electric_circuit'
+            ? circuitCopy.teachBackFailed
+            : 'Could not submit explanation.'
+      );
     } finally {
       setGrading(false);
     }
@@ -587,6 +655,12 @@ export function KalaKritiWorkspace({
     setExtraction(null);
     setImageDataUrl(null);
     setConfirmedParams(null);
+    setAssumedFrictionless(false);
+    setAssumedUnitMass(false);
+    setAssumedGroundLevel(false);
+    setSimAssumedFrictionless(false);
+    setSimAssumedUnitMass(false);
+    setSimAssumedGroundLevel(false);
     setTeachBackResult(null);
     setExplanationText('');
     resetPredictionState();
@@ -602,11 +676,15 @@ export function KalaKritiWorkspace({
         : `Stationary (static friction balances ${inclineMetrics.parallelN.toFixed(1)} N down-slope)`
       : activeArchetype === 'simple_pendulum'
         ? `Oscillating with period T = ${pendulumMetrics.periodS.toFixed(2)} s · peak speed ${pendulumMetrics.maxSpeedMs.toFixed(2)} m/s`
-        : `Flight time ${projectileMetrics.timeOfFlightS.toFixed(2)} s · peak ${projectileMetrics.maxHeightM.toFixed(1)} m · range ${projectileMetrics.rangeM.toFixed(1)} m`;
+        : activeArchetype === 'electric_circuit'
+          ? `I = ${circuitMetrics.currentA.toFixed(2)} A · P = ${circuitMetrics.powerW.toFixed(2)} W · ${circuitCopy.bulbStateLabel} ${circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff} · ${circuitCopy.switchStateLabel} ${simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen}`
+          : `Flight time ${projectileMetrics.timeOfFlightS.toFixed(2)} s · peak ${projectileMetrics.maxHeightM.toFixed(1)} m · range ${projectileMetrics.rangeM.toFixed(1)} m`;
 
   const isOutcomeRevealed = Boolean(prediction && hasPlayedOnce);
   const predictionCopy = useMemo(() => getPredictionCopy(lang), [lang]);
-  const activePredictionBundle = predictionCopy.archetypes[activeArchetype];
+  const activePredictionBundle = confirmedParams
+    ? getPredictionBundle(confirmedParams, lang)
+    : predictionCopy.archetypes[activeArchetype];
   const confirmedParamReadouts = useMemo(
     () => (confirmedParams ? getConfirmedParamReadouts(confirmedParams, lang) : []),
     [confirmedParams, lang]
@@ -622,6 +700,9 @@ export function KalaKritiWorkspace({
             length: simLength,
             velocity: simVelocity,
             height: simHeight,
+            voltage: simVoltage,
+            resistance: simResistance,
+            switchClosed: simSwitchClosed,
           })
         : false,
     [
@@ -633,6 +714,9 @@ export function KalaKritiWorkspace({
       simLength,
       simVelocity,
       simHeight,
+      simVoltage,
+      simResistance,
+      simSwitchClosed,
     ]
   );
   const predictionVerdict = useMemo(
@@ -658,12 +742,25 @@ export function KalaKritiWorkspace({
             { label: 'Max tension', value: `${pendulumMetrics.maxTensionN.toFixed(1)} N` },
             { label: 'Drop height', value: `${pendulumMetrics.releaseHeightM.toFixed(2)} m` },
           ]
-        : [
-            { label: 'Flight time', value: `${projectileMetrics.timeOfFlightS.toFixed(2)} s` },
-            { label: 'Max height', value: `${projectileMetrics.maxHeightM.toFixed(1)} m` },
-            { label: 'Range R', value: `${projectileMetrics.rangeM.toFixed(1)} m` },
-            { label: 'Impact speed', value: `${projectileMetrics.impactSpeedMs.toFixed(1)} m/s` },
-          ];
+        : activeArchetype === 'electric_circuit'
+          ? [
+              { label: circuitCopy.currentLabel, value: `${circuitMetrics.currentA.toFixed(2)} A` },
+              { label: circuitCopy.powerLabel, value: `${circuitMetrics.powerW.toFixed(2)} W` },
+              {
+                label: circuitCopy.bulbStateLabel,
+                value: circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff,
+              },
+              {
+                label: circuitCopy.switchStateLabel,
+                value: simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
+              },
+            ]
+          : [
+              { label: 'Flight time', value: `${projectileMetrics.timeOfFlightS.toFixed(2)} s` },
+              { label: 'Max height', value: `${projectileMetrics.maxHeightM.toFixed(1)} m` },
+              { label: 'Range R', value: `${projectileMetrics.rangeM.toFixed(1)} m` },
+              { label: 'Impact speed', value: `${projectileMetrics.impactSpeedMs.toFixed(1)} m/s` },
+            ];
 
   return (
     <div className="min-h-screen text-ink">
@@ -739,8 +836,9 @@ export function KalaKritiWorkspace({
                   Upload a hand-drawn physics diagram
                 </h1>
                 <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-soft">
-                  Gemini reads your labeled values without guessing missing numbers. Then you verify, predict, run a live
-                  Matter.js simulation, and teach the physics back in your language.
+                  Gemini reads your labeled values from mechanics and series electric circuit sketches without guessing
+                  missing numbers. Then you verify, predict, run a live simulation, and teach the physics back in your
+                  language.
                 </p>
 
                 {/* Language selector */}
@@ -834,8 +932,9 @@ export function KalaKritiWorkspace({
                 <p className="font-mono text-xs font-medium text-vector">Session loop · 2 AI calls total</p>
                 <ol className="mt-4 space-y-3 text-sm leading-relaxed text-ink-soft">
                   <li>
-                    <span className="font-semibold text-ink">1. Extract:</span> Gemini reads angles, mass, length,
-                    velocity, and friction without inventing missing numbers.
+                    <span className="font-semibold text-ink">1. Extract:</span> Gemini reads mechanics values (angles,
+                    mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
+                    without inventing missing numbers.
                   </li>
                   <li>
                     <span className="font-semibold text-ink">2. Verify:</span> You edit extracted numbers or explicitly
@@ -857,7 +956,7 @@ export function KalaKritiWorkspace({
               </div>
             </div>
 
-            {/* 4 Sample Diagrams */}
+            {/* Sample Diagrams */}
             <div className="border-t border-rule pt-8">
               <div className="mb-5">
                 <h2 className="font-display text-xl font-bold text-ink">
@@ -869,7 +968,7 @@ export function KalaKritiWorkspace({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {SAMPLE_DIAGRAMS.map((spec) => (
                   <button
                     key={spec.id}
@@ -911,9 +1010,9 @@ export function KalaKritiWorkspace({
           <section className="space-y-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
               <div>
-                <p className="text-xs font-medium text-copper">Step 2 of 5 · Verify Extracted Values</p>
+                <p className="text-xs font-medium text-copper">{verifyCopy.stepKicker}</p>
                 <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
-                  Confirm what Gemini read from your diagram
+                  {verifyCopy.heading}
                 </h1>
               </div>
               <button
@@ -921,7 +1020,7 @@ export function KalaKritiWorkspace({
                 onClick={handleTryAnotherDiagram}
                 className="min-h-10 self-start text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
               >
-                Upload a different image
+                {verifyCopy.uploadDifferent}
               </button>
             </div>
 
@@ -932,12 +1031,11 @@ export function KalaKritiWorkspace({
                   <div className="space-y-2">
                     <h2 className="font-display text-lg font-bold text-ink">
                       {extraction.diagram_type === 'ambiguous'
-                        ? 'Diagram looks ambiguous'
-                        : 'Diagram type not supported in this MVP'}
+                        ? verifyCopy.ambiguousTitle
+                        : verifyCopy.unsupportedTitle}
                     </h2>
                     <p className="text-sm leading-relaxed text-ink-soft">
-                      {extraction.explanation ||
-                        'KalaKriti currently supports inclined plane, simple pendulum, and projectile motion diagrams. Please upload a clear sketch of one of those three.'}
+                      {extraction.explanation || verifyCopy.unsupportedFallback}
                     </p>
                     <button
                       type="button"
@@ -945,7 +1043,7 @@ export function KalaKritiWorkspace({
                       className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-paper-card hover:bg-copper cursor-pointer"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                      Choose another diagram
+                      {verifyCopy.chooseAnother}
                     </button>
                   </div>
                 </div>
@@ -967,7 +1065,8 @@ export function KalaKritiWorkspace({
 
                   <div className="rounded-xl border border-rule bg-paper-card p-5">
                     <p className="text-xs font-semibold text-vector">
-                      Gemini reading · {language} · Confidence {Math.round(extraction.confidence * 100)}%
+                      {verifyCopy.geminiReadingPrefix} · {language} · {verifyCopy.confidenceLabel}{' '}
+                      {Math.round(extraction.confidence * 100)}%
                     </p>
                     <p className="mt-2 text-sm leading-relaxed text-ink">
                       {extraction.explanation || extraction.confirmation_note}
@@ -986,357 +1085,524 @@ export function KalaKritiWorkspace({
                     <table className="w-full text-left text-sm">
                       <thead>
                         <tr className="border-b border-rule text-xs text-ink-muted">
-                          <th className="pb-3 pr-3 font-medium">Parameter</th>
-                          <th className="pb-3 px-3 font-medium">Value</th>
-                          <th className="pb-3 pl-3 font-medium">Source</th>
+                          <th className="pb-3 pr-3 font-medium">{verifyCopy.paramCol}</th>
+                          <th className="pb-3 px-3 font-medium">{verifyCopy.valueCol}</th>
+                          <th className="pb-3 pl-3 font-medium">{verifyCopy.sourceCol}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-rule/70">
                         <tr>
-                          <td className="py-3.5 pr-3 font-medium text-ink">Diagram type</td>
+                          <td className="py-3.5 pr-3 font-medium text-ink">{verifyCopy.diagramTypeRow}</td>
                           <td className="py-3.5 px-3 font-mono text-sm text-vector">
-                            {ARCHETYPE_LABELS[extraction.diagram_type as SupportedArchetype]}
+                            {verifyCopy.archetypeLabels[extraction.diagram_type as SupportedArchetype]}
                           </td>
-                          <td className="py-3.5 pl-3 text-xs text-ink-soft">Read from diagram</td>
+                          <td className="py-3.5 pl-3 text-xs text-ink-soft">
+                            {verifyCopy.provenance.readFromDiagram}
+                          </td>
                         </tr>
 
                         {/* Inclined Plane fields */}
-                        {extraction.diagram_type === 'inclined_plane' && (
-                          <>
-                            <tr
-                              className={
-                                !verificationStatus.angleValid ||
-                                extraction.field_sources.angle_degrees !== 'read_from_diagram'
-                                  ? 'bg-copper-tint/55'
-                                  : ''
-                              }
-                            >
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-angle">Angle (θ)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-angle"
-                                    type="number"
-                                    min={1}
-                                    max={89}
-                                    step="any"
-                                    value={angleInput}
-                                    onChange={(e) => setAngleInput(e.target.value)}
-                                    placeholder="e.g. 30"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">°</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span
-                                  className={
-                                    extraction.field_sources.angle_degrees === 'read_from_diagram' &&
-                                    verificationStatus.angleValid
-                                      ? 'text-vector'
-                                      : 'font-medium text-copper-dark'
-                                  }
-                                >
-                                  {verificationStatus.angleValid
-                                    ? SOURCE_LABELS[extraction.field_sources.angle_degrees]
-                                    : 'Needs valid angle (1–89°)'}
-                                </span>
-                              </td>
-                            </tr>
+                        {extraction.diagram_type === 'inclined_plane' && (() => {
+                          const angleSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.angle_degrees,
+                            extractedValue: extraction.parameters.angle_degrees,
+                            inputValue: angleInput,
+                            isValid: verificationStatus.angleValid,
+                            invalidMessage: 'Needs valid angle (1–89°)',
+                            lang,
+                          });
+                          const massSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.mass_kg,
+                            extractedValue: extraction.parameters.mass_kg,
+                            inputValue: massInput,
+                            isValid: verificationStatus.massValid,
+                            invalidMessage: 'Needs valid mass (0.1–500 kg)',
+                            assumedLabel: assumedUnitMass ? verifyCopy.assumedUnitMassLabel : null,
+                            lang,
+                          });
+                          const frictionSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.friction_coefficient,
+                            extractedValue: extraction.parameters.friction_coefficient,
+                            inputValue: frictionInput,
+                            isValid: verificationStatus.frictionValid,
+                            invalidMessage: 'Needs valid friction (0–2)',
+                            assumedLabel: assumedFrictionless ? verifyCopy.assumedFrictionlessLabel : null,
+                            lang,
+                          });
 
-                            <tr
-                              className={
-                                !verificationStatus.massValid ||
-                                extraction.field_sources.mass_kg !== 'read_from_diagram'
-                                  ? 'bg-copper-tint/55'
-                                  : ''
-                              }
-                            >
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-mass">Mass (m)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-mass"
-                                    type="number"
-                                    min={0.1}
-                                    max={500}
-                                    step="any"
-                                    value={massInput}
-                                    onChange={(e) => setMassInput(e.target.value)}
-                                    placeholder="e.g. 2"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">kg</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span
-                                  className={
-                                    extraction.field_sources.mass_kg === 'read_from_diagram' &&
-                                    verificationStatus.massValid
-                                      ? 'text-vector'
-                                      : 'font-medium text-copper-dark'
-                                  }
-                                >
-                                  {verificationStatus.massValid
-                                    ? SOURCE_LABELS[extraction.field_sources.mass_kg]
-                                    : 'Needs valid mass (> 0 kg)'}
-                                </span>
-                              </td>
-                            </tr>
-
-                            <tr
-                              className={
-                                !verificationStatus.frictionValid ||
-                                (extraction.field_sources.friction_coefficient !== 'read_from_diagram' &&
-                                  !assumedFrictionless)
-                                  ? 'bg-copper-tint/65'
-                                  : ''
-                              }
-                            >
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-friction">Friction coefficient (μ)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="space-y-2">
-                                  <input
-                                    id="verify-friction"
-                                    type="number"
-                                    min={0}
-                                    max={2}
-                                    step="0.01"
-                                    disabled={assumedFrictionless}
-                                    value={assumedFrictionless ? '0' : frictionInput}
-                                    onChange={(e) => {
-                                      setAssumedFrictionless(false);
-                                      setFrictionInput(e.target.value);
-                                    }}
-                                    placeholder="Not written"
-                                    className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
-                                  />
-                                  <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                          return (
+                            <>
+                              <tr className={angleSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-angle">Angle (θ)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
                                     <input
-                                      type="checkbox"
-                                      checked={assumedFrictionless}
-                                      onChange={(e) => setAssumedFrictionless(e.target.checked)}
-                                      className="h-4 w-4 accent-vector"
+                                      id="verify-angle"
+                                      type="number"
+                                      min={1}
+                                      max={89}
+                                      step="any"
+                                      value={angleInput}
+                                      onChange={(e) => setAngleInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
                                     />
-                                    <span>Assume frictionless (μ = 0)</span>
-                                  </label>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                {assumedFrictionless ? (
-                                  <span className="font-medium text-copper-dark">
-                                    Assumed frictionless by student
-                                  </span>
-                                ) : frictionInput.trim() !== '' && verificationStatus.frictionValid ? (
-                                  <span
-                                    className={
-                                      extraction.field_sources.friction_coefficient === 'read_from_diagram'
-                                        ? 'text-vector'
-                                        : 'font-medium text-ink'
-                                    }
-                                  >
-                                    {extraction.field_sources.friction_coefficient === 'read_from_diagram'
-                                      ? 'Read from diagram'
-                                      : 'Entered by student'}
-                                  </span>
-                                ) : (
-                                  <span className="font-medium text-copper-dark">
-                                    {SOURCE_LABELS[extraction.field_sources.friction_coefficient]}
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          </>
-                        )}
+                                    <span className="font-mono text-xs text-ink-muted">°</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(angleSrc.tone)}>{angleSrc.label}</span>
+                                </td>
+                              </tr>
+
+                              <tr className={massSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-mass">Mass (m)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        id="verify-mass"
+                                        type="number"
+                                        min={0.1}
+                                        max={500}
+                                        step="any"
+                                        disabled={assumedUnitMass}
+                                        value={assumedUnitMass ? '1' : massInput}
+                                        onChange={(e) => {
+                                          setAssumedUnitMass(false);
+                                          setMassInput(e.target.value);
+                                        }}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                      />
+                                      <span className="font-mono text-xs text-ink-muted">kg</span>
+                                    </div>
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                      <input
+                                        type="checkbox"
+                                        checked={assumedUnitMass}
+                                        onChange={(e) => setAssumedUnitMass(e.target.checked)}
+                                        className="h-4 w-4 accent-vector"
+                                      />
+                                      <span>Assume unit mass (m = 1 kg)</span>
+                                    </label>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(massSrc.tone)}>{massSrc.label}</span>
+                                </td>
+                              </tr>
+
+                              <tr className={frictionSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-friction">Friction coefficient (μ)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="space-y-2">
+                                    <input
+                                      id="verify-friction"
+                                      type="number"
+                                      min={0}
+                                      max={2}
+                                      step="0.01"
+                                      disabled={assumedFrictionless}
+                                      value={assumedFrictionless ? '0' : frictionInput}
+                                      onChange={(e) => {
+                                        setAssumedFrictionless(false);
+                                        setFrictionInput(e.target.value);
+                                      }}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                    />
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                      <input
+                                        type="checkbox"
+                                        checked={assumedFrictionless}
+                                        onChange={(e) => setAssumedFrictionless(e.target.checked)}
+                                        className="h-4 w-4 accent-vector"
+                                      />
+                                      <span>Assume frictionless (μ = 0)</span>
+                                    </label>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(frictionSrc.tone)}>{frictionSrc.label}</span>
+                                </td>
+                              </tr>
+                            </>
+                          );
+                        })()}
 
                         {/* Simple Pendulum fields */}
-                        {extraction.diagram_type === 'simple_pendulum' && (
-                          <>
-                            <tr className={!verificationStatus.lengthValid ? 'bg-copper-tint/55' : ''}>
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-length">String length (L)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-length"
-                                    type="number"
-                                    min={0.2}
-                                    max={50}
-                                    step="0.1"
-                                    value={lengthInput}
-                                    onChange={(e) => setLengthInput(e.target.value)}
-                                    placeholder="e.g. 1.8"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">m</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span className={verificationStatus.lengthValid ? 'text-vector' : 'text-copper-dark font-medium'}>
-                                  {verificationStatus.lengthValid
-                                    ? SOURCE_LABELS[extraction.field_sources.length_m]
-                                    : 'Needs length (0.2–50 m)'}
-                                </span>
-                              </td>
-                            </tr>
+                        {extraction.diagram_type === 'simple_pendulum' && (() => {
+                          const lengthSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.length_m,
+                            extractedValue: extraction.parameters.length_m,
+                            inputValue: lengthInput,
+                            isValid: verificationStatus.lengthValid,
+                            invalidMessage: 'Needs length (0.2–50 m)',
+                            lang,
+                          });
+                          const angleSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.angle_degrees,
+                            extractedValue: extraction.parameters.angle_degrees,
+                            inputValue: angleInput,
+                            isValid: verificationStatus.angleValid,
+                            invalidMessage: 'Needs angle (1–89°)',
+                            lang,
+                          });
+                          const massSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.mass_kg,
+                            extractedValue: extraction.parameters.mass_kg,
+                            inputValue: massInput,
+                            isValid: verificationStatus.massValid,
+                            invalidMessage: 'Needs valid mass (0.1–500 kg)',
+                            assumedLabel: assumedUnitMass ? verifyCopy.assumedUnitMassLabel : null,
+                            lang,
+                          });
 
-                            <tr className={!verificationStatus.angleValid ? 'bg-copper-tint/55' : ''}>
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-pend-angle">Release angle (θ₀)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-pend-angle"
-                                    type="number"
-                                    min={1}
-                                    max={89}
-                                    step="1"
-                                    value={angleInput}
-                                    onChange={(e) => setAngleInput(e.target.value)}
-                                    placeholder="e.g. 35"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">°</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span className={verificationStatus.angleValid ? 'text-vector' : 'text-copper-dark font-medium'}>
-                                  {verificationStatus.angleValid
-                                    ? SOURCE_LABELS[extraction.field_sources.angle_degrees]
-                                    : 'Needs angle (1–89°)'}
-                                </span>
-                              </td>
-                            </tr>
+                          return (
+                            <>
+                              <tr className={lengthSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-length">String length (L)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id="verify-length"
+                                      type="number"
+                                      min={0.2}
+                                      max={50}
+                                      step="0.1"
+                                      value={lengthInput}
+                                      onChange={(e) => setLengthInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                    />
+                                    <span className="font-mono text-xs text-ink-muted">m</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(lengthSrc.tone)}>{lengthSrc.label}</span>
+                                </td>
+                              </tr>
 
-                            <tr className={!verificationStatus.massValid ? 'bg-copper-tint/55' : ''}>
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-pend-mass">Bob mass (m)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-pend-mass"
-                                    type="number"
-                                    min={0.1}
-                                    max={500}
-                                    step="0.1"
-                                    value={massInput}
-                                    onChange={(e) => setMassInput(e.target.value)}
-                                    placeholder="e.g. 2"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">kg</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span className={verificationStatus.massValid ? 'text-vector' : 'text-copper-dark font-medium'}>
-                                  {verificationStatus.massValid
-                                    ? SOURCE_LABELS[extraction.field_sources.mass_kg]
-                                    : 'Needs valid mass (> 0 kg)'}
-                                </span>
-                              </td>
-                            </tr>
-                          </>
-                        )}
+                              <tr className={angleSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-pend-angle">Release angle (θ₀)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id="verify-pend-angle"
+                                      type="number"
+                                      min={1}
+                                      max={89}
+                                      step="1"
+                                      value={angleInput}
+                                      onChange={(e) => setAngleInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                    />
+                                    <span className="font-mono text-xs text-ink-muted">°</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(angleSrc.tone)}>{angleSrc.label}</span>
+                                </td>
+                              </tr>
+
+                              <tr className={massSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-pend-mass">Bob mass (m)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        id="verify-pend-mass"
+                                        type="number"
+                                        min={0.1}
+                                        max={500}
+                                        step="0.1"
+                                        disabled={assumedUnitMass}
+                                        value={assumedUnitMass ? '1' : massInput}
+                                        onChange={(e) => {
+                                          setAssumedUnitMass(false);
+                                          setMassInput(e.target.value);
+                                        }}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                      />
+                                      <span className="font-mono text-xs text-ink-muted">kg</span>
+                                    </div>
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                      <input
+                                        type="checkbox"
+                                        checked={assumedUnitMass}
+                                        onChange={(e) => setAssumedUnitMass(e.target.checked)}
+                                        className="h-4 w-4 accent-vector"
+                                      />
+                                      <span>Assume unit mass (m = 1 kg)</span>
+                                    </label>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(massSrc.tone)}>{massSrc.label}</span>
+                                </td>
+                              </tr>
+                            </>
+                          );
+                        })()}
 
                         {/* Projectile Motion fields */}
-                        {extraction.diagram_type === 'projectile' && (
-                          <>
-                            <tr className={!verificationStatus.velocityValid ? 'bg-copper-tint/55' : ''}>
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-vel">Launch speed (v₀)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-vel"
-                                    type="number"
-                                    min={1}
-                                    max={200}
-                                    step="0.5"
-                                    value={velocityInput}
-                                    onChange={(e) => setVelocityInput(e.target.value)}
-                                    placeholder="e.g. 18"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">m/s</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span className={verificationStatus.velocityValid ? 'text-vector' : 'text-copper-dark font-medium'}>
-                                  {verificationStatus.velocityValid
-                                    ? SOURCE_LABELS[extraction.field_sources.initial_velocity_mps]
-                                    : 'Needs speed (> 0 m/s)'}
-                                </span>
-                              </td>
-                            </tr>
+                        {extraction.diagram_type === 'projectile' && (() => {
+                          const velocitySrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.initial_velocity_mps,
+                            extractedValue: extraction.parameters.initial_velocity_mps,
+                            inputValue: velocityInput,
+                            isValid: verificationStatus.velocityValid,
+                            invalidMessage: 'Needs speed (1–200 m/s)',
+                            lang,
+                          });
+                          const angleSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.angle_degrees,
+                            extractedValue: extraction.parameters.angle_degrees,
+                            inputValue: angleInput,
+                            isValid: verificationStatus.angleValid,
+                            invalidMessage: 'Needs angle (1–89°)',
+                            lang,
+                          });
+                          const heightSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.height_m,
+                            extractedValue: extraction.parameters.height_m,
+                            inputValue: heightInput,
+                            isValid: verificationStatus.heightValid,
+                            invalidMessage: 'Needs valid height (0–200 m)',
+                            assumedLabel: assumedGroundLevel ? verifyCopy.assumedGroundLevelLabel : null,
+                            lang,
+                          });
 
-                            <tr className={!verificationStatus.angleValid ? 'bg-copper-tint/55' : ''}>
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-proj-angle">Launch angle (θ)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-proj-angle"
-                                    type="number"
-                                    min={1}
-                                    max={89}
-                                    step="1"
-                                    value={angleInput}
-                                    onChange={(e) => setAngleInput(e.target.value)}
-                                    placeholder="e.g. 45"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">°</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span className={verificationStatus.angleValid ? 'text-vector' : 'text-copper-dark font-medium'}>
-                                  {verificationStatus.angleValid
-                                    ? SOURCE_LABELS[extraction.field_sources.angle_degrees]
-                                    : 'Needs angle (1–89°)'}
-                                </span>
-                              </td>
-                            </tr>
+                          return (
+                            <>
+                              <tr className={velocitySrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-vel">Launch speed (v₀)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id="verify-vel"
+                                      type="number"
+                                      min={1}
+                                      max={200}
+                                      step="0.5"
+                                      value={velocityInput}
+                                      onChange={(e) => setVelocityInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                    />
+                                    <span className="font-mono text-xs text-ink-muted">m/s</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(velocitySrc.tone)}>{velocitySrc.label}</span>
+                                </td>
+                              </tr>
 
-                            <tr>
-                              <td className="py-3.5 pr-3 font-medium text-ink">
-                                <label htmlFor="verify-height">Release height (h)</label>
-                              </td>
-                              <td className="py-3.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <input
-                                    id="verify-height"
-                                    type="number"
-                                    min={0}
-                                    max={200}
-                                    step="0.5"
-                                    value={heightInput}
-                                    onChange={(e) => setHeightInput(e.target.value)}
-                                    placeholder="0"
-                                    className="min-h-10 w-24 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink"
-                                  />
-                                  <span className="font-mono text-xs text-ink-muted">m</span>
-                                </div>
-                              </td>
-                              <td className="py-3.5 pl-3 text-xs">
-                                <span className="text-vector">
-                                  {SOURCE_LABELS[extraction.field_sources.height_m]}
-                                </span>
-                              </td>
-                            </tr>
-                          </>
-                        )}
+                              <tr className={angleSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-proj-angle">Launch angle (θ)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id="verify-proj-angle"
+                                      type="number"
+                                      min={1}
+                                      max={89}
+                                      step="1"
+                                      value={angleInput}
+                                      onChange={(e) => setAngleInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                    />
+                                    <span className="font-mono text-xs text-ink-muted">°</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(angleSrc.tone)}>{angleSrc.label}</span>
+                                </td>
+                              </tr>
+
+                              <tr className={heightSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-height">Release height (h)</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="space-y-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        id="verify-height"
+                                        type="number"
+                                        min={0}
+                                        max={200}
+                                        step="0.5"
+                                        disabled={assumedGroundLevel}
+                                        value={assumedGroundLevel ? '0' : heightInput}
+                                        onChange={(e) => {
+                                          setAssumedGroundLevel(false);
+                                          setHeightInput(e.target.value);
+                                        }}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                      />
+                                      <span className="font-mono text-xs text-ink-muted">m</span>
+                                    </div>
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                      <input
+                                        type="checkbox"
+                                        checked={assumedGroundLevel}
+                                        onChange={(e) => setAssumedGroundLevel(e.target.checked)}
+                                        className="h-4 w-4 accent-vector"
+                                      />
+                                      <span>Assume ground level (h = 0)</span>
+                                    </label>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(heightSrc.tone)}>{heightSrc.label}</span>
+                                </td>
+                              </tr>
+                            </>
+                          );
+                        })()}
+
+                        {/* Electric Circuit fields */}
+                        {extraction.diagram_type === 'electric_circuit' && (() => {
+                          const voltageSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.battery_voltage_v,
+                            extractedValue: extraction.parameters.battery_voltage_v,
+                            inputValue: voltageInput,
+                            isValid: verificationStatus.voltageValid,
+                            invalidMessage: verifyCopy.invalidVoltage,
+                            lang,
+                          });
+                          const resistanceSrc = getFieldSourceDisplay({
+                            rawSource: extraction.field_sources.total_resistance_ohm,
+                            extractedValue: extraction.parameters.total_resistance_ohm,
+                            inputValue: resistanceInput,
+                            isValid: verificationStatus.resistanceValid,
+                            invalidMessage: verifyCopy.invalidResistance,
+                            lang,
+                          });
+                          const switchSrc = getSwitchSourceDisplay({
+                            rawSource: extraction.field_sources.switch_closed,
+                            extractedValue: extraction.parameters.switch_closed,
+                            currentValue: switchClosedInput,
+                            lang,
+                          });
+
+                          return (
+                            <>
+                              <tr className={voltageSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-voltage">{verifyCopy.voltageLabel}</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id="verify-voltage"
+                                      type="number"
+                                      min={0.01}
+                                      max={24}
+                                      step="any"
+                                      value={voltageInput}
+                                      onChange={(e) => setVoltageInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                    />
+                                    <span className="font-mono text-xs text-ink-muted">V</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(voltageSrc.tone)}>{voltageSrc.label}</span>
+                                </td>
+                              </tr>
+
+                              <tr className={resistanceSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <label htmlFor="verify-resistance">{verifyCopy.resistanceLabel}</label>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      id="verify-resistance"
+                                      type="number"
+                                      min={0.1}
+                                      max={1000}
+                                      step="any"
+                                      value={resistanceInput}
+                                      onChange={(e) => setResistanceInput(e.target.value)}
+                                      placeholder={verifyCopy.placeholderNotWritten}
+                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                    />
+                                    <span className="font-mono text-xs text-ink-muted">Ω</span>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(resistanceSrc.tone)}>{resistanceSrc.label}</span>
+                                </td>
+                              </tr>
+
+                              <tr className={switchSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <td className="py-3.5 pr-3 font-medium text-ink">
+                                  <span>{verifyCopy.switchLabel}</span>
+                                </td>
+                                <td className="py-3.5 px-3">
+                                  <div
+                                    className="inline-grid grid-cols-2 gap-1 rounded-lg border border-rule bg-paper p-1"
+                                    role="group"
+                                    aria-label={verifyCopy.switchLabel}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => setSwitchClosedInput(false)}
+                                      aria-pressed={switchClosedInput === false}
+                                      className={`min-h-9 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                                        switchClosedInput === false
+                                          ? 'bg-vector text-paper-card'
+                                          : 'text-ink-soft hover:text-ink'
+                                      }`}
+                                    >
+                                      {verifyCopy.switchOpen}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSwitchClosedInput(true)}
+                                      aria-pressed={switchClosedInput === true}
+                                      className={`min-h-9 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                                        switchClosedInput === true
+                                          ? 'bg-vector text-paper-card'
+                                          : 'text-ink-soft hover:text-ink'
+                                      }`}
+                                    >
+                                      {verifyCopy.switchClosed}
+                                    </button>
+                                  </div>
+                                </td>
+                                <td className="py-3.5 pl-3 text-xs">
+                                  <span className={sourceToneClass(switchSrc.tone)}>{switchSrc.label}</span>
+                                </td>
+                              </tr>
+                            </>
+                          );
+                        })()}
                       </tbody>
                     </table>
                   </div>
@@ -1344,8 +1610,8 @@ export function KalaKritiWorkspace({
                   <div className="mt-6 flex flex-col items-stretch justify-between gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center">
                     <p className="text-xs text-ink-soft">
                       {verificationStatus.canProceed
-                        ? 'All required values confirmed. Zero AI calls are used during simulation.'
-                        : 'Confirm every highlighted value before opening the simulation.'}
+                        ? verifyCopy.footerReady
+                        : verifyCopy.footerBlocked}
                     </p>
                     <button
                       type="button"
@@ -1353,7 +1619,7 @@ export function KalaKritiWorkspace({
                       onClick={handleConfirmValues}
                       className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:cursor-not-allowed disabled:bg-ink-muted/50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
                     >
-                      <span>Confirm &amp; Open Simulation</span>
+                      <span>{verifyCopy.confirmButton}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
@@ -1369,7 +1635,7 @@ export function KalaKritiWorkspace({
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
               <div>
                 <p className="text-xs font-medium text-vector">
-                  Step 3 of 5 · Predict &amp; Simulate · {ARCHETYPE_LABELS[activeArchetype]}
+                  Step 3 of 5 · Predict &amp; Simulate · {verifyCopy.archetypeLabels[activeArchetype]}
                 </p>
                 <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
                   Predict first, then explore the forces
@@ -1381,6 +1647,19 @@ export function KalaKritiWorkspace({
                   <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
                     <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Friction assumed to be 0</span>
+                  </div>
+                ) : null}
+                {(activeArchetype === 'inclined_plane' || activeArchetype === 'simple_pendulum') &&
+                simAssumedUnitMass ? (
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Mass assumed to be 1 kg</span>
+                  </div>
+                ) : null}
+                {activeArchetype === 'projectile' && simAssumedGroundLevel ? (
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Height assumed to be 0 m</span>
                   </div>
                 ) : null}
                 <button
@@ -1437,33 +1716,45 @@ export function KalaKritiWorkspace({
               ) : null}
             </div>
 
-            {/* Live Matter.js Stage + Sliders */}
+            {/* Live Simulation Stage + Controls */}
             <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
               <div className="lg:col-span-8">
                 <div className="overflow-hidden rounded-xl border border-rule bg-paper-card">
-                  <MatterCanvas
-                    archetype={ARCHETYPE_TO_CANVAS[activeArchetype]}
-                    inclineParams={{
-                      angleDeg: simAngle,
-                      massKg: simMass,
-                      muK: simAssumedFrictionless ? 0 : simFriction,
-                    }}
-                    pendulumParams={{
-                      lengthM: simLength,
-                      angleDeg: simAngle,
-                      massKg: simMass,
-                    }}
-                    projectileParams={{
-                      velocityMs: simVelocity,
-                      angleDeg: simAngle,
-                      heightM: simHeight,
-                    }}
-                    isPlaying={isPlaying}
-                    showVectors={isOutcomeRevealed && showVectors}
-                    revealOutcome={isOutcomeRevealed}
-                    sketchMode={sketchMode}
-                    resetToken={resetToken}
-                  />
+                  {activeArchetype === 'electric_circuit' ? (
+                    <CircuitCanvas
+                      voltageV={simVoltage}
+                      resistanceOhm={simResistance}
+                      switchClosed={simSwitchClosed}
+                      isPlaying={isPlaying}
+                      revealOutcome={isOutcomeRevealed}
+                      sketchMode={sketchMode}
+                      lang={lang}
+                    />
+                  ) : (
+                    <MatterCanvas
+                      archetype={ARCHETYPE_TO_CANVAS[activeArchetype]}
+                      inclineParams={{
+                        angleDeg: simAngle,
+                        massKg: simMass,
+                        muK: simAssumedFrictionless ? 0 : simFriction,
+                      }}
+                      pendulumParams={{
+                        lengthM: simLength,
+                        angleDeg: simAngle,
+                        massKg: simMass,
+                      }}
+                      projectileParams={{
+                        velocityMs: simVelocity,
+                        angleDeg: simAngle,
+                        heightM: simHeight,
+                      }}
+                      isPlaying={isPlaying}
+                      showVectors={isOutcomeRevealed && showVectors}
+                      revealOutcome={isOutcomeRevealed}
+                      sketchMode={sketchMode}
+                      resetToken={resetToken}
+                    />
+                  )}
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-paper-card px-5 py-3.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1511,20 +1802,22 @@ export function KalaKritiWorkspace({
                         <span>Sketch</span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={!isOutcomeRevealed}
-                        onClick={() => setShowVectors((v) => !v)}
-                        aria-pressed={isOutcomeRevealed && showVectors}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer ${
-                          isOutcomeRevealed && showVectors
-                            ? 'border-vector bg-vector-tint text-vector-dark'
-                            : 'border-rule bg-paper text-ink-soft hover:text-ink'
-                        }`}
-                      >
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Vectors</span>
-                      </button>
+                      {activeArchetype !== 'electric_circuit' ? (
+                        <button
+                          type="button"
+                          disabled={!isOutcomeRevealed}
+                          onClick={() => setShowVectors((v) => !v)}
+                          aria-pressed={isOutcomeRevealed && showVectors}
+                          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer ${
+                            isOutcomeRevealed && showVectors
+                              ? 'border-vector bg-vector-tint text-vector-dark'
+                              : 'border-rule bg-paper text-ink-soft hover:text-ink'
+                          }`}
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Vectors</span>
+                        </button>
+                      ) : null}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -1537,6 +1830,24 @@ export function KalaKritiWorkspace({
                           }`}
                         >
                           {inclineMetrics.isSliding ? 'SLIDING' : 'STATIC'}
+                        </span>
+                      ) : null}
+
+                      {isOutcomeRevealed && activeArchetype === 'electric_circuit' ? (
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                            !simSwitchClosed
+                              ? 'border-copper/60 bg-copper-tint text-copper-dark'
+                              : !isPlaying
+                                ? 'border-rule-strong bg-paper text-ink-soft'
+                                : 'border-vector/60 bg-vector-tint text-vector-dark'
+                          }`}
+                        >
+                          {!simSwitchClosed
+                            ? circuitCopy.statusSwitchOpen
+                            : !isPlaying
+                              ? circuitCopy.statusPaused
+                              : circuitCopy.statusCurrentFlowing}
                         </span>
                       ) : null}
 
@@ -1621,7 +1932,13 @@ export function KalaKritiWorkspace({
                           max={Math.max(10, confirmedParams.mass_kg)}
                           step={sliderStep(confirmedParams.mass_kg, 0.5, 0.1)}
                           value={simMass}
-                          onChange={(e) => setSimMass(Number(e.target.value))}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setSimMass(next);
+                            if (Math.abs(next - 1) > 1e-4 && simAssumedUnitMass) {
+                              setSimAssumedUnitMass(false);
+                            }
+                          }}
                           className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                         />
                       </div>
@@ -1714,7 +2031,13 @@ export function KalaKritiWorkspace({
                         max={Math.max(8, confirmedParams.mass_kg)}
                         step={sliderStep(confirmedParams.mass_kg, 0.5, 0.1)}
                         value={simMass}
-                        onChange={(e) => setSimMass(Number(e.target.value))}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setSimMass(next);
+                          if (Math.abs(next - 1) > 1e-4 && simAssumedUnitMass) {
+                            setSimAssumedUnitMass(false);
+                          }
+                        }}
                         className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
@@ -1778,9 +2101,100 @@ export function KalaKritiWorkspace({
                         max={Math.max(16, confirmedParams.height_m)}
                         step={sliderStep(confirmedParams.height_m, 1, 0.1)}
                         value={simHeight}
-                        onChange={(e) => setSimHeight(Number(e.target.value))}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setSimHeight(next);
+                          if (next > 0 && simAssumedGroundLevel) {
+                            setSimAssumedGroundLevel(false);
+                          }
+                        }}
                         className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
+                    </div>
+                  </div>
+                )}
+
+                {activeArchetype === 'electric_circuit' && confirmedParams.diagram_type === 'electric_circuit' && (
+                  <div className="space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between text-xs">
+                        <label htmlFor="ws-voltage" className="font-medium text-ink">
+                          {circuitCopy.voltageSliderLabel}
+                        </label>
+                        <span className="font-mono tabular-nums text-copper">{simVoltage} V</span>
+                      </div>
+                      <input
+                        id="ws-voltage"
+                        type="range"
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(1, confirmedParams.battery_voltage_v)}
+                        max={Math.max(12, confirmedParams.battery_voltage_v)}
+                        step={sliderStep(confirmedParams.battery_voltage_v, 0.5, 0.1)}
+                        value={simVoltage}
+                        onChange={(e) => setSimVoltage(Number(e.target.value))}
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs">
+                        <label htmlFor="ws-resistance" className="font-medium text-ink">
+                          {circuitCopy.resistanceSliderLabel}
+                        </label>
+                        <span className="font-mono tabular-nums text-copper">{simResistance} Ω</span>
+                      </div>
+                      <input
+                        id="ws-resistance"
+                        type="range"
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(1, confirmedParams.total_resistance_ohm)}
+                        max={Math.max(100, confirmedParams.total_resistance_ohm)}
+                        step={sliderStep(confirmedParams.total_resistance_ohm, 1, 0.1)}
+                        value={simResistance}
+                        onChange={(e) => setSimResistance(Number(e.target.value))}
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      <span className="block text-xs font-medium text-ink">
+                        {circuitCopy.circuitSwitchLabel}
+                      </span>
+                      <div
+                        className="grid grid-cols-2 gap-1 rounded-lg border border-rule bg-paper p-1"
+                        role="group"
+                        aria-label={circuitCopy.circuitSwitchLabel}
+                      >
+                        <button
+                          type="button"
+                          disabled={!isOutcomeRevealed}
+                          onClick={() => setSimSwitchClosed(false)}
+                          aria-pressed={!simSwitchClosed}
+                          className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                            !simSwitchClosed
+                              ? 'bg-copper text-paper-card'
+                              : 'text-ink-soft hover:text-ink'
+                          }`}
+                        >
+                          {circuitCopy.switchOpen}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isOutcomeRevealed}
+                          onClick={() => setSimSwitchClosed(true)}
+                          aria-pressed={simSwitchClosed}
+                          className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                            simSwitchClosed
+                              ? 'bg-vector text-paper-card'
+                              : 'text-ink-soft hover:text-ink'
+                          }`}
+                        >
+                          {circuitCopy.switchClosed}
+                        </button>
+                      </div>
+                      {!isOutcomeRevealed ? (
+                        <p className="text-[11px] text-ink-muted">{circuitCopy.switchLockedHint}</p>
+                      ) : null}
                     </div>
                   </div>
                 )}
@@ -1813,7 +2227,7 @@ export function KalaKritiWorkspace({
 
             {/* Current simulation snapshot */}
             <div className="rounded-xl border border-rule bg-paper-card px-5 py-4 text-xs text-ink-soft">
-              <span className="font-semibold text-ink">{ARCHETYPE_LABELS[activeArchetype]}</span>
+              <span className="font-semibold text-ink">{verifyCopy.archetypeLabels[activeArchetype]}</span>
               <span className="mx-2" aria-hidden="true">·</span>
               <span className="font-mono tabular-nums text-vector">{observedSummary}</span>
             </div>
@@ -1856,7 +2270,9 @@ export function KalaKritiWorkspace({
                     ? 'For example: As the angle increases, the gravity component down the slope (mg sin θ) grows larger while normal force and friction decrease, so the block slides once down-slope gravity beats friction.'
                     : activeArchetype === 'simple_pendulum'
                       ? 'For example: Gravity provides a restoring force along the arc, and the swing period depends on string length L and g rather than bob mass.'
-                      : 'For example: Horizontal velocity stays constant across the arc while gravity continuously accelerates the object downward, even at the peak.'
+                      : activeArchetype === 'electric_circuit'
+                        ? circuitCopy.teachBackPlaceholder
+                        : 'For example: Horizontal velocity stays constant across the arc while gravity continuously accelerates the object downward, even at the peak.'
                 }
                 className="w-full rounded-lg border border-rule bg-white p-3.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-vector"
               />
@@ -1912,7 +2328,7 @@ export function KalaKritiWorkspace({
                 </p>
               </div>
               <p className="text-xs text-paper-card/80">
-                {ARCHETYPE_LABELS[activeArchetype]} · {language}
+                {verifyCopy.archetypeLabels[activeArchetype]} · {language}
               </p>
             </div>
 

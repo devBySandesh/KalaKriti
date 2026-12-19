@@ -1,5 +1,6 @@
-import type { Lang } from './i18n';
+import { CIRCUIT_UI_COPY, type Lang } from './i18n';
 import {
+  computeCircuitMetrics,
   computeInclineMetrics,
   computePendulumMetrics,
   computeProjectileMetrics,
@@ -37,6 +38,9 @@ export interface LiveSimValues {
   length: number;
   velocity: number;
   height: number;
+  voltage?: number;
+  resistance?: number;
+  switchClosed?: boolean;
 }
 
 const TOLERANCE = 1e-4;
@@ -112,6 +116,26 @@ const PREDICTION_COPY: Record<Lang, PredictionLocaleCopy> = {
           },
         ],
       },
+      electric_circuit: {
+        question: 'If resistance doubles, will the bulb get brighter, dimmer, or stay the same?',
+        options: [
+          {
+            id: 'brighter',
+            label: 'Brighter',
+            predictedPhrase: 'the bulb would get brighter',
+          },
+          {
+            id: 'dimmer',
+            label: 'Dimmer',
+            predictedPhrase: 'the bulb would get dimmer',
+          },
+          {
+            id: 'same',
+            label: 'Stay the same',
+            predictedPhrase: 'the bulb brightness would stay the same',
+          },
+        ],
+      },
     },
   },
   hi: {
@@ -181,6 +205,26 @@ const PREDICTION_COPY: Record<Lang, PredictionLocaleCopy> = {
             id: 'gravity_off',
             label: 'गुरुत्व क्षण भर के लिए बंद हो जाएगा',
             predictedPhrase: 'शीर्ष पर गुरुत्व बंद हो जाएगा',
+          },
+        ],
+      },
+      electric_circuit: {
+        question: 'यदि प्रतिरोध दोगुना हो जाए, तो बल्ब ज़्यादा तेज़ जलेगा, धीमा होगा, या वैसा ही रहेगा?',
+        options: [
+          {
+            id: 'brighter',
+            label: 'ज़्यादा तेज़',
+            predictedPhrase: 'बल्ब ज़्यादा तेज़ जलेगा',
+          },
+          {
+            id: 'dimmer',
+            label: 'धीमा',
+            predictedPhrase: 'बल्ब धीमा हो जाएगा',
+          },
+          {
+            id: 'same',
+            label: 'वैसा ही रहेगा',
+            predictedPhrase: 'बल्ब की चमक वैसी ही रहेगी',
           },
         ],
       },
@@ -256,12 +300,51 @@ const PREDICTION_COPY: Record<Lang, PredictionLocaleCopy> = {
           },
         ],
       },
+      electric_circuit: {
+        question: 'रोध दुप्पट झाला तर बल्ब जास्त तेजस्वी होईल, मंद होईल, की तसाच राहील?',
+        options: [
+          {
+            id: 'brighter',
+            label: 'जास्त तेजस्वी',
+            predictedPhrase: 'बल्ब जास्त तेजस्वी होईल',
+          },
+          {
+            id: 'dimmer',
+            label: 'मंद',
+            predictedPhrase: 'बल्ब मंद होईल',
+          },
+          {
+            id: 'same',
+            label: 'तसाच राहील',
+            predictedPhrase: 'बल्बची चमक तशीच राहील',
+          },
+        ],
+      },
     },
   },
 };
 
+const OPEN_SWITCH_QUESTION: Record<Lang, string> = {
+  en: 'The switch stays open and resistance doubles. Will the bulb get brighter, dimmer, or stay the same?',
+  hi: 'स्विच खुला रहता है और प्रतिरोध दोगुना हो जाता है। क्या बल्ब ज़्यादा तेज़ जलेगा, धीमा होगा, या वैसा ही रहेगा?',
+  mr: 'स्विच उघडा राहतो आणि रोध दुप्पट होतो. बल्ब जास्त तेजस्वी होईल, मंद होईल, की तसाच राहील?',
+};
+
 export function getPredictionCopy(lang: Lang): PredictionLocaleCopy {
   return PREDICTION_COPY[lang];
+}
+
+export function getPredictionBundle(
+  confirmed: ConfirmedParameters,
+  lang: Lang,
+): ArchetypePredictionBundle {
+  if (confirmed.diagram_type === 'electric_circuit' && !confirmed.switch_closed) {
+    return {
+      question: OPEN_SWITCH_QUESTION[lang],
+      options: getPredictionCopy(lang).archetypes.electric_circuit.options,
+    };
+  }
+  return getPredictionCopy(lang).archetypes[confirmed.diagram_type];
 }
 
 export function getConfirmedParamReadouts(
@@ -329,6 +412,19 @@ export function getConfirmedParamReadouts(
     ];
   }
 
+  if (confirmed.diagram_type === 'electric_circuit') {
+    const circuitCopy = CIRCUIT_UI_COPY[lang];
+    return [
+      { label: circuitCopy.voltageSliderLabel, value: `${confirmed.battery_voltage_v} V` },
+      { label: circuitCopy.resistanceSliderLabel, value: `${confirmed.total_resistance_ohm} Ω` },
+      {
+        label: circuitCopy.switchStateLabel,
+        value: confirmed.switch_closed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
+      },
+      { label: circuitCopy.loopTypeLabel, value: circuitCopy.loopTypeSeries },
+    ];
+  }
+
   const labels = {
     en: {
       velocity: 'Launch speed (v₀)',
@@ -380,6 +476,17 @@ export function haveParamsChangedSincePrediction(
     );
   }
 
+  if (confirmed.diagram_type === 'electric_circuit') {
+    const voltageChanged =
+      sim.voltage !== undefined && Math.abs(sim.voltage - confirmed.battery_voltage_v) > TOLERANCE;
+    const resistanceChanged =
+      sim.resistance !== undefined &&
+      Math.abs(sim.resistance - confirmed.total_resistance_ohm) > TOLERANCE;
+    const switchChanged =
+      sim.switchClosed !== undefined && sim.switchClosed !== confirmed.switch_closed;
+    return voltageChanged || resistanceChanged || switchChanged;
+  }
+
   return (
     Math.abs(sim.velocity - confirmed.initial_velocity_mps) > TOLERANCE ||
     Math.abs(sim.angle - confirmed.angle_degrees) > TOLERANCE ||
@@ -407,9 +514,59 @@ export function buildPredictionVerdict(
   predictionId: string,
   lang: Lang,
 ): string {
-  const bundle = getPredictionCopy(lang).archetypes[confirmed.diagram_type];
+  const bundle = getPredictionBundle(confirmed, lang);
   const matchedOption = bundle.options.find((option) => option.id === predictionId);
   const predictedPhrase = matchedOption ? matchedOption.predictedPhrase : predictionId;
+
+  if (confirmed.diagram_type === 'electric_circuit') {
+    const V = confirmed.battery_voltage_v;
+    const R = confirmed.total_resistance_ohm;
+    const doubledR = R * 2;
+    const base = computeCircuitMetrics({
+      voltageV: V,
+      resistanceOhm: R,
+      switchClosed: confirmed.switch_closed,
+    });
+    const doubled = computeCircuitMetrics({
+      voltageV: V,
+      resistanceOhm: doubledR,
+      switchClosed: confirmed.switch_closed,
+    });
+
+    if (!confirmed.switch_closed) {
+      if (lang === 'hi') {
+        const observed = `बल्ब बंद रहता है (${R} Ω और ${doubledR} Ω दोनों पर I = 0.00 A, P = 0.00 W)`;
+        const reason = `खुला स्विच लूप को तोड़ देता है और प्रतिरोध चाहे जो भी हो धारा को रोकता है। स्विच बंद करें और देखें कि प्रतिरोध बदलने पर धारा और चमक कैसे बदलती है।`;
+        return formatVerdictLine(lang, predictedPhrase, observed, reason);
+      }
+
+      if (lang === 'mr') {
+        const observed = `बल्ब बंद राहतो (${R} Ω आणि ${doubledR} Ω या दोन्ही वेळी I = 0.00 A, P = 0.00 W)`;
+        const reason = `उघडा स्विच लूप तोडतो आणि रोध कितीही असला तरी विद्युत प्रवाह थांबवतो. स्विच बंद करा आणि रोध बदलल्याने प्रवाह व चमक कशी बदलते ते पहा.`;
+        return formatVerdictLine(lang, predictedPhrase, observed, reason);
+      }
+
+      const observed = `the bulb stays off (I = 0.00 A, P = 0.00 W at both ${R} Ω and ${doubledR} Ω)`;
+      const reason = `An open switch breaks the circuit and blocks current regardless of resistance. Close the switch to explore how resistance changes current and brightness.`;
+      return formatVerdictLine(lang, predictedPhrase, observed, reason);
+    }
+
+    if (lang === 'hi') {
+      const observed = `बल्ब धीमा हो जाता है (प्रतिरोध ${R} Ω से ${doubledR} Ω दोगुना होने पर धारा ${base.currentA.toFixed(2)} A से आधी होकर ${doubled.currentA.toFixed(2)} A और शक्ति ${base.powerW.toFixed(2)} W से आधी होकर ${doubled.powerW.toFixed(2)} W हो जाती है)`;
+      const reason = `ओम के नियम I = V / R से V = ${V} V पर प्रतिरोध दोगुना करने से धारा और शक्ति आधी हो जाती है।`;
+      return formatVerdictLine(lang, predictedPhrase, observed, reason);
+    }
+
+    if (lang === 'mr') {
+      const observed = `बल्ब मंद होतो (रोध ${R} Ω वरून ${doubledR} Ω दुप्पट केल्यावर प्रवाह ${base.currentA.toFixed(2)} A वरून निम्मा होऊन ${doubled.currentA.toFixed(2)} A आणि शक्ती ${base.powerW.toFixed(2)} W वरून निम्मी होऊन ${doubled.powerW.toFixed(2)} W होते)`;
+      const reason = `ओमच्या नियमानुसार I = V / R आणि V = ${V} V असल्याने रोध दुप्पट केल्यावर प्रवाह व शक्ती निम्मी होते.`;
+      return formatVerdictLine(lang, predictedPhrase, observed, reason);
+    }
+
+    const observed = `the bulb gets dimmer (current halves from ${base.currentA.toFixed(2)} A to ${doubled.currentA.toFixed(2)} A, power halves from ${base.powerW.toFixed(2)} W to ${doubled.powerW.toFixed(2)} W when resistance doubles from ${R} Ω to ${doubledR} Ω)`;
+    const reason = `By Ohm's law, I = V / R with V = ${V} V, doubling resistance halves the current and power.`;
+    return formatVerdictLine(lang, predictedPhrase, observed, reason);
+  }
 
   if (confirmed.diagram_type === 'inclined_plane') {
     const mu = confirmed.assumedFrictionless ? 0 : confirmed.friction_coefficient;

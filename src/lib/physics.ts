@@ -355,3 +355,52 @@ export function evaluateOfflineCheck(
     },
   }[lang];
 }
+
+export interface CircuitParams {
+  voltageV: number;
+  resistanceOhm: number;
+  switchClosed: boolean;
+}
+
+export interface CircuitMetrics {
+  currentA: number;
+  powerW: number;
+  bulbOn: boolean;
+  glowLevel: number;
+  closedCurrentA: number;
+  closedPowerW: number;
+}
+
+export function computeCircuitMetrics(params: CircuitParams): CircuitMetrics {
+  const safeV = Math.max(0, Number.isFinite(params.voltageV) ? params.voltageV : 0);
+  const safeR = Math.max(0.01, Number.isFinite(params.resistanceOhm) ? params.resistanceOhm : 0.01);
+  const closedCurrentA = safeV / safeR;
+  const closedPowerW = safeV * closedCurrentA;
+
+  if (!params.switchClosed) {
+    return {
+      currentA: 0,
+      powerW: 0,
+      bulbOn: false,
+      glowLevel: 0,
+      closedCurrentA,
+      closedPowerW,
+    };
+  }
+
+  const currentA = closedCurrentA;
+  const powerW = closedPowerW;
+  const bulbOn = currentA > 0;
+  const glowLevel = bulbOn
+    ? Math.min(1, Math.max(0.12, Math.log1p(powerW) / Math.log1p(144)))
+    : 0;
+
+  return {
+    currentA,
+    powerW,
+    bulbOn,
+    glowLevel,
+    closedCurrentA,
+    closedPowerW,
+  };
+}

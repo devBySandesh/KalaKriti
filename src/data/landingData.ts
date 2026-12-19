@@ -141,7 +141,7 @@ export const ARCHITECTURE_SCOPE_NOTES: {
 } = {
   boundaryLead: 'MVP boundary:',
   boundaryBody:
-    '3 archetypes · 3 languages · 2 AI calls · no login. Out of scope: universal recognition, AI-written physics code, accounts.',
+    '4 archetypes (inclined plane, pendulum, projectile, electric circuit) · 3 languages · 2 AI calls · no login. Out of scope: parallel circuits, universal recognition, AI-written physics code, accounts.',
   verifiedLead: 'Verified in live flow:',
   verifiedItems: [
     { label: 'Recognition', detail: '(safe reject, editable)' },
