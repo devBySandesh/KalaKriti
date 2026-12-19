@@ -1,15 +1,27 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, PenTool, Play, Pause } from 'lucide-react';
 import { MatterCanvas } from './components/MatterCanvas';
 import { SandboxSection } from './components/SandboxSection';
 import { ArchetypeSketchStrip } from './components/SketchDiagrams';
+import { KalaKritiWorkspace } from './components/KalaKritiWorkspace';
 import { COPY, LANG_LABELS, type Lang } from './lib/i18n';
 
 const HERO_INCLINE_PARAMS = { angleDeg: 28, massKg: 2.0, muK: 0.2 };
 const HERO_PENDULUM_PARAMS = { lengthM: 1.6, angleDeg: 35, massKg: 2.0 };
 const HERO_PROJECTILE_PARAMS = { velocityMs: 18, angleDeg: 45, heightM: 0 };
 
+const WORKSPACE_CTA_LABELS: Record<Lang, { startFlow: string; exploreSandbox: string }> = {
+  en: { startFlow: 'Upload a Sketch', exploreSandbox: 'Try live sandbox' },
+  mr: { startFlow: 'आकृती अपलोड करा', exploreSandbox: 'थेट प्रयोगशाळा पहा' },
+  hi: { startFlow: 'स्केच अपलोड करें', exploreSandbox: 'लाइव सैंडबॉक्स देखें' },
+};
+
 export default function App() {
+  const [view, setView] = useState<'landing' | 'workspace'>(() =>
+    typeof window !== 'undefined' && window.location.pathname === '/workspace'
+      ? 'workspace'
+      : 'landing'
+  );
   const [lang, setLang] = useState<Lang>('en');
   const [heroSketchMode, setHeroSketchMode] = useState(true);
   const [heroPlaying, setHeroPlaying] = useState(true);
@@ -17,6 +29,31 @@ export default function App() {
   const [formState, setFormState] = useState<'idle' | 'error' | 'success'>('idle');
 
   const t = COPY[lang];
+  const ctaLabels = WORKSPACE_CTA_LABELS[lang];
+
+  useEffect(() => {
+    const onPopState = () => {
+      setView(window.location.pathname === '/workspace' ? 'workspace' : 'landing');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openWorkspace = () => {
+    if (window.location.pathname !== '/workspace') {
+      window.history.pushState({}, '', '/workspace');
+    }
+    setView('workspace');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const backToLanding = () => {
+    if (window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+    setView('landing');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -29,6 +66,16 @@ export default function App() {
     setFormState('success');
     setEmail('');
   };
+
+  if (view === 'workspace') {
+    return (
+      <KalaKritiWorkspace
+        lang={lang}
+        onLangChange={setLang}
+        onBackToLanding={backToLanding}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen text-ink">
@@ -69,12 +116,13 @@ export default function App() {
             </a>
           </nav>
 
-          <a
-            href="#sandbox"
-            className="inline-flex min-h-10 items-center justify-center rounded-md bg-ink px-4 py-2 text-xs font-medium text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-copper"
+          <button
+            type="button"
+            onClick={openWorkspace}
+            className="inline-flex min-h-10 items-center justify-center rounded-md bg-ink px-4 py-2 text-xs font-medium text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
           >
-            {t.heroCta}
-          </a>
+            {ctaLabels.startFlow}
+          </button>
         </div>
       </header>
 
@@ -124,18 +172,19 @@ export default function App() {
 
                 <div className="mt-8 space-y-5">
                   <div className="flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={openWorkspace}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-6 py-2.5 text-sm font-medium text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    >
+                      {ctaLabels.startFlow}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
                     <a
                       href="#sandbox"
-                      className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-6 py-2.5 text-sm font-medium text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-copper"
-                    >
-                      {t.heroCta}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                    <a
-                      href="#pipeline"
                       className="inline-flex min-h-11 items-center px-2 py-2.5 text-sm font-medium text-ink-soft underline decoration-rule-strong underline-offset-4 transition-colors hover:text-ink hover:decoration-ink whitespace-nowrap shrink-0"
                     >
-                      {t.heroSecondaryCta}
+                      {ctaLabels.exploreSandbox}
                     </a>
                   </div>
 
@@ -281,7 +330,17 @@ export default function App() {
               ))}
             </div>
 
-            <p className="mt-5 text-xs font-medium text-copper">{t.pipelineNote}</p>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+              <p className="text-xs font-medium text-copper">{t.pipelineNote}</p>
+              <button
+                type="button"
+                onClick={openWorkspace}
+                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-vector px-5 py-2.5 text-xs font-semibold text-paper-card transition-colors hover:bg-vector-dark whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+              >
+                <span>{ctaLabels.startFlow}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </section>
 
