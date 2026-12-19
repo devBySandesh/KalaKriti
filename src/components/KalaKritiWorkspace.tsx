@@ -23,6 +23,12 @@ import {
   computeProjectileMetrics,
   type ArchetypeId,
 } from '../lib/physics';
+import {
+  buildPredictionVerdict,
+  getConfirmedParamReadouts,
+  getPredictionCopy,
+  haveParamsChangedSincePrediction,
+} from '../lib/prediction';
 import type { Lang } from '../lib/i18n';
 import type {
   ConfirmedParameters,
@@ -109,38 +115,14 @@ const STEP_LIST: Array<{ id: WorkspaceScreen; num: string; label: string }> = [
   { id: 'understandingCheck', num: '5', label: 'Check' },
 ];
 
-const PREDICTIONS_BY_ARCHETYPE: Record<
-  SupportedArchetype,
-  { question: string; options: Array<{ id: string; label: string }> }
-> = {
-  inclined_plane: {
-    question: 'Will the block slide, stay still, or slide only after friction is reduced?',
-    options: [
-      { id: 'slide', label: 'It will slide down the ramp right away' },
-      { id: 'stay_still', label: 'It will stay still (friction holds it)' },
-      { id: 'slide_if_friction_reduced', label: 'It will slide only if friction is reduced' },
-    ],
-  },
-  simple_pendulum: {
-    question: 'What happens to the swing period if you make the bob heavier without changing length?',
-    options: [
-      { id: 'same_period', label: 'The period stays the same (mass cancels out)' },
-      { id: 'faster_swing', label: 'A heavier bob completes each swing faster' },
-      { id: 'slower_swing', label: 'A heavier bob takes longer to swing back' },
-    ],
-  },
-  projectile: {
-    question: 'At the highest point of the arc, what happens to horizontal speed and gravity?',
-    options: [
-      { id: 'vx_const_g_on', label: 'Horizontal speed stays constant and gravity still pulls down' },
-      { id: 'all_zero', label: 'Total velocity drops to zero for a moment at the peak' },
-      { id: 'gravity_off', label: 'Gravity pauses at the peak before pulling the object down' },
-    ],
-  },
-};
-
 function isSupportedArchetype(type: string): type is SupportedArchetype {
   return type === 'inclined_plane' || type === 'simple_pendulum' || type === 'projectile';
+}
+
+function sliderStep(value: number, defaultStep: number, fineStep: number): number {
+  return Math.abs(value / defaultStep - Math.round(value / defaultStep)) < 1e-6
+    ? defaultStep
+    : fineStep;
 }
 
 function svgToDataUri(svg: string): string {
@@ -245,11 +227,21 @@ export function KalaKritiWorkspace({
     [simVelocity, simAngle, simHeight]
   );
 
+  const resetPredictionState = () => {
+    setPrediction(null);
+    setHasPlayedOnce(false);
+    setIsPlaying(false);
+  };
+
   // Step 1: Run Gemini Vision extraction
   const runExtraction = async (dataUrl: string, mimeType: string) => {
     setExtracting(true);
     setExtractError('');
     setImageDataUrl(dataUrl);
+    setConfirmedParams(null);
+    setTeachBackResult(null);
+    setExplanationText('');
+    resetPredictionState();
     try {
       const response = await fetch('/api/extract', {
         method: 'POST',
@@ -398,9 +390,6 @@ export function KalaKritiWorkspace({
     const g = extraction.parameters.gravity_mps2 || 9.81;
 
     if (extraction.diagram_type === 'inclined_plane') {
-      const clampedAngle = Math.min(55, Math.max(5, verificationStatus.parsedAngle));
-      const clampedMass = Math.min(10, Math.max(0.5, verificationStatus.parsedMass));
-      const clampedMu = Math.min(1, Math.max(0, verificationStatus.parsedFriction));
       setConfirmedParams({
         diagram_type: 'inclined_plane',
         angle_degrees: verificationStatus.parsedAngle,
@@ -409,14 +398,11 @@ export function KalaKritiWorkspace({
         gravity_mps2: g,
         assumedFrictionless,
       });
-      setSimAngle(clampedAngle);
-      setSimMass(clampedMass);
-      setSimFriction(clampedMu);
+      setSimAngle(verificationStatus.parsedAngle);
+      setSimMass(verificationStatus.parsedMass);
+      setSimFriction(verificationStatus.parsedFriction);
       setSimAssumedFrictionless(assumedFrictionless);
     } else if (extraction.diagram_type === 'simple_pendulum') {
-      const clampedLen = Math.min(3.5, Math.max(0.6, verificationStatus.parsedLength));
-      const clampedAngle = Math.min(65, Math.max(8, verificationStatus.parsedAngle));
-      const clampedMass = Math.min(8, Math.max(0.5, verificationStatus.parsedMass));
       setConfirmedParams({
         diagram_type: 'simple_pendulum',
         length_m: verificationStatus.parsedLength,
@@ -424,13 +410,10 @@ export function KalaKritiWorkspace({
         mass_kg: verificationStatus.parsedMass,
         gravity_mps2: g,
       });
-      setSimLength(clampedLen);
-      setSimAngle(clampedAngle);
-      setSimMass(clampedMass);
+      setSimLength(verificationStatus.parsedLength);
+      setSimAngle(verificationStatus.parsedAngle);
+      setSimMass(verificationStatus.parsedMass);
     } else {
-      const clampedVel = Math.min(35, Math.max(6, verificationStatus.parsedVelocity));
-      const clampedAngle = Math.min(78, Math.max(10, verificationStatus.parsedAngle));
-      const clampedH = Math.min(16, Math.max(0, verificationStatus.parsedHeight));
       setConfirmedParams({
         diagram_type: 'projectile',
         initial_velocity_mps: verificationStatus.parsedVelocity,
@@ -438,14 +421,12 @@ export function KalaKritiWorkspace({
         height_m: verificationStatus.parsedHeight,
         gravity_mps2: g,
       });
-      setSimVelocity(clampedVel);
-      setSimAngle(clampedAngle);
-      setSimHeight(clampedH);
+      setSimVelocity(verificationStatus.parsedVelocity);
+      setSimAngle(verificationStatus.parsedAngle);
+      setSimHeight(verificationStatus.parsedHeight);
     }
 
-    setPrediction(null);
-    setHasPlayedOnce(false);
-    setIsPlaying(false);
+    resetPredictionState();
     setResetToken((n) => n + 1);
     setScreen('simulate');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -459,8 +440,8 @@ export function KalaKritiWorkspace({
   };
 
   const handleResetSim = () => {
-    setIsPlaying(false);
     setResetToken((n) => n + 1);
+    setIsPlaying(hasPlayedOnce);
   };
 
   // Step 4: Optional Voice Dictation
@@ -608,9 +589,7 @@ export function KalaKritiWorkspace({
     setConfirmedParams(null);
     setTeachBackResult(null);
     setExplanationText('');
-    setPrediction(null);
-    setHasPlayedOnce(false);
-    setIsPlaying(false);
+    resetPredictionState();
     setExtractError('');
     setGradeError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -624,6 +603,45 @@ export function KalaKritiWorkspace({
       : activeArchetype === 'simple_pendulum'
         ? `Oscillating with period T = ${pendulumMetrics.periodS.toFixed(2)} s · peak speed ${pendulumMetrics.maxSpeedMs.toFixed(2)} m/s`
         : `Flight time ${projectileMetrics.timeOfFlightS.toFixed(2)} s · peak ${projectileMetrics.maxHeightM.toFixed(1)} m · range ${projectileMetrics.rangeM.toFixed(1)} m`;
+
+  const isOutcomeRevealed = Boolean(prediction && hasPlayedOnce);
+  const predictionCopy = useMemo(() => getPredictionCopy(lang), [lang]);
+  const activePredictionBundle = predictionCopy.archetypes[activeArchetype];
+  const confirmedParamReadouts = useMemo(
+    () => (confirmedParams ? getConfirmedParamReadouts(confirmedParams, lang) : []),
+    [confirmedParams, lang]
+  );
+  const paramsChanged = useMemo(
+    () =>
+      confirmedParams
+        ? haveParamsChangedSincePrediction(confirmedParams, {
+            angle: simAngle,
+            mass: simMass,
+            friction: simFriction,
+            assumedFrictionless: simAssumedFrictionless,
+            length: simLength,
+            velocity: simVelocity,
+            height: simHeight,
+          })
+        : false,
+    [
+      confirmedParams,
+      simAngle,
+      simMass,
+      simFriction,
+      simAssumedFrictionless,
+      simLength,
+      simVelocity,
+      simHeight,
+    ]
+  );
+  const predictionVerdict = useMemo(
+    () =>
+      confirmedParams && prediction && hasPlayedOnce
+        ? buildPredictionVerdict(confirmedParams, prediction, lang)
+        : '',
+    [confirmedParams, prediction, hasPlayedOnce, lang]
+  );
 
   const liveReadouts =
     activeArchetype === 'inclined_plane'
@@ -900,7 +918,7 @@ export function KalaKritiWorkspace({
               </div>
               <button
                 type="button"
-                onClick={() => setScreen('start')}
+                onClick={handleTryAnotherDiagram}
                 className="min-h-10 self-start text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
               >
                 Upload a different image
@@ -923,7 +941,7 @@ export function KalaKritiWorkspace({
                     </p>
                     <button
                       type="button"
-                      onClick={() => setScreen('start')}
+                      onClick={handleTryAnotherDiagram}
                       className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-paper-card hover:bg-copper cursor-pointer"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1358,45 +1376,65 @@ export function KalaKritiWorkspace({
                 </h1>
               </div>
 
-              {activeArchetype === 'inclined_plane' && simAssumedFrictionless ? (
-                <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
-                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Friction assumed to be 0</span>
-                </div>
-              ) : null}
+              <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
+                {activeArchetype === 'inclined_plane' && simAssumedFrictionless ? (
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Friction assumed to be 0</span>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={handleTryAnotherDiagram}
+                  className="min-h-10 text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Try another diagram
+                </button>
+              </div>
             </div>
 
             {/* Mandatory Prediction Gate before Play */}
             <div className="rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
-              <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                <div>
-                  <p className="font-mono text-xs font-medium text-copper">Prediction check before play</p>
-                  <h2 className="mt-1 font-display text-lg font-bold text-ink">
-                    {PREDICTIONS_BY_ARCHETYPE[activeArchetype].question}
-                  </h2>
-                </div>
-                {prediction && hasPlayedOnce ? (
-                  <p className="text-xs font-semibold text-vector">Observed state: {observedSummary}</p>
-                ) : null}
+              <div>
+                <p className="font-mono text-xs font-medium text-copper">{predictionCopy.gateKicker}</p>
+                <h2 className="mt-1 font-display text-lg font-bold text-ink">
+                  {activePredictionBundle.question}
+                </h2>
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {PREDICTIONS_BY_ARCHETYPE[activeArchetype].options.map((opt) => (
+                {activePredictionBundle.options.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={hasPlayedOnce}
                     onClick={() => setPrediction(opt.id)}
                     aria-pressed={prediction === opt.id}
-                    className={`min-h-12 rounded-lg border px-4 py-2.5 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                    className={`min-h-12 rounded-lg border px-4 py-2.5 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-copper ${
                       prediction === opt.id
                         ? 'border-vector bg-vector-tint text-ink'
-                        : 'border-rule bg-paper text-ink-soft hover:border-vector hover:text-ink'
-                    }`}
+                        : hasPlayedOnce
+                          ? 'border-rule bg-paper text-ink-muted opacity-65'
+                          : 'border-rule bg-paper text-ink-soft hover:border-vector hover:text-ink'
+                    } ${hasPlayedOnce ? 'cursor-default' : 'cursor-pointer'}`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
+
+              {isOutcomeRevealed && predictionVerdict ? (
+                <div className="mt-4 border-t border-rule pt-3.5">
+                  <p className="text-xs font-semibold leading-relaxed text-vector-dark">
+                    {predictionVerdict}
+                  </p>
+                  {paramsChanged ? (
+                    <p className="mt-1 text-xs font-medium text-copper-dark">
+                      {predictionCopy.paramsChangedNote}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             {/* Live Matter.js Stage + Sliders */}
@@ -1421,7 +1459,8 @@ export function KalaKritiWorkspace({
                       heightM: simHeight,
                     }}
                     isPlaying={isPlaying}
-                    showVectors={showVectors}
+                    showVectors={isOutcomeRevealed && showVectors}
+                    revealOutcome={isOutcomeRevealed}
                     sketchMode={sketchMode}
                     resetToken={resetToken}
                   />
@@ -1437,12 +1476,14 @@ export function KalaKritiWorkspace({
                         {isPlaying ? (
                           <>
                             <Pause className="h-4 w-4" aria-hidden="true" />
-                            <span>Pause</span>
+                            <span>{predictionCopy.pauseLabel}</span>
                           </>
                         ) : (
                           <>
                             <Play className="h-4 w-4" aria-hidden="true" />
-                            <span>{prediction ? 'Play Simulation' : 'Select a prediction to Play'}</span>
+                            <span>
+                              {prediction ? predictionCopy.playReadyLabel : predictionCopy.playPromptLabel}
+                            </span>
                           </>
                         )}
                       </button>
@@ -1453,7 +1494,7 @@ export function KalaKritiWorkspace({
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rule bg-paper px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-rule-strong whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Reset</span>
+                        <span>{predictionCopy.resetLabel}</span>
                       </button>
 
                       <button
@@ -1472,10 +1513,11 @@ export function KalaKritiWorkspace({
 
                       <button
                         type="button"
+                        disabled={!isOutcomeRevealed}
                         onClick={() => setShowVectors((v) => !v)}
-                        aria-pressed={showVectors}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          showVectors
+                        aria-pressed={isOutcomeRevealed && showVectors}
+                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer ${
+                          isOutcomeRevealed && showVectors
                             ? 'border-vector bg-vector-tint text-vector-dark'
                             : 'border-rule bg-paper text-ink-soft hover:text-ink'
                         }`}
@@ -1485,23 +1527,37 @@ export function KalaKritiWorkspace({
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsPlaying(false);
-                        setScreen('teachBack');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
-                    >
-                      <span>Teach It Back</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isOutcomeRevealed && activeArchetype === 'inclined_plane' ? (
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                            inclineMetrics.isSliding
+                              ? 'border-copper/60 bg-copper-tint text-copper-dark'
+                              : 'border-vector/60 bg-vector-tint text-vector-dark'
+                          }`}
+                        >
+                          {inclineMetrics.isSliding ? 'SLIDING' : 'STATIC'}
+                        </span>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsPlaying(false);
+                          setScreen('teachBack');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                      >
+                        <span>Teach It Back</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Deterministic tabular readouts */}
+                  {/* Deterministic tabular readouts: confirmed params before Play, live outcomes after Play */}
                   <div className="grid grid-cols-2 divide-x divide-y divide-rule border-t border-rule bg-paper sm:grid-cols-4 sm:divide-y-0">
-                    {liveReadouts.map((r) => (
+                    {(isOutcomeRevealed ? liveReadouts : confirmedParamReadouts).map((r) => (
                       <div key={r.label} className="px-4 py-3">
                         <p className="text-[11px] font-medium text-ink-muted">{r.label}</p>
                         <p className="mt-0.5 font-mono text-sm font-medium tabular-nums text-ink">{r.value}</p>
@@ -1511,85 +1567,97 @@ export function KalaKritiWorkspace({
                 </div>
               </div>
 
-              {/* Right: Live parameter sliders */}
+              {/* Right: Confirmed parameters (locked before Play) / Live parameter sliders (after Play) */}
               <div className="rounded-xl border border-rule bg-paper-card p-5 space-y-5 lg:col-span-4">
                 <div>
-                  <h3 className="font-display text-base font-bold text-ink">Live parameters</h3>
+                  <h3 className="font-display text-base font-bold text-ink">
+                    {isOutcomeRevealed ? 'Live parameters' : predictionCopy.confirmedParamsTitle}
+                  </h3>
                   <p className="mt-1 text-xs text-ink-muted">
-                    Adjust any slider to test your intuition — zero AI calls while simulating.
+                    {isOutcomeRevealed
+                      ? 'Adjust any slider to test your intuition — zero AI calls while simulating.'
+                      : predictionCopy.confirmedParamsHint}
                   </p>
                 </div>
 
-                {activeArchetype === 'inclined_plane' && (
-                  <div className="space-y-4">
-                    <div>
-                      <div className="flex items-center justify-between text-xs">
-                        <label htmlFor="ws-angle" className="font-medium text-ink">
-                          Slope angle (θ)
-                        </label>
-                        <span className="font-mono tabular-nums text-copper">{simAngle}°</span>
+                {activeArchetype === 'inclined_plane' && confirmedParams.diagram_type === 'inclined_plane' && (() => {
+                  const confirmedMu = confirmedParams.assumedFrictionless
+                    ? 0
+                    : confirmedParams.friction_coefficient;
+                  return (
+                    <div className="space-y-4">
+                      <div>
+                        <div className="flex items-center justify-between text-xs">
+                          <label htmlFor="ws-angle" className="font-medium text-ink">
+                            Slope angle (θ)
+                          </label>
+                          <span className="font-mono tabular-nums text-copper">{simAngle}°</span>
+                        </div>
+                        <input
+                          id="ws-angle"
+                          type="range"
+                          disabled={!isOutcomeRevealed}
+                          min={Math.min(5, confirmedParams.angle_degrees)}
+                          max={Math.max(55, confirmedParams.angle_degrees)}
+                          step={sliderStep(confirmedParams.angle_degrees, 1, 0.1)}
+                          value={simAngle}
+                          onChange={(e) => setSimAngle(Number(e.target.value))}
+                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        />
                       </div>
-                      <input
-                        id="ws-angle"
-                        type="range"
-                        min={5}
-                        max={55}
-                        step={1}
-                        value={simAngle}
-                        onChange={(e) => setSimAngle(Number(e.target.value))}
-                        className="kk-slider"
-                      />
-                    </div>
 
-                    <div>
-                      <div className="flex items-center justify-between text-xs">
-                        <label htmlFor="ws-mass" className="font-medium text-ink">
-                          Block mass (m)
-                        </label>
-                        <span className="font-mono tabular-nums text-copper">{simMass.toFixed(1)} kg</span>
+                      <div>
+                        <div className="flex items-center justify-between text-xs">
+                          <label htmlFor="ws-mass" className="font-medium text-ink">
+                            Block mass (m)
+                          </label>
+                          <span className="font-mono tabular-nums text-copper">{simMass.toFixed(1)} kg</span>
+                        </div>
+                        <input
+                          id="ws-mass"
+                          type="range"
+                          disabled={!isOutcomeRevealed}
+                          min={Math.min(0.5, confirmedParams.mass_kg)}
+                          max={Math.max(10, confirmedParams.mass_kg)}
+                          step={sliderStep(confirmedParams.mass_kg, 0.5, 0.1)}
+                          value={simMass}
+                          onChange={(e) => setSimMass(Number(e.target.value))}
+                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        />
                       </div>
-                      <input
-                        id="ws-mass"
-                        type="range"
-                        min={0.5}
-                        max={10}
-                        step={0.5}
-                        value={simMass}
-                        onChange={(e) => setSimMass(Number(e.target.value))}
-                        className="kk-slider"
-                      />
-                    </div>
 
-                    <div>
-                      <div className="flex items-center justify-between text-xs">
-                        <label htmlFor="ws-mu" className="font-medium text-ink">
-                          Kinetic friction (μₖ)
-                        </label>
-                        <span className="font-mono tabular-nums text-copper">
-                          {(simAssumedFrictionless ? 0 : simFriction).toFixed(2)}
-                        </span>
+                      <div>
+                        <div className="flex items-center justify-between text-xs">
+                          <label htmlFor="ws-mu" className="font-medium text-ink">
+                            Kinetic friction (μₖ)
+                          </label>
+                          <span className="font-mono tabular-nums text-copper">
+                            {(simAssumedFrictionless ? 0 : simFriction).toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          id="ws-mu"
+                          type="range"
+                          disabled={!isOutcomeRevealed}
+                          min={Math.min(0, confirmedMu)}
+                          max={Math.max(0.9, confirmedMu)}
+                          step={sliderStep(confirmedMu, 0.05, 0.01)}
+                          value={simAssumedFrictionless ? 0 : simFriction}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setSimFriction(next);
+                            if (next > 0 && simAssumedFrictionless) {
+                              setSimAssumedFrictionless(false);
+                            }
+                          }}
+                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        />
                       </div>
-                      <input
-                        id="ws-mu"
-                        type="range"
-                        min={0}
-                        max={0.9}
-                        step={0.05}
-                        value={simAssumedFrictionless ? 0 : simFriction}
-                        onChange={(e) => {
-                          const next = Number(e.target.value);
-                          setSimFriction(next);
-                          if (next > 0 && simAssumedFrictionless) {
-                            setSimAssumedFrictionless(false);
-                          }
-                        }}
-                        className="kk-slider"
-                      />
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
-                {activeArchetype === 'simple_pendulum' && (
+                {activeArchetype === 'simple_pendulum' && confirmedParams.diagram_type === 'simple_pendulum' && (
                   <div className="space-y-4">
                     <div>
                       <div className="flex items-center justify-between text-xs">
@@ -1601,12 +1669,13 @@ export function KalaKritiWorkspace({
                       <input
                         id="ws-len"
                         type="range"
-                        min={0.6}
-                        max={3.5}
-                        step={0.1}
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(0.6, confirmedParams.length_m)}
+                        max={Math.max(3.5, confirmedParams.length_m)}
+                        step={sliderStep(confirmedParams.length_m, 0.1, 0.01)}
                         value={simLength}
                         onChange={(e) => setSimLength(Number(e.target.value))}
-                        className="kk-slider"
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
 
@@ -1620,12 +1689,13 @@ export function KalaKritiWorkspace({
                       <input
                         id="ws-pangle"
                         type="range"
-                        min={8}
-                        max={65}
-                        step={1}
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(8, confirmedParams.angle_degrees)}
+                        max={Math.max(65, confirmedParams.angle_degrees)}
+                        step={sliderStep(confirmedParams.angle_degrees, 1, 0.1)}
                         value={simAngle}
                         onChange={(e) => setSimAngle(Number(e.target.value))}
-                        className="kk-slider"
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
 
@@ -1639,18 +1709,19 @@ export function KalaKritiWorkspace({
                       <input
                         id="ws-pmass"
                         type="range"
-                        min={0.5}
-                        max={8}
-                        step={0.5}
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(0.5, confirmedParams.mass_kg)}
+                        max={Math.max(8, confirmedParams.mass_kg)}
+                        step={sliderStep(confirmedParams.mass_kg, 0.5, 0.1)}
                         value={simMass}
                         onChange={(e) => setSimMass(Number(e.target.value))}
-                        className="kk-slider"
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
                   </div>
                 )}
 
-                {activeArchetype === 'projectile' && (
+                {activeArchetype === 'projectile' && confirmedParams.diagram_type === 'projectile' && (
                   <div className="space-y-4">
                     <div>
                       <div className="flex items-center justify-between text-xs">
@@ -1662,12 +1733,13 @@ export function KalaKritiWorkspace({
                       <input
                         id="ws-vel"
                         type="range"
-                        min={6}
-                        max={35}
-                        step={1}
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(6, confirmedParams.initial_velocity_mps)}
+                        max={Math.max(35, confirmedParams.initial_velocity_mps)}
+                        step={sliderStep(confirmedParams.initial_velocity_mps, 1, 0.1)}
                         value={simVelocity}
                         onChange={(e) => setSimVelocity(Number(e.target.value))}
-                        className="kk-slider"
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
 
@@ -1681,12 +1753,13 @@ export function KalaKritiWorkspace({
                       <input
                         id="ws-proj-angle"
                         type="range"
-                        min={10}
-                        max={78}
-                        step={1}
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(10, confirmedParams.angle_degrees)}
+                        max={Math.max(78, confirmedParams.angle_degrees)}
+                        step={sliderStep(confirmedParams.angle_degrees, 1, 0.1)}
                         value={simAngle}
                         onChange={(e) => setSimAngle(Number(e.target.value))}
-                        className="kk-slider"
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
 
@@ -1700,12 +1773,13 @@ export function KalaKritiWorkspace({
                       <input
                         id="ws-height"
                         type="range"
-                        min={0}
-                        max={16}
-                        step={1}
+                        disabled={!isOutcomeRevealed}
+                        min={Math.min(0, confirmedParams.height_m)}
+                        max={Math.max(16, confirmedParams.height_m)}
+                        step={sliderStep(confirmedParams.height_m, 1, 0.1)}
                         value={simHeight}
                         onChange={(e) => setSimHeight(Number(e.target.value))}
-                        className="kk-slider"
+                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
                   </div>

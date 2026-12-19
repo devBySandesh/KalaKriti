@@ -21,6 +21,7 @@ export interface MatterCanvasProps {
   sketchMode: boolean;
   resetToken: number;
   compact?: boolean;
+  revealOutcome?: boolean;
   className?: string;
 }
 
@@ -169,6 +170,7 @@ export function MatterCanvas({
   sketchMode,
   resetToken,
   compact = false,
+  revealOutcome = true,
   className = '',
 }: Readonly<MatterCanvasProps>) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -176,10 +178,12 @@ export function MatterCanvas({
   const isPlayingRef = useRef(isPlaying);
   const showVectorsRef = useRef(showVectors);
   const sketchModeRef = useRef(sketchMode);
+  const revealOutcomeRef = useRef(revealOutcome);
 
   isPlayingRef.current = isPlaying;
   showVectorsRef.current = showVectors;
   sketchModeRef.current = sketchMode;
+  revealOutcomeRef.current = revealOutcome;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -450,13 +454,14 @@ export function MatterCanvas({
       ctx.clearRect(0, 0, width, height);
 
       const useSketch = sketchModeRef.current;
-      const showVec = showVectorsRef.current;
+      const revealed = revealOutcomeRef.current;
+      const showVec = revealed && showVectorsRef.current;
 
       // Subtle drafting border reference lines
       ctx.save();
       ctx.fillStyle = INK_MUTED;
       ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(useSketch ? 'Sketch overlay' : 'Live Matter.js stage', 16, 22);
+      ctx.fillText(useSketch ? 'Sketch overlay' : revealed ? 'Live Matter.js stage' : 'Diagram preview', 16, 22);
       ctx.restore();
 
       if (archetype === 'incline' && inclineBlock) {
@@ -626,19 +631,30 @@ export function MatterCanvas({
           );
         }
 
+        if (!revealed) {
+          ctx.save();
+          ctx.fillStyle = INK_MUTED;
+          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`μ = ${inclineParams.muK.toFixed(2)}`, 16, 40);
+          ctx.restore();
+        }
+
         // State indicator label inside canvas corner (never hue-only)
-        ctx.save();
-        ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.textAlign = 'right';
-        ctx.fillStyle = inclineMetrics.isSliding ? COPPER : VECTOR;
-        ctx.fillText(
-          inclineMetrics.isSliding
-            ? `Sliding · a = ${inclineMetrics.accelMs2.toFixed(2)} m/s²`
-            : `Static · θ ≤ ${inclineMetrics.criticalAngleDeg.toFixed(1)}°`,
-          width - 16,
-          22
-        );
-        ctx.restore();
+        if (revealed) {
+          ctx.save();
+          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = inclineMetrics.isSliding ? COPPER : VECTOR;
+          ctx.fillText(
+            inclineMetrics.isSliding
+              ? `Sliding · a = ${inclineMetrics.accelMs2.toFixed(2)} m/s²`
+              : `Static · θ ≤ ${inclineMetrics.criticalAngleDeg.toFixed(1)}°`,
+            width - 16,
+            22
+          );
+          ctx.restore();
+        }
       } else if (archetype === 'pendulum' && pendBob) {
         // Ceiling support beam
         const beamL = pivotX - 74;
@@ -667,7 +683,7 @@ export function MatterCanvas({
         ctx.restore();
 
         // Trail arc
-        if (trail.length > 2) {
+        if (revealed && trail.length > 2) {
           ctx.save();
           ctx.beginPath();
           trail.forEach((p, i) => {
@@ -809,12 +825,14 @@ export function MatterCanvas({
           }
         }
 
-        ctx.save();
-        ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.textAlign = 'right';
-        ctx.fillStyle = VECTOR;
-        ctx.fillText(`Oscillating · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 22);
-        ctx.restore();
+        if (revealed) {
+          ctx.save();
+          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = VECTOR;
+          ctx.fillText(`Oscillating · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 22);
+          ctx.restore();
+        }
       } else if (archetype === 'projectile' && projBody) {
         // Ground line
         if (useSketch) {
@@ -845,26 +863,28 @@ export function MatterCanvas({
         }
 
         // Predicted dashed parabola path
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = 'rgba(23, 42, 54, 0.30)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        const samples = 48;
-        for (let i = 0; i <= samples; i++) {
-          const t = (i / samples) * projMetrics.timeOfFlightS;
-          const xm = projMetrics.vx0Ms * t;
-          const ym = projectileParams.heightM + projMetrics.vy0Ms * t - 0.5 * GRAVITY * t * t;
-          const px = projOriginX + xm * projScale;
-          const py = projGroundY - ym * projScale;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+        if (revealed) {
+          ctx.save();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = 'rgba(23, 42, 54, 0.30)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          const samples = 48;
+          for (let i = 0; i <= samples; i++) {
+            const t = (i / samples) * projMetrics.timeOfFlightS;
+            const xm = projMetrics.vx0Ms * t;
+            const ym = projectileParams.heightM + projMetrics.vy0Ms * t - 0.5 * GRAVITY * t * t;
+            const px = projOriginX + xm * projScale;
+            const py = projGroundY - ym * projScale;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.restore();
         }
-        ctx.stroke();
-        ctx.restore();
 
         // Live solid trail
-        if (trail.length > 1) {
+        if (revealed && trail.length > 1) {
           ctx.save();
           ctx.strokeStyle = COPPER;
           ctx.lineWidth = 2.6;
@@ -878,16 +898,18 @@ export function MatterCanvas({
         }
 
         // Range marker on ground
-        const landX = projOriginX + projMetrics.rangeM * projScale;
-        ctx.save();
-        ctx.fillStyle = VECTOR;
-        ctx.beginPath();
-        ctx.arc(landX, projGroundY, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(`R = ${projMetrics.rangeM.toFixed(1)} m`, landX, projGroundY + 24);
-        ctx.restore();
+        if (revealed) {
+          const landX = projOriginX + projMetrics.rangeM * projScale;
+          ctx.save();
+          ctx.fillStyle = VECTOR;
+          ctx.beginPath();
+          ctx.arc(landX, projGroundY, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`R = ${projMetrics.rangeM.toFixed(1)} m`, landX, projGroundY + 24);
+          ctx.restore();
+        }
 
         const bx = projBody.position.x;
         const by = projBody.position.y;
@@ -912,6 +934,25 @@ export function MatterCanvas({
         ctx.lineWidth = 2.2;
         ctx.stroke();
         ctx.restore();
+
+        // Fixed-length launch preview arrow (confirmed parameters only)
+        if (!revealed) {
+          const arrowLen = 42;
+          const startX = projOriginX + Math.cos(launchRad) * (projRadius + 2);
+          const startY = launchY - Math.sin(launchRad) * (projRadius + 2);
+          drawArrow(
+            ctx,
+            startX,
+            startY,
+            startX + Math.cos(launchRad) * arrowLen,
+            startY - Math.sin(launchRad) * arrowLen,
+            VECTOR,
+            `v₀ = ${projectileParams.velocityMs} m/s · θ = ${projectileParams.angleDeg}°`,
+            2.2,
+            false,
+            { x: 20, y: -4 }
+          );
+        }
 
         // Velocity & gravity vectors starting outside the projectile perimeter
         if (showVec) {
@@ -957,18 +998,20 @@ export function MatterCanvas({
           drawArrow(ctx, bx, by + pGap, bx, by + pGap + 36, COPPER, 'g', 1.8, false, { x: -12, y: 0 });
         }
 
-        ctx.save();
-        ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.textAlign = 'right';
-        ctx.fillStyle = projLanded ? VECTOR : COPPER;
-        ctx.fillText(
-          projLanded
-            ? `Landed · R = ${projMetrics.rangeM.toFixed(1)} m`
-            : `In flight · t = ${projTime.toFixed(2)} s`,
-          width - 16,
-          22
-        );
-        ctx.restore();
+        if (revealed) {
+          ctx.save();
+          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = projLanded ? VECTOR : COPPER;
+          ctx.fillText(
+            projLanded
+              ? `Landed · R = ${projMetrics.rangeM.toFixed(1)} m`
+              : `In flight · t = ${projTime.toFixed(2)} s`,
+            width - 16,
+            22
+          );
+          ctx.restore();
+        }
       }
     };
 
