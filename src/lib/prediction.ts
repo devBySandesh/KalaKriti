@@ -1,11 +1,15 @@
-import { CIRCUIT_UI_COPY, type Lang } from './i18n';
+import { CIRCUIT_UI_COPY, VERIFY_COPY, type Lang } from './i18n';
 import {
   computeCircuitMetrics,
   computeInclineMetrics,
   computePendulumMetrics,
   computeProjectileMetrics,
 } from './physics';
-import type { ConfirmedParameters, SupportedArchetype } from '../types/kalakriti';
+import type {
+  ConfirmedCircuitParams,
+  ConfirmedParameters,
+  SupportedArchetype,
+} from '../types/kalakriti';
 
 export interface PredictionOption {
   id: string;
@@ -40,10 +44,26 @@ export interface LiveSimValues {
   height: number;
   voltage?: number;
   resistance?: number;
+  branchResistances?: number[];
   switchClosed?: boolean;
 }
 
 const TOLERANCE = 1e-4;
+const SUBSCRIPTS = ['₁', '₂', '₃', '₄', '₅'];
+
+function rSub(n: number): string {
+  return `R${SUBSCRIPTS[n - 1] ?? n}`;
+}
+
+function iSub(n: number): string {
+  return `I${SUBSCRIPTS[n - 1] ?? n}`;
+}
+
+function getParallelBranches(confirmed: ConfirmedCircuitParams): number[] {
+  return confirmed.branch_resistances_ohm && confirmed.branch_resistances_ohm.length >= 2
+    ? confirmed.branch_resistances_ohm
+    : [confirmed.total_resistance_ohm, confirmed.total_resistance_ohm];
+}
 
 const PREDICTION_COPY: Record<Lang, PredictionLocaleCopy> = {
   en: {
@@ -338,11 +358,32 @@ export function getPredictionBundle(
   confirmed: ConfirmedParameters,
   lang: Lang,
 ): ArchetypePredictionBundle {
-  if (confirmed.diagram_type === 'electric_circuit' && !confirmed.switch_closed) {
-    return {
-      question: OPEN_SWITCH_QUESTION[lang],
-      options: getPredictionCopy(lang).archetypes.electric_circuit.options,
-    };
+  if (confirmed.diagram_type === 'electric_circuit') {
+    if (confirmed.circuit_topology === 'parallel') {
+      const n = getParallelBranches(confirmed).length;
+      const rn = rSub(n);
+      const question = confirmed.switch_closed
+        ? lang === 'hi'
+          ? `यदि शाखा ${n} का प्रतिरोध (${rn}) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?`
+          : lang === 'mr'
+            ? `जर शाखा ${n} चा रोध (${rn}) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?`
+            : `If Branch ${n} resistance (${rn}) doubles, will Bulb 1 get brighter, dimmer, or stay the same?`
+        : lang === 'hi'
+          ? `स्विच खुला रहता है और ${rn} दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?`
+          : lang === 'mr'
+            ? `स्विच उघडाच राहिला आणि ${rn} दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?`
+            : `The switch stays open and ${rn} doubles. Will Bulb 1 get brighter, dimmer, or stay the same?`;
+      return {
+        question,
+        options: PREDICTION_COPY[lang].archetypes.electric_circuit.options,
+      };
+    }
+    if (!confirmed.switch_closed) {
+      return {
+        question: OPEN_SWITCH_QUESTION[lang],
+        options: getPredictionCopy(lang).archetypes.electric_circuit.options,
+      };
+    }
   }
   return getPredictionCopy(lang).archetypes[confirmed.diagram_type];
 }
@@ -414,6 +455,22 @@ export function getConfirmedParamReadouts(
 
   if (confirmed.diagram_type === 'electric_circuit') {
     const circuitCopy = CIRCUIT_UI_COPY[lang];
+    if (confirmed.circuit_topology === 'parallel') {
+      const verifyCopy = VERIFY_COPY[lang];
+      const branches = getParallelBranches(confirmed);
+      return [
+        { label: verifyCopy.voltageLabel, value: `${confirmed.battery_voltage_v} V` },
+        {
+          label: circuitCopy.branchResistancesSummaryLabel,
+          value: branches.map((r) => `${r} Ω`).join(' · '),
+        },
+        { label: circuitCopy.loopTypeLabel, value: circuitCopy.loopTypeParallel(branches.length) },
+        {
+          label: circuitCopy.switchStateLabel,
+          value: confirmed.switch_closed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
+        },
+      ];
+    }
     return [
       { label: circuitCopy.voltageSliderLabel, value: `${confirmed.battery_voltage_v} V` },
       { label: circuitCopy.resistanceSliderLabel, value: `${confirmed.total_resistance_ohm} Ω` },
@@ -479,11 +536,20 @@ export function haveParamsChangedSincePrediction(
   if (confirmed.diagram_type === 'electric_circuit') {
     const voltageChanged =
       sim.voltage !== undefined && Math.abs(sim.voltage - confirmed.battery_voltage_v) > TOLERANCE;
+    const switchChanged =
+      sim.switchClosed !== undefined && sim.switchClosed !== confirmed.switch_closed;
+    if (confirmed.circuit_topology === 'parallel') {
+      const branches = getParallelBranches(confirmed);
+      const simBranches = sim.branchResistances;
+      const branchesChanged =
+        simBranches !== undefined &&
+        (simBranches.length !== branches.length ||
+          branches.some((r, i) => Math.abs((simBranches[i] ?? r) - r) > TOLERANCE));
+      return voltageChanged || branchesChanged || switchChanged;
+    }
     const resistanceChanged =
       sim.resistance !== undefined &&
       Math.abs(sim.resistance - confirmed.total_resistance_ohm) > TOLERANCE;
-    const switchChanged =
-      sim.switchClosed !== undefined && sim.switchClosed !== confirmed.switch_closed;
     return voltageChanged || resistanceChanged || switchChanged;
   }
 
@@ -520,6 +586,65 @@ export function buildPredictionVerdict(
 
   if (confirmed.diagram_type === 'electric_circuit') {
     const V = confirmed.battery_voltage_v;
+
+    if (confirmed.circuit_topology === 'parallel') {
+      const branches = getParallelBranches(confirmed);
+      const n = branches.length;
+      const rn = rSub(n);
+      const inSub = iSub(n);
+      const lastR = branches[n - 1];
+      const doubledLastR = lastR * 2;
+      const doubledBranches = branches.map((r, i) => (i === n - 1 ? doubledLastR : r));
+      const base = computeCircuitMetrics({
+        voltageV: V,
+        resistanceOhm: branches[0],
+        branchResistancesOhm: branches,
+        switchClosed: confirmed.switch_closed,
+        topology: 'parallel',
+      });
+      const doubled = computeCircuitMetrics({
+        voltageV: V,
+        resistanceOhm: branches[0],
+        branchResistancesOhm: doubledBranches,
+        switchClosed: confirmed.switch_closed,
+        topology: 'parallel',
+      });
+
+      if (!confirmed.switch_closed) {
+        if (lang === 'hi') {
+          const observed = `सभी बल्ब बंद रहते हैं (${rn} = ${lastR} Ω और ${doubledLastR} Ω दोनों पर I = 0.00 A, P = 0.00 W)`;
+          const reason = `खुला मुख्य स्विच परिपथ को तोड़ देता है और ${rn} चाहे जो भी हो धारा को रोकता है। स्विच बंद करें और देखें कि ${rn} बदलने पर प्रत्येक शाखा में क्या होता है।`;
+          return formatVerdictLine(lang, predictedPhrase, observed, reason);
+        }
+
+        if (lang === 'mr') {
+          const observed = `सर्व बल्ब बंद राहतात (${rn} = ${lastR} Ω आणि ${doubledLastR} Ω या दोन्ही वेळी I = 0.00 A, P = 0.00 W)`;
+          const reason = `उघडा मुख्य स्विच परिपथ तोडतो आणि ${rn} कितीही असला तरी विद्युत प्रवाह थांबवतो. स्विच बंद करा आणि ${rn} बदलल्यास प्रत्येक शाखेवर काय परिणाम होतो ते पहा.`;
+          return formatVerdictLine(lang, predictedPhrase, observed, reason);
+        }
+
+        const observed = `all bulbs stay off (I = 0.00 A, P = 0.00 W at both ${rn} = ${lastR} Ω and ${doubledLastR} Ω)`;
+        const reason = `An open main switch breaks the circuit and blocks current regardless of ${rn}. Close the switch to explore how changing ${rn} affects each branch.`;
+        return formatVerdictLine(lang, predictedPhrase, observed, reason);
+      }
+
+      if (lang === 'hi') {
+        const observed = `बल्ब 1 वैसा ही रहता है (I₁ = ${base.branches[0].currentA.toFixed(2)} A अपरिवर्तित), जबकि ${inSub} आधी हो जाती है (${base.branches[n - 1].currentA.toFixed(2)} A → ${doubled.branches[n - 1].currentA.toFixed(2)} A) और कुल धारा घटती है (${base.currentA.toFixed(2)} A → ${doubled.currentA.toFixed(2)} A)`;
+        const reason = `प्रत्येक समानांतर शाखा को स्वतंत्र रूप से पूरा ${V} V बैटरी वोल्टेज मिलता है, इसलिए ${rn} को ${lastR} Ω से ${doubledLastR} Ω दोगुना करने पर शाखा 1 अपरिवर्तित रहती है।`;
+        return formatVerdictLine(lang, predictedPhrase, observed, reason);
+      }
+
+      if (lang === 'mr') {
+        const observed = `बल्ब 1 तसाच राहतो (I₁ = ${base.branches[0].currentA.toFixed(2)} A अपरिवर्तित), तर ${inSub} निम्मा होतो (${base.branches[n - 1].currentA.toFixed(2)} A → ${doubled.branches[n - 1].currentA.toFixed(2)} A) आणि एकूण प्रवाह कमी होतो (${base.currentA.toFixed(2)} A → ${doubled.currentA.toFixed(2)} A)`;
+        const reason = `प्रत्येक समांतर शाखेला स्वतंत्रपणे पूर्ण ${V} V बॅटरी व्होल्टेज मिळते, त्यामुळे ${rn} ${lastR} Ω वरून ${doubledLastR} Ω दुप्पट केल्यास शाखा 1 अपरिवर्तित राहते.`;
+        return formatVerdictLine(lang, predictedPhrase, observed, reason);
+      }
+
+      const observed = `Bulb 1 stays the same (I₁ = ${base.branches[0].currentA.toFixed(2)} A unchanged), while ${inSub} halves (${base.branches[n - 1].currentA.toFixed(2)} A → ${doubled.branches[n - 1].currentA.toFixed(2)} A) and total current drops (${base.currentA.toFixed(2)} A → ${doubled.currentA.toFixed(2)} A)`;
+      const reason = `Each parallel branch receives the full ${V} V battery voltage independently, so doubling ${rn} from ${lastR} Ω to ${doubledLastR} Ω leaves Branch 1 unchanged.`;
+      return formatVerdictLine(lang, predictedPhrase, observed, reason);
+    }
+
     const R = confirmed.total_resistance_ohm;
     const doubledR = R * 2;
     const base = computeCircuitMetrics({

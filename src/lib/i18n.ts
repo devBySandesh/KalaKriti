@@ -497,6 +497,7 @@ export interface VerifyLocaleCopy {
   sourceCol: string;
   diagramTypeRow: string;
   archetypeLabels: Record<'inclined_plane' | 'simple_pendulum' | 'projectile' | 'electric_circuit', string>;
+  parallelArchetypeLabel: string;
   provenance: {
     readFromDiagram: string;
     editedByStudent: string;
@@ -514,6 +515,7 @@ export interface VerifyLocaleCopy {
   assumedGroundLevelLabel: string;
   voltageLabel: string;
   resistanceLabel: string;
+  branchResistanceLabel: (n: number) => string;
   switchLabel: string;
   switchOpen: string;
   switchClosed: string;
@@ -521,6 +523,9 @@ export interface VerifyLocaleCopy {
   invalidResistance: string;
   invalidSwitch: string;
 }
+
+const SUB = ['₁', '₂', '₃', '₄', '₅'];
+const branchR = (n: number): string => `R${SUB[n - 1] ?? n}`;
 
 export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
   en: {
@@ -530,7 +535,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     ambiguousTitle: 'Diagram looks ambiguous',
     unsupportedTitle: 'Diagram type not supported in this MVP',
     unsupportedFallback:
-      'KalaKriti currently supports inclined plane, simple pendulum, projectile motion, and single-loop series electric circuit diagrams. Parallel circuits and other components are not supported yet.',
+      'KalaKriti currently supports inclined plane, simple pendulum, projectile motion, and series or parallel electric circuits (up to 5 branches). Circuits with 6+ branches, mixed series-parallel circuits, and other components are not supported yet.',
     chooseAnother: 'Choose another image',
     geminiReadingPrefix: 'Gemini reading',
     confidenceLabel: 'Confidence',
@@ -544,6 +549,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       projectile: 'Projectile motion',
       electric_circuit: 'Electric circuit (series)',
     },
+    parallelArchetypeLabel: 'Electric circuit (parallel)',
     provenance: {
       readFromDiagram: 'Read from diagram',
       editedByStudent: 'Edited by student',
@@ -561,6 +567,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     assumedGroundLevelLabel: 'Assumed ground level by student',
     voltageLabel: 'Battery voltage (V)',
     resistanceLabel: 'Total resistance (R)',
+    branchResistanceLabel: (n) => `Branch ${n} resistance (${branchR(n)})`,
     switchLabel: 'Switch state',
     switchOpen: 'Open',
     switchClosed: 'Closed',
@@ -575,7 +582,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     ambiguousTitle: 'आकृती अस्पष्ट वाटत आहे',
     unsupportedTitle: 'या MVP मध्ये हा आकृती प्रकार समर्थित नाही',
     unsupportedFallback:
-      'KalaKriti सध्या उतरता पृष्ठभाग, साधा लंबक, प्रक्षेप्य गती आणि एकच लूप असलेला श्रेणी (series) विद्युत परिपथ यांना समर्थन देते. समांतर (parallel) परिपथ आणि इतर घटक समर्थित नाहीत.',
+      'KalaKriti सध्या उतरता पृष्ठभाग, साधा लंबक, प्रक्षेप्य गती आणि श्रेणी (series) किंवा समांतर (parallel, कमाल 5 शाखांपर्यंत) विद्युत परिपथ यांना समर्थन देते. 6 किंवा अधिक शाखांचे परिपथ, मिश्र श्रेणी-समांतर परिपथ आणि इतर घटक समर्थित नाहीत.',
     chooseAnother: 'दुसरी प्रतिमा निवडा',
     geminiReadingPrefix: 'Gemini वाचन',
     confidenceLabel: 'खात्री',
@@ -589,6 +596,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       projectile: 'प्रक्षेप्य गती',
       electric_circuit: 'विद्युत परिपथ (श्रेणी)',
     },
+    parallelArchetypeLabel: 'विद्युत परिपथ (समांतर)',
     provenance: {
       readFromDiagram: 'आकृतीतून वाचले',
       editedByStudent: 'विद्यार्थ्याने बदलले',
@@ -606,6 +614,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     assumedGroundLevelLabel: 'विद्यार्थ्याने जमिनीची पातळी मानली',
     voltageLabel: 'बॅटरी व्होल्टेज (V)',
     resistanceLabel: 'एकूण रोध (R)',
+    branchResistanceLabel: (n) => `शाखा ${n} रोध (${branchR(n)})`,
     switchLabel: 'स्विच स्थिती',
     switchOpen: 'उघडा',
     switchClosed: 'बंद',
@@ -620,7 +629,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     ambiguousTitle: 'आरेख अस्पष्ट लग रहा है',
     unsupportedTitle: 'इस MVP में यह आरेख प्रकार समर्थित नहीं है',
     unsupportedFallback:
-      'KalaKriti अभी आनत तल, सरल लोलक, प्रक्षेप्य गति और एकल-लूप श्रेणी (series) विद्युत परिपथ को समर्थन देता है। समांतर (parallel) परिपथ और अन्य घटक समर्थित नहीं हैं।',
+      'KalaKriti अभी आनत तल, सरल लोलक, प्रक्षेप्य गति और श्रेणी (series) या समानांतर (parallel, अधिकतम 5 शाखाओं तक) विद्युत परिपथ को समर्थन देता है। 6 या अधिक शाखाओं वाले परिपथ, मिश्रित श्रेणी-समानांतर परिपथ और अन्य घटक समर्थित नहीं हैं।',
     chooseAnother: 'दूसरी छवि चुनें',
     geminiReadingPrefix: 'Gemini पठन',
     confidenceLabel: 'विश्वसनीयता',
@@ -634,6 +643,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       projectile: 'प्रक्षेप्य गति',
       electric_circuit: 'विद्युत परिपथ (श्रेणी)',
     },
+    parallelArchetypeLabel: 'विद्युत परिपथ (समानांतर)',
     provenance: {
       readFromDiagram: 'आरेख से पढ़ा गया',
       editedByStudent: 'छात्र द्वारा संपादित',
@@ -651,6 +661,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     assumedGroundLevelLabel: 'छात्र द्वारा ज़मीन का स्तर माना गया',
     voltageLabel: 'बैटरी वोल्टेज (V)',
     resistanceLabel: 'कुल प्रतिरोध (R)',
+    branchResistanceLabel: (n) => `शाखा ${n} प्रतिरोध (${branchR(n)})`,
     switchLabel: 'स्विच की स्थिति',
     switchOpen: 'खुला',
     switchClosed: 'बंद',
@@ -675,17 +686,25 @@ export interface CircuitUiLocaleCopy {
   switchClosed: string;
   loopTypeLabel: string;
   loopTypeSeries: string;
+  loopTypeParallel: (count: number) => string;
   voltageSliderLabel: string;
   resistanceSliderLabel: string;
+  branchSliderLabel: (n: number) => string;
+  branchResistancesSummaryLabel: string;
+  eqResistanceLabel: string;
+  branchCurrentsLabel: string;
+  totalCurrentLabel: string;
   circuitSwitchLabel: string;
   switchLockedHint: string;
   teachBackPlaceholder: string;
+  parallelTeachBackPlaceholder: string;
   extractFailed: string;
   teachBackFailed: string;
   batteryShortLabel: string;
   resistorShortLabel: string;
   bulbShortLabel: string;
   switchShortLabel: string;
+  branchShortLabel: (n: number) => string;
 }
 
 export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
@@ -704,18 +723,27 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     switchClosed: 'Closed',
     loopTypeLabel: 'Loop type',
     loopTypeSeries: 'Series loop',
+    loopTypeParallel: (count) => `Parallel (${count} branches)`,
     voltageSliderLabel: 'Battery voltage (V)',
     resistanceSliderLabel: 'Total resistance (R)',
+    branchSliderLabel: (n) => `Branch ${n} resistance (${branchR(n)})`,
+    branchResistancesSummaryLabel: 'Branch resistances',
+    eqResistanceLabel: 'Equivalent R (R_eq)',
+    branchCurrentsLabel: 'Branch currents',
+    totalCurrentLabel: 'Total current (I)',
     circuitSwitchLabel: 'Circuit switch',
     switchLockedHint: 'Select a prediction and press Play to operate the switch.',
     teachBackPlaceholder:
       'Explain why current needs a closed loop, how I = V/R changes current, and why the same current flows everywhere in series instead of being used up by the bulb...',
+    parallelTeachBackPlaceholder:
+      'Explain why all branches share the same voltage V, how I_total = I₁ + I₂ + … splits across branches, and why changing one branch resistance does not affect the other branches...',
     extractFailed: 'Could not read the diagram. Please try a clearer image.',
     teachBackFailed: 'Could not evaluate your explanation right now. Please try again.',
     batteryShortLabel: 'Battery',
     resistorShortLabel: 'Resistor',
     bulbShortLabel: 'Bulb',
     switchShortLabel: 'Switch',
+    branchShortLabel: (n) => `Branch ${n}`,
   },
   mr: {
     statusPaused: 'थांबवले',
@@ -732,18 +760,27 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     switchClosed: 'बंद',
     loopTypeLabel: 'लूपचा प्रकार',
     loopTypeSeries: 'श्रेणी लूप',
+    loopTypeParallel: (count) => `समांतर (${count} शाखा)`,
     voltageSliderLabel: 'बॅटरी व्होल्टेज (V)',
     resistanceSliderLabel: 'एकूण रोध (R)',
+    branchSliderLabel: (n) => `शाखा ${n} रोध (${branchR(n)})`,
+    branchResistancesSummaryLabel: 'शाखा रोध',
+    eqResistanceLabel: 'समतुल्य रोध (R_eq)',
+    branchCurrentsLabel: 'शाखा प्रवाह',
+    totalCurrentLabel: 'एकूण प्रवाह (I)',
     circuitSwitchLabel: 'परिपथ स्विच',
     switchLockedHint: 'स्विच चालवण्यासाठी अंदाज निवडा आणि सुरू करा दाबा.',
     teachBackPlaceholder:
       'विद्युत प्रवाहाला बंद लूप का लागतो, I = V/R मुळे प्रवाह कसा बदलतो आणि श्रेणी परिपथात बल्ब प्रवाह वापरून संपवत नसल्याने सर्वत्र सारखाच प्रवाह का असतो ते समजावा...',
+    parallelTeachBackPlaceholder:
+      'सर्व शाखांवर समान व्होल्टेज V का असते, एकूण प्रवाह I_total = I₁ + I₂ + … असा कसा विभागला जातो आणि एका शाखेचा रोध बदलल्यास इतर शाखांवर परिणाम का होत नाही ते समजावा...',
     extractFailed: 'आकृती वाचता आली नाही. कृपया अधिक स्पष्ट प्रतिमा वापरून पहा.',
     teachBackFailed: 'सध्या तुमच्या स्पष्टीकरणाचे मूल्यांकन करता आले नाही. कृपया पुन्हा प्रयत्न करा.',
     batteryShortLabel: 'बॅटरी',
     resistorShortLabel: 'रोधक',
     bulbShortLabel: 'बल्ब',
     switchShortLabel: 'स्विच',
+    branchShortLabel: (n) => `शाखा ${n}`,
   },
   hi: {
     statusPaused: 'रुका हुआ',
@@ -760,17 +797,187 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     switchClosed: 'बंद',
     loopTypeLabel: 'लूप का प्रकार',
     loopTypeSeries: 'श्रेणी लूप',
+    loopTypeParallel: (count) => `समानांतर (${count} शाखाएं)`,
     voltageSliderLabel: 'बैटरी वोल्टेज (V)',
     resistanceSliderLabel: 'कुल प्रतिरोध (R)',
+    branchSliderLabel: (n) => `शाखा ${n} प्रतिरोध (${branchR(n)})`,
+    branchResistancesSummaryLabel: 'शाखा प्रतिरोध',
+    eqResistanceLabel: 'समतुल्य प्रतिरोध (R_eq)',
+    branchCurrentsLabel: 'शाखा धाराएं',
+    totalCurrentLabel: 'कुल धारा (I)',
     circuitSwitchLabel: 'परिपथ स्विच',
     switchLockedHint: 'स्विच चलाने के लिए अनुमान चुनें और चलाएं दबाएं।',
     teachBackPlaceholder:
       'समझाएं कि धारा के लिए बंद लूप क्यों ज़रूरी है, I = V/R से धारा कैसे बदलती है, और श्रेणी परिपथ में बल्ब धारा को खर्च नहीं करता इसलिए हर जगह धारा समान क्यों रहती है...',
+    parallelTeachBackPlaceholder:
+      'समझाएं कि सभी शाखाओं पर समान वोल्टेज V क्यों होता है, कुल धारा I_total = I₁ + I₂ + … शाखाओं में कैसे बँटती है, और एक शाखा का प्रतिरोध बदलने पर अन्य शाखाओं पर असर क्यों नहीं पड़ता...',
     extractFailed: 'आरेख पढ़ा नहीं जा सका। कृपया अधिक स्पष्ट छवि आज़माएं।',
     teachBackFailed: 'अभी आपकी व्याख्या का मूल्यांकन नहीं हो सका। कृपया पुनः प्रयास करें।',
     batteryShortLabel: 'बैटरी',
     resistorShortLabel: 'प्रतिरोधक',
     bulbShortLabel: 'बल्ब',
     switchShortLabel: 'स्विच',
+    branchShortLabel: (n) => `शाखा ${n}`,
+  },
+};
+
+export interface VoiceTeachBackCopy {
+  typeTab: string;
+  speakTab: string;
+  privacyLine: string;
+  startRecording: string;
+  stopRecording: string;
+  recordingNow: string;
+  timerHint: string;
+  autoStoppedNotice: string;
+  tooShortNotice: string;
+  fileTooLargeNotice: string;
+  previewLabel: string;
+  reRecord: string;
+  checkMyExplanation: string;
+  checkingExplanation: string;
+  unsupportedBrowser: string;
+  permissionDenied: string;
+  micUnavailable: string;
+  tryMicAgain: string;
+  typedFallbackHeading: string;
+  switchToType: string;
+  weHeardLabel: string;
+  editTranscriptAndRecheck: string;
+  partialClarityBadge: string;
+  detectedLanguageLabels: Record<'en' | 'hi' | 'mr' | 'mixed', string>;
+  inconclusiveBadge: string;
+  inconclusiveTitle: string;
+  inconclusiveNoSpeech: string;
+  recordAgain: string;
+  typeInstead: string;
+}
+
+export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
+  en: {
+    typeTab: 'Type',
+    speakTab: 'Speak',
+    privacyLine:
+      'Your voice is sent to Google Gemini to transcribe and check your explanation. KalaKriti does not store your recording.',
+    startRecording: 'Start recording',
+    stopRecording: 'Stop recording',
+    recordingNow: 'Recording…',
+    timerHint: '3s minimum · 45s auto-stop',
+    autoStoppedNotice:
+      'Stopped automatically at 45 seconds. Listen to your preview, then click "Check my explanation".',
+    tooShortNotice: 'Please speak for at least 3 seconds so we can hear your explanation clearly.',
+    fileTooLargeNotice:
+      'This recording exceeds the 5 MB limit. Please record a shorter explanation or switch to Type.',
+    previewLabel: 'Playback preview',
+    reRecord: 'Re-record',
+    checkMyExplanation: 'Check my explanation',
+    checkingExplanation: 'Checking your explanation…',
+    unsupportedBrowser:
+      'Voice recording is not supported in this browser. You can type your explanation below instead.',
+    permissionDenied:
+      'Microphone permission was denied. Allow microphone access in your browser settings to speak, or type your explanation below.',
+    micUnavailable:
+      'Could not access your microphone right now. You can type your explanation below instead.',
+    tryMicAgain: 'Try microphone again',
+    typedFallbackHeading: 'Type your explanation instead',
+    switchToType: 'Switch to Type instead',
+    weHeardLabel: 'We heard:',
+    editTranscriptAndRecheck: 'Edit transcript and recheck',
+    partialClarityBadge: 'Some words may be unclear — edit and recheck if needed',
+    detectedLanguageLabels: {
+      en: 'English',
+      hi: 'Hindi',
+      mr: 'Marathi',
+      mixed: 'Mixed language',
+    },
+    inconclusiveBadge: 'No score recorded · Not marked wrong',
+    inconclusiveTitle: "We couldn't hear your explanation clearly",
+    inconclusiveNoSpeech: 'No intelligible speech was detected in this recording.',
+    recordAgain: 'Record again',
+    typeInstead: 'Type your explanation',
+  },
+  mr: {
+    typeTab: 'टाइप करा',
+    speakTab: 'बोला',
+    privacyLine:
+      'तुमचा आवाज प्रतिलेखन करण्यासाठी आणि तुमचे स्पष्टीकरण तपासण्यासाठी Google Gemini कडे पाठवला जातो. KalaKriti तुमचे रेकॉर्डिंग साठवत नाही.',
+    startRecording: 'रेकॉर्डिंग सुरू करा',
+    stopRecording: 'रेकॉर्डिंग थांबवा',
+    recordingNow: 'रेकॉर्ड होत आहे…',
+    timerHint: 'किमान 3 सेकंद · 45 सेकंदांवर आपोआप थांबेल',
+    autoStoppedNotice:
+      '45 सेकंदांवर रेकॉर्डिंग आपोआप थांबले. प्रीव्ह्यू ऐका आणि तयार झाल्यावर "माझे स्पष्टीकरण तपासा" दाबा.',
+    tooShortNotice: 'कृपया किमान 3 सेकंद बोला जेणेकरून तुमचे स्पष्टीकरण नीट ऐकू येईल.',
+    fileTooLargeNotice:
+      'हे रेकॉर्डिंग 5 MB मर्यादेपेक्षा मोठे आहे. कृपया लहान स्पष्टीकरण रेकॉर्ड करा किंवा टाइप करा.',
+    previewLabel: 'रेकॉर्डिंग प्रीव्ह्यू',
+    reRecord: 'पुन्हा रेकॉर्ड करा',
+    checkMyExplanation: 'माझे स्पष्टीकरण तपासा',
+    checkingExplanation: 'तुमचे स्पष्टीकरण तपासत आहे…',
+    unsupportedBrowser:
+      'या ब्राउझरमध्ये व्हॉइस रेकॉर्डिंग समर्थित नाही. तुम्ही तुमचे स्पष्टीकरण खाली टाइप करू शकता.',
+    permissionDenied:
+      'मायक्रोफोनची परवानगी नाकारली गेली आहे. बोलण्यासाठी ब्राउझर सेटिंग्जमध्ये माइकला परवानगी द्या, किंवा तुमचे स्पष्टीकरण खाली टाइप करा.',
+    micUnavailable:
+      'सध्या मायक्रोफोन उपलब्ध झाला नाही. तुम्ही तुमचे स्पष्टीकरण खाली टाइप करू शकता.',
+    tryMicAgain: 'मायक्रोफोन पुन्हा तपासा',
+    typedFallbackHeading: 'त्याऐवजी तुमचे स्पष्टीकरण टाइप करा',
+    switchToType: 'त्याऐवजी टाइप करा',
+    weHeardLabel: 'आम्हाला ऐकू आले:',
+    editTranscriptAndRecheck: 'मजकूर संपादित करून पुन्हा तपासा',
+    partialClarityBadge: 'काही शब्द अस्पष्ट असू शकतात — गरज असल्यास संपादित करून पुन्हा तपासा',
+    detectedLanguageLabels: {
+      en: 'English',
+      hi: 'हिंदी',
+      mr: 'मराठी',
+      mixed: 'मिश्र भाषा',
+    },
+    inconclusiveBadge: 'गुण नोंदवलेले नाहीत · चुकीचे मानलेले नाही',
+    inconclusiveTitle: 'तुमचे स्पष्टीकरण स्पष्टपणे ऐकू आले नाही',
+    inconclusiveNoSpeech: 'या रेकॉर्डिंगमध्ये स्पष्ट आवाज आढळला नाही.',
+    recordAgain: 'पुन्हा रेकॉर्ड करा',
+    typeInstead: 'तुमचे स्पष्टीकरण टाइप करा',
+  },
+  hi: {
+    typeTab: 'टाइप करें',
+    speakTab: 'बोलें',
+    privacyLine:
+      'आपकी आवाज़ को ट्रांसक्राइब करने और आपकी व्याख्या जाँचने के लिए Google Gemini को भेजा जाता है। KalaKriti आपकी रिकॉर्डिंग स्टोर नहीं करता।',
+    startRecording: 'रिकॉर्डिंग शुरू करें',
+    stopRecording: 'रिकॉर्डिंग रोकें',
+    recordingNow: 'रिकॉर्ड हो रहा है…',
+    timerHint: 'कम से कम 3 सेकंड · 45 सेकंड पर ऑटो-स्टॉप',
+    autoStoppedNotice:
+      '45 सेकंड पर रिकॉर्डिंग अपने-आप रुक गई। प्रीव्यू सुनें और तैयार होने पर "मेरी व्याख्या जाँचें" दबाएं।',
+    tooShortNotice: 'कृपया कम से कम 3 सेकंड बोलें ताकि हम आपकी व्याख्या साफ सुन सकें।',
+    fileTooLargeNotice:
+      'यह रिकॉर्डिंग 5 MB सीमा से बड़ी है। कृपया छोटी व्याख्या रिकॉर्ड करें या टाइप करें।',
+    previewLabel: 'प्लेबैक प्रीव्यू',
+    reRecord: 'दोबारा रिकॉर्ड करें',
+    checkMyExplanation: 'मेरी व्याख्या जाँचें',
+    checkingExplanation: 'आपकी व्याख्या जाँच रहे हैं…',
+    unsupportedBrowser:
+      'इस ब्राउज़र में वॉइस रिकॉर्डिंग समर्थित नहीं है। आप इसके बजाय अपनी व्याख्या नीचे टाइप कर सकते हैं।',
+    permissionDenied:
+      'माइक्रोफ़ोन की अनुमति अस्वीकार की गई। बोलकर समझाने के लिए ब्राउज़र सेटिंग्स में माइक की अनुमति दें, या नीचे टाइप करें।',
+    micUnavailable:
+      'अभी माइक्रोफ़ोन उपलब्ध नहीं हो सका। आप इसके बजाय अपनी व्याख्या नीचे टाइप कर सकते हैं।',
+    tryMicAgain: 'माइक्रोफ़ोन फिर से आज़माएं',
+    typedFallbackHeading: 'इसके बजाय अपनी व्याख्या टाइप करें',
+    switchToType: 'इसके बजाय टाइप करें',
+    weHeardLabel: 'हमने सुना:',
+    editTranscriptAndRecheck: 'ट्रांसक्रिप्ट संपादित कर फिर से जाँचें',
+    partialClarityBadge: 'कुछ शब्द अस्पष्ट हो सकते हैं — ज़रूरत हो तो संपादित कर फिर से जाँचें',
+    detectedLanguageLabels: {
+      en: 'English',
+      hi: 'हिंदी',
+      mr: 'मराठी',
+      mixed: 'मिश्रित भाषा',
+    },
+    inconclusiveBadge: 'कोई स्कोर दर्ज नहीं · गलत नहीं माना गया',
+    inconclusiveTitle: 'हम आपकी व्याख्या साफ नहीं सुन सके',
+    inconclusiveNoSpeech: 'इस रिकॉर्डिंग में स्पष्ट आवाज़ नहीं मिली।',
+    recordAgain: 'फिर से रिकॉर्ड करें',
+    typeInstead: 'अपनी व्याख्या टाइप करें',
   },
 };

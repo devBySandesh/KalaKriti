@@ -6,8 +6,10 @@ export interface SampleDiagramSpec {
     | 'static_equilibrium'
     | 'pendulum_swing'
     | 'projectile_launch'
-    | 'series_circuit_missing_r';
+    | 'series_circuit_missing_r'
+    | 'parallel_circuit_missing_r3';
   archetype: SupportedArchetype;
+  circuitTopology?: 'series' | 'parallel';
   title: string;
   subtitle: string;
   tag: string;
@@ -19,6 +21,7 @@ export interface SampleDiagramSpec {
   heightM?: number;
   voltageV?: number;
   resistanceOhm?: number | null;
+  branchResistancesOhm?: Array<number | null>;
   switchClosed?: boolean;
 }
 
@@ -72,6 +75,17 @@ export const SAMPLE_DIAGRAMS: SampleDiagramSpec[] = [
     voltageV: 9,
     resistanceOhm: null,
     switchClosed: false,
+  },
+  {
+    id: 'parallel_circuit_missing_r3',
+    archetype: 'electric_circuit',
+    circuitTopology: 'parallel',
+    title: 'Parallel circuit · 3 branches (missing R₃)',
+    subtitle: '12 V battery · R₁ = 6 Ω · R₂ = 12 Ω · R₃ omitted',
+    tag: 'Tests 3-branch parallel & missing R₃',
+    voltageV: 12,
+    branchResistancesOhm: [6, 12, null],
+    switchClosed: true,
   },
 ];
 
@@ -148,6 +162,120 @@ export function buildSampleDiagramSvg(spec: SampleDiagramSpec): string {
       <text x="${bobX}" y="${bobY + 8}" text-anchor="middle" fill="#172a36" font-size="22" font-family="Georgia, serif" font-weight="bold">${spec.massKg ?? 2} kg</text>
       <line x1="${bobX}" y1="${bobY + 36}" x2="${bobX}" y2="${bobY + 112}" stroke="#172a36" stroke-width="2.6" marker-end="url(#ink-arrow-${spec.id})"/>
       <text x="${bobX + 14}" y="${bobY + 106}" fill="#172a36" font-size="22" font-family="Georgia, serif" font-style="italic">mg</text>
+    </svg>`;
+  }
+
+  if (spec.archetype === 'electric_circuit' && spec.circuitTopology === 'parallel') {
+    const subscripts = ['₁', '₂', '₃', '₄', '₅'];
+    const voltageV = spec.voltageV ?? 12;
+    const rawBranches =
+      spec.branchResistancesOhm && spec.branchResistancesOhm.length >= 2
+        ? spec.branchResistancesOhm.slice(0, 5)
+        : [6, null];
+    const branchCount = rawBranches.length;
+    const xsByCount: Record<number, number[]> = {
+      2: [425, 635],
+      3: [340, 505, 670],
+      4: [315, 445, 575, 705],
+      5: [300, 405, 510, 615, 720],
+    };
+    const branchXs = xsByCount[branchCount];
+    const lastX = branchXs[branchCount - 1];
+    const isCompact = branchCount >= 4;
+
+    const leftX = 150;
+    const topY = isCompact ? 152 : 148;
+    const bottomY = 432;
+    const swLeftX = 192;
+    const swRightX = 264;
+    const switchClosed = spec.switchClosed === true;
+    const switchTipX = switchClosed ? swRightX : swLeftX + 51;
+    const switchTipY = switchClosed ? bottomY : bottomY - 51;
+
+    const resTop = 178;
+    const resBot = 250;
+    const zigAmp = isCompact ? 11 : 14;
+    const bulbCy = 344;
+    const bulbR = isCompact ? 22 : 28;
+    const filLead = Math.round(bulbR * 0.55);
+    const filAmp = Math.round(bulbR * 0.36);
+
+    const missingIndices = rawBranches
+      .map((val, idx) => (val === null || val === undefined ? idx : -1))
+      .filter((idx) => idx >= 0);
+    const missingNote =
+      missingIndices.length === 1
+        ? `<text x="86" y="96" fill="#5d6d76" font-size="21" font-family="Georgia, serif" font-style="italic">(Branch ${missingIndices[0] + 1} resistance R${subscripts[missingIndices[0]] ?? missingIndices[0] + 1} not written)</text>`
+        : missingIndices.length > 1
+          ? `<text x="86" y="96" fill="#5d6d76" font-size="21" font-family="Georgia, serif" font-style="italic">(${missingIndices.map((idx) => `R${subscripts[idx] ?? idx + 1}`).join(', ')} not written)</text>`
+          : '';
+
+    const branchWires = branchXs
+      .map((bx, idx) => {
+        const innerStubs =
+          idx < branchCount - 1
+            ? `<line x1="${bx}" y1="${topY}" x2="${bx}" y2="${resTop}" stroke="#172a36" stroke-width="3.6" stroke-linecap="round"/>
+      <line x1="${bx}" y1="${bulbCy + bulbR}" x2="${bx}" y2="${bottomY}" stroke="#172a36" stroke-width="3.6" stroke-linecap="round"/>`
+            : '';
+        return `${innerStubs}
+      <line x1="${bx}" y1="${resBot}" x2="${bx}" y2="${bulbCy - bulbR}" stroke="#172a36" stroke-width="3.6" stroke-linecap="round"/>`;
+      })
+      .join('\n      ');
+
+    const junctionDots = branchXs
+      .slice(0, -1)
+      .map(
+        (bx) =>
+          `<circle cx="${bx}" cy="${topY}" r="7" fill="#172a36"/>
+      <circle cx="${bx}" cy="${bottomY}" r="7" fill="#172a36"/>`,
+      )
+      .join('\n      ');
+
+    const branchElements = rawBranches
+      .map((val, idx) => {
+        const bx = branchXs[idx];
+        const sub = subscripts[idx] ?? String(idx + 1);
+        const rText = val !== null && val !== undefined ? `R${sub} = ${val} Ω` : `R${sub} = ?`;
+        const resPath = `M ${bx} ${resTop} L ${bx - zigAmp} ${resTop + 6} L ${bx + zigAmp} ${resTop + 18} L ${bx - zigAmp} ${resTop + 30} L ${bx + zigAmp} ${resTop + 42} L ${bx - zigAmp} ${resTop + 54} L ${bx + zigAmp} ${resTop + 66} L ${bx} ${resBot}`;
+        const filPath = `M ${bx} ${bulbCy - bulbR} L ${bx} ${bulbCy - filLead} L ${bx - filAmp} ${Math.round(bulbCy - filLead * 0.45)} L ${bx + filAmp} ${bulbCy} L ${bx - filAmp} ${Math.round(bulbCy + filLead * 0.45)} L ${bx} ${bulbCy + filLead} L ${bx} ${bulbCy + bulbR}`;
+        const resLabelSvg = isCompact
+          ? `<text x="${bx}" y="${topY - 16}" text-anchor="middle" fill="#a05e37" font-size="16" font-family="Georgia, serif" font-weight="bold">${rText}</text>`
+          : `<text x="${bx + zigAmp + 10}" y="${Math.round((resTop + resBot) / 2 + 7)}" text-anchor="start" fill="#a05e37" font-size="20" font-family="Georgia, serif" font-weight="bold">${rText}</text>`;
+        const bulbLabelSvg = isCompact
+          ? `<text x="${bx}" y="${bottomY + 36}" text-anchor="middle" fill="#172a36" font-size="16" font-family="Georgia, serif" font-weight="bold">Bulb ${idx + 1}</text>`
+          : `<text x="${bx + bulbR + 8}" y="${bulbCy + 7}" text-anchor="start" fill="#172a36" font-size="19" font-family="Georgia, serif" font-weight="bold">Bulb ${idx + 1}</text>`;
+        return `<path d="${resPath}" fill="none" stroke="#172a36" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      ${resLabelSvg}
+      <circle cx="${bx}" cy="${bulbCy}" r="${bulbR}" fill="#FFFFFF" stroke="#172a36" stroke-width="3.4"/>
+      <path d="${filPath}" fill="none" stroke="#172a36" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      ${bulbLabelSvg}`;
+      })
+      .join('\n      ');
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+      ${headerDefs}
+      <text x="86" y="60" fill="#172a36" font-size="25" font-family="Georgia, serif" font-weight="bold">Parallel Electric Circuit Diagram</text>
+      ${missingNote}
+      <!-- Main conducting rails and ${branchCount} parallel branch segments -->
+      <polyline points="${leftX},276 ${leftX},${topY} ${lastX},${topY} ${lastX},${resTop}" fill="none" stroke="#172a36" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="${swLeftX},${bottomY} ${leftX},${bottomY} ${leftX},304" fill="none" stroke="#172a36" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="${swRightX},${bottomY} ${lastX},${bottomY} ${lastX},${bulbCy + bulbR}" fill="none" stroke="#172a36" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      ${branchWires}
+      <!-- Clear junction dots splitting into ${branchCount} parallel branches -->
+      ${junctionDots}
+      <!-- Left trunk: Battery symbol (+ long thin plate, - short thick plate) -->
+      <line x1="${leftX - 29}" y1="276" x2="${leftX + 29}" y2="276" stroke="#172a36" stroke-width="3.4" stroke-linecap="round"/>
+      <line x1="${leftX - 15}" y1="304" x2="${leftX + 15}" y2="304" stroke="#172a36" stroke-width="6.5" stroke-linecap="round"/>
+      <text x="${leftX + 37}" y="282" fill="#3c6e52" font-size="22" font-family="Georgia, serif" font-weight="bold">+</text>
+      <text x="${leftX + 25}" y="313" fill="#5d6d76" font-size="22" font-family="Georgia, serif" font-weight="bold">−</text>
+      <text x="${leftX - 36}" y="298" text-anchor="end" fill="#172a36" font-size="20" font-family="Georgia, serif" font-weight="bold">V = ${voltageV} V</text>
+      <!-- Bottom trunk: Hinged switch between two terminals -->
+      <line x1="${swLeftX}" y1="${bottomY}" x2="${switchTipX}" y2="${switchTipY}" stroke="#172a36" stroke-width="4.8" stroke-linecap="round"/>
+      <circle cx="${swLeftX}" cy="${bottomY}" r="7" fill="#FFFFFF" stroke="#172a36" stroke-width="3.4"/>
+      <circle cx="${swRightX}" cy="${bottomY}" r="7" fill="#FFFFFF" stroke="#172a36" stroke-width="3.4"/>
+      <text x="${Math.round((swLeftX + swRightX) / 2)}" y="${bottomY + 42}" text-anchor="middle" fill="#172a36" font-size="21" font-family="Georgia, serif" font-weight="bold">Switch</text>
+      <!-- Parallel vertical branches: resistor + bulb per branch -->
+      ${branchElements}
     </svg>`;
   }
 

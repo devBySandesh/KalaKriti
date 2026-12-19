@@ -1,5 +1,9 @@
 import { VERIFY_COPY, type Lang } from './i18n';
-import type { ExtractionResponse, FieldSource } from '../types/kalakriti';
+import {
+  MAX_PARALLEL_BRANCHES,
+  type ExtractionResponse,
+  type FieldSource,
+} from '../types/kalakriti';
 
 export interface VerifyFormState {
   angleInput: string;
@@ -10,6 +14,7 @@ export interface VerifyFormState {
   heightInput: string;
   voltageInput: string;
   resistanceInput: string;
+  branchResistanceInputs: string[];
   switchClosed: boolean | null;
   assumedFrictionless: boolean;
   assumedUnitMass: boolean;
@@ -26,6 +31,7 @@ export interface VerificationStatus {
   heightValid: boolean;
   voltageValid: boolean;
   resistanceValid: boolean;
+  branchResistancesValid: boolean[];
   switchValid: boolean;
   parsedAngle: number;
   parsedMass: number;
@@ -35,6 +41,7 @@ export interface VerificationStatus {
   parsedHeight: number;
   parsedVoltage: number;
   parsedResistance: number;
+  parsedBranchResistances: number[];
   parsedSwitchClosed: boolean | null;
   canProceed: boolean;
 }
@@ -95,6 +102,9 @@ export function createInitialVerifyFormState(
       parameters.total_resistance_ohm,
       field_sources.total_resistance_ohm
     ),
+    branchResistanceInputs: parameters.branch_resistances_ohm.map((val, i) =>
+      toInitialInput(val, field_sources.branch_resistances_ohm[i] ?? 'missing')
+    ),
     switchClosed:
       parameters.switch_closed !== null && field_sources.switch_closed !== 'missing'
         ? parameters.switch_closed
@@ -123,6 +133,7 @@ export function computeVerificationStatus(
     : parseBounded(form.heightInput, 0, 200);
   const voltage = parseBounded(form.voltageInput, 0, 24, true);
   const resistance = parseBounded(form.resistanceInput, 0.1, 1000);
+  const branchParsed = form.branchResistanceInputs.map((raw) => parseBounded(raw, 0.1, 1000));
   const switchValid = form.switchClosed === true || form.switchClosed === false;
 
   const dType = extraction?.diagram_type;
@@ -140,7 +151,16 @@ export function computeVerificationStatus(
   } else if (dType === 'projectile') {
     canProceed = velocity.valid && angle.valid && height.valid;
   } else if (dType === 'electric_circuit') {
-    canProceed = voltage.valid && resistance.valid && switchValid;
+    if (extraction?.parameters.circuit_topology === 'parallel') {
+      canProceed =
+        voltage.valid &&
+        switchValid &&
+        branchParsed.length >= 2 &&
+        branchParsed.length <= MAX_PARALLEL_BRANCHES &&
+        branchParsed.every((b) => b.valid);
+    } else {
+      canProceed = voltage.valid && resistance.valid && switchValid;
+    }
   }
 
   return {
@@ -153,6 +173,7 @@ export function computeVerificationStatus(
     heightValid: height.valid,
     voltageValid: voltage.valid,
     resistanceValid: resistance.valid,
+    branchResistancesValid: branchParsed.map((b) => b.valid),
     switchValid,
     parsedAngle: angle.value,
     parsedMass: mass.value,
@@ -162,6 +183,7 @@ export function computeVerificationStatus(
     parsedHeight: height.valid ? height.value : 0,
     parsedVoltage: voltage.value,
     parsedResistance: resistance.value,
+    parsedBranchResistances: branchParsed.map((b) => b.value),
     parsedSwitchClosed: switchValid ? form.switchClosed : null,
     canProceed,
   };

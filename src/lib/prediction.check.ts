@@ -1,4 +1,4 @@
-import type { Lang } from './i18n';
+import { CIRCUIT_UI_COPY, VERIFY_COPY, type Lang } from './i18n';
 import {
   buildPredictionVerdict,
   getConfirmedParamReadouts,
@@ -370,6 +370,278 @@ assert(
 assert(
   haveParamsChangedSincePrediction(closedCircuit, { ...circuitSim, switchClosed: false }),
   'circuit should detect switchClosed change',
+);
+
+// 8. Parallel electric circuits: 2-branch, 3-branch, and 5-branch (closed & open across en/hi/mr)
+const expectedParallelSamePhrase: Record<Lang, string> = {
+  en: 'stays the same',
+  hi: 'वैसा ही रहता है',
+  mr: 'तसाच राहतो',
+};
+
+const expectedClosedSwitchLabel: Record<Lang, string> = {
+  en: 'Closed',
+  hi: 'बंद',
+  mr: 'बंद',
+};
+
+const expectedOpenSwitchLabel: Record<Lang, string> = {
+  en: 'Open',
+  hi: 'खुला',
+  mr: 'उघडा',
+};
+
+interface ParallelCase {
+  name: string;
+  confirmed: ConfirmedCircuitParams;
+  rn: string;
+  inSub: string;
+  expectedSummary: string;
+  closedQuestions: Record<Lang, string>;
+  openQuestions: Record<Lang, string>;
+  closedMetricsTokens: string[];
+}
+
+const parallelCases: ParallelCase[] = [
+  {
+    name: '2-branch (12 V, [6, 12])',
+    confirmed: {
+      diagram_type: 'electric_circuit',
+      circuit_topology: 'parallel',
+      battery_voltage_v: 12,
+      total_resistance_ohm: 4,
+      branch_resistances_ohm: [6, 12],
+      switch_closed: true,
+    },
+    rn: 'R₂',
+    inSub: 'I₂',
+    expectedSummary: '6 Ω · 12 Ω',
+    closedQuestions: {
+      en: 'If Branch 2 resistance (R₂) doubles, will Bulb 1 get brighter, dimmer, or stay the same?',
+      hi: 'यदि शाखा 2 का प्रतिरोध (R₂) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
+      mr: 'जर शाखा 2 चा रोध (R₂) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+    },
+    openQuestions: {
+      en: 'The switch stays open and R₂ doubles. Will Bulb 1 get brighter, dimmer, or stay the same?',
+      hi: 'स्विच खुला रहता है और R₂ दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
+      mr: 'स्विच उघडाच राहिला आणि R₂ दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+    },
+    closedMetricsTokens: ['I₁ = 2.00 A', 'I₂', '1.00 A', '0.50 A', '3.00 A', '2.50 A', '12 V', 'R₂'],
+  },
+  {
+    name: '3-branch (12 V, [6, 12, 12])',
+    confirmed: {
+      diagram_type: 'electric_circuit',
+      circuit_topology: 'parallel',
+      battery_voltage_v: 12,
+      total_resistance_ohm: 3,
+      branch_resistances_ohm: [6, 12, 12],
+      switch_closed: true,
+    },
+    rn: 'R₃',
+    inSub: 'I₃',
+    expectedSummary: '6 Ω · 12 Ω · 12 Ω',
+    closedQuestions: {
+      en: 'If Branch 3 resistance (R₃) doubles, will Bulb 1 get brighter, dimmer, or stay the same?',
+      hi: 'यदि शाखा 3 का प्रतिरोध (R₃) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
+      mr: 'जर शाखा 3 चा रोध (R₃) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+    },
+    openQuestions: {
+      en: 'The switch stays open and R₃ doubles. Will Bulb 1 get brighter, dimmer, or stay the same?',
+      hi: 'स्विच खुला रहता है और R₃ दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
+      mr: 'स्विच उघडाच राहिला आणि R₃ दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+    },
+    closedMetricsTokens: ['I₁ = 2.00 A', 'I₃', '1.00 A', '0.50 A', '4.00 A', '3.50 A', '12 V', 'R₃'],
+  },
+  {
+    name: '5-branch (10 V, [10, 10, 10, 10, 10])',
+    confirmed: {
+      diagram_type: 'electric_circuit',
+      circuit_topology: 'parallel',
+      battery_voltage_v: 10,
+      total_resistance_ohm: 2,
+      branch_resistances_ohm: [10, 10, 10, 10, 10],
+      switch_closed: true,
+    },
+    rn: 'R₅',
+    inSub: 'I₅',
+    expectedSummary: '10 Ω · 10 Ω · 10 Ω · 10 Ω · 10 Ω',
+    closedQuestions: {
+      en: 'If Branch 5 resistance (R₅) doubles, will Bulb 1 get brighter, dimmer, or stay the same?',
+      hi: 'यदि शाखा 5 का प्रतिरोध (R₅) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
+      mr: 'जर शाखा 5 चा रोध (R₅) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+    },
+    openQuestions: {
+      en: 'The switch stays open and R₅ doubles. Will Bulb 1 get brighter, dimmer, or stay the same?',
+      hi: 'स्विच खुला रहता है और R₅ दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
+      mr: 'स्विच उघडाच राहिला आणि R₅ दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+    },
+    closedMetricsTokens: ['I₁ = 1.00 A', 'I₅', '1.00 A', '0.50 A', '5.00 A', '4.50 A', '10 V', 'R₅'],
+  },
+];
+
+for (const tc of parallelCases) {
+  const closed = tc.confirmed;
+  const open: ConfirmedCircuitParams = { ...closed, switch_closed: false };
+  const branchCount = closed.branch_resistances_ohm!.length;
+
+  for (const lang of langs) {
+    const circuitCopy = CIRCUIT_UI_COPY[lang];
+    const verifyCopy = VERIFY_COPY[lang];
+
+    // Closed switch
+    const closedBundle = getPredictionBundle(closed, lang);
+    assert(
+      closedBundle.question === tc.closedQuestions[lang],
+      `${lang} ${tc.name} closed question mismatch: ${closedBundle.question}`,
+    );
+    assert(
+      closedBundle.options.map((o) => o.id).join(',') === 'brighter,dimmer,same',
+      `${lang} ${tc.name} closed option IDs mismatch`,
+    );
+
+    const vClosed = buildPredictionVerdict(closed, 'dimmer', lang);
+    for (const token of tc.closedMetricsTokens) {
+      assert(
+        vClosed.includes(token),
+        `${lang} ${tc.name} closed verdict missing '${token}': ${vClosed}`,
+      );
+    }
+    assert(
+      vClosed.includes(expectedParallelSamePhrase[lang]),
+      `${lang} ${tc.name} closed verdict missing '${expectedParallelSamePhrase[lang]}': ${vClosed}`,
+    );
+
+    const closedReadouts = getConfirmedParamReadouts(closed, lang);
+    assert(closedReadouts.length === 4, `${lang} ${tc.name} closed readouts length should be 4`);
+    assert(
+      closedReadouts[0].label === verifyCopy.voltageLabel &&
+        closedReadouts[0].value === `${closed.battery_voltage_v} V` &&
+        closedReadouts[1].label === circuitCopy.branchResistancesSummaryLabel &&
+        closedReadouts[1].value === tc.expectedSummary &&
+        closedReadouts[2].label === circuitCopy.loopTypeLabel &&
+        closedReadouts[2].value === circuitCopy.loopTypeParallel(branchCount) &&
+        closedReadouts[3].label === circuitCopy.switchStateLabel &&
+        closedReadouts[3].value === expectedClosedSwitchLabel[lang],
+      `${lang} ${tc.name} closed readouts mismatch: ${JSON.stringify(closedReadouts)}`,
+    );
+
+    // Open switch
+    const openBundle = getPredictionBundle(open, lang);
+    assert(
+      openBundle.question === tc.openQuestions[lang],
+      `${lang} ${tc.name} open question mismatch: ${openBundle.question}`,
+    );
+    assert(
+      openBundle.options.map((o) => o.id).join(',') === 'brighter,dimmer,same',
+      `${lang} ${tc.name} open option IDs mismatch`,
+    );
+
+    const vOpen = buildPredictionVerdict(open, 'dimmer', lang);
+    assert(vOpen.includes('0.00 A'), `${lang} ${tc.name} open verdict missing 0.00 A: ${vOpen}`);
+    assert(vOpen.includes('0.00 W'), `${lang} ${tc.name} open verdict missing 0.00 W: ${vOpen}`);
+    assert(vOpen.includes(tc.rn), `${lang} ${tc.name} open verdict missing ${tc.rn}: ${vOpen}`);
+    assert(
+      vOpen.includes(expectedClosePrompt[lang]),
+      `${lang} ${tc.name} open verdict missing close prompt '${expectedClosePrompt[lang]}': ${vOpen}`,
+    );
+    const observedMarker =
+      lang === 'hi' ? 'देखा गया: ' : lang === 'mr' ? 'प्रत्यक्षात दिसले: ' : 'Observed: ';
+    const observedPart = vOpen.split(observedMarker)[1] ?? '';
+    assert(
+      observedPart.length > 0 &&
+        !observedPart.toLowerCase().includes('dimmer') &&
+        !observedPart.includes('धीमा') &&
+        !observedPart.includes('मंद'),
+      `${lang} ${tc.name} open observed/reason must NOT say dimmer: ${observedPart}`,
+    );
+
+    const openReadouts = getConfirmedParamReadouts(open, lang);
+    assert(
+      openReadouts.length === 4 &&
+        openReadouts[2].value === circuitCopy.loopTypeParallel(branchCount) &&
+        openReadouts[3].value === expectedOpenSwitchLabel[lang],
+      `${lang} ${tc.name} open readouts mismatch: ${JSON.stringify(openReadouts)}`,
+    );
+  }
+}
+
+// 9. Parameter change detection for parallel electric_circuit (2-, 3-, and 5-branch)
+const parallel2 = parallelCases[0].confirmed;
+const parallel2Sim: LiveSimValues = {
+  ...baseSim,
+  voltage: 12,
+  branchResistances: [6, 12],
+  switchClosed: true,
+};
+assert(
+  !haveParamsChangedSincePrediction(parallel2, parallel2Sim),
+  '2-branch parallel circuit should be unchanged at confirmed values',
+);
+assert(
+  !haveParamsChangedSincePrediction(parallel2, {
+    ...parallel2Sim,
+    branchResistances: [6, 12.00005],
+  }),
+  '2-branch parallel circuit should respect 1e-4 tolerance on branchResistances',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel2, { ...parallel2Sim, voltage: 9 }),
+  '2-branch parallel circuit should detect voltage change',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel2, { ...parallel2Sim, branchResistances: [8, 12] }),
+  '2-branch parallel circuit should detect branch 1 resistance change',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel2, { ...parallel2Sim, branchResistances: [6, 24] }),
+  '2-branch parallel circuit should detect branch 2 resistance change',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel2, {
+    ...parallel2Sim,
+    branchResistances: [6, 12, 12],
+  }),
+  '2-branch parallel circuit should detect branch count mismatch',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel2, { ...parallel2Sim, switchClosed: false }),
+  '2-branch parallel circuit should detect switchClosed change',
+);
+
+const parallel3 = parallelCases[1].confirmed;
+const parallel3Sim: LiveSimValues = {
+  ...baseSim,
+  voltage: 12,
+  branchResistances: [6, 12, 12],
+  switchClosed: true,
+};
+assert(
+  !haveParamsChangedSincePrediction(parallel3, parallel3Sim),
+  '3-branch parallel circuit should be unchanged at confirmed values',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel3, { ...parallel3Sim, branchResistances: [6, 12, 24] }),
+  '3-branch parallel circuit should detect branch 3 resistance change',
+);
+
+const parallel5 = parallelCases[2].confirmed;
+const parallel5Sim: LiveSimValues = {
+  ...baseSim,
+  voltage: 10,
+  branchResistances: [10, 10, 10, 10, 10],
+  switchClosed: true,
+};
+assert(
+  !haveParamsChangedSincePrediction(parallel5, parallel5Sim),
+  '5-branch parallel circuit should be unchanged at confirmed values',
+);
+assert(
+  haveParamsChangedSincePrediction(parallel5, {
+    ...parallel5Sim,
+    branchResistances: [10, 10, 10, 10, 20],
+  }),
+  '5-branch parallel circuit should detect branch 5 resistance change',
 );
 
 console.log('prediction.check passed: all assertions succeeded.');

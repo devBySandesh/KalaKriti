@@ -356,10 +356,19 @@ export function evaluateOfflineCheck(
   }[lang];
 }
 
+export interface ParallelBranchMetrics {
+  resistanceOhm: number;
+  currentA: number;
+  powerW: number;
+  glowLevel: number;
+}
+
 export interface CircuitParams {
   voltageV: number;
   resistanceOhm: number;
   switchClosed: boolean;
+  topology?: 'series' | 'parallel';
+  branchResistancesOhm?: number[];
 }
 
 export interface CircuitMetrics {
@@ -369,11 +378,75 @@ export interface CircuitMetrics {
   glowLevel: number;
   closedCurrentA: number;
   closedPowerW: number;
+  equivalentResistanceOhm: number;
+  branches: ParallelBranchMetrics[];
+}
+
+function powerToGlow(powerW: number): number {
+  return powerW > 0 ? Math.min(1, Math.max(0.12, Math.log1p(powerW) / Math.log1p(144))) : 0;
 }
 
 export function computeCircuitMetrics(params: CircuitParams): CircuitMetrics {
   const safeV = Math.max(0, Number.isFinite(params.voltageV) ? params.voltageV : 0);
   const safeR = Math.max(0.01, Number.isFinite(params.resistanceOhm) ? params.resistanceOhm : 0.01);
+
+  if (params.topology === 'parallel') {
+    const rawList =
+      params.branchResistancesOhm && params.branchResistancesOhm.length >= 2
+        ? params.branchResistancesOhm
+        : [params.resistanceOhm, params.resistanceOhm];
+    const safeList = rawList.map((r) => Math.max(0.01, Number.isFinite(r) ? r : 0.01));
+    const invReq = safeList.reduce((sum, r) => sum + 1 / r, 0);
+    const equivalentResistanceOhm = 1 / invReq;
+    const closedBranchCurrents = safeList.map((r) => safeV / r);
+    const closedCurrentA = closedBranchCurrents.reduce((a, b) => a + b, 0);
+    const closedPowerW = safeV * closedCurrentA;
+
+    if (!params.switchClosed) {
+      return {
+        currentA: 0,
+        powerW: 0,
+        bulbOn: false,
+        glowLevel: 0,
+        closedCurrentA,
+        closedPowerW,
+        equivalentResistanceOhm,
+        branches: safeList.map((r) => ({
+          resistanceOhm: r,
+          currentA: 0,
+          powerW: 0,
+          glowLevel: 0,
+        })),
+      };
+    }
+
+    const branches = safeList.map((r, i) => {
+      const iB = closedBranchCurrents[i];
+      const pB = safeV * iB;
+      return {
+        resistanceOhm: r,
+        currentA: iB,
+        powerW: pB,
+        glowLevel: powerToGlow(pB),
+      };
+    });
+    const currentA = closedCurrentA;
+    const powerW = closedPowerW;
+    const bulbOn = currentA > 0;
+    const glowLevel = Math.max(0, ...branches.map((b) => b.glowLevel));
+
+    return {
+      currentA,
+      powerW,
+      bulbOn,
+      glowLevel,
+      closedCurrentA,
+      closedPowerW,
+      equivalentResistanceOhm,
+      branches,
+    };
+  }
+
   const closedCurrentA = safeV / safeR;
   const closedPowerW = safeV * closedCurrentA;
 
@@ -385,15 +458,15 @@ export function computeCircuitMetrics(params: CircuitParams): CircuitMetrics {
       glowLevel: 0,
       closedCurrentA,
       closedPowerW,
+      equivalentResistanceOhm: safeR,
+      branches: [{ resistanceOhm: safeR, currentA: 0, powerW: 0, glowLevel: 0 }],
     };
   }
 
   const currentA = closedCurrentA;
   const powerW = closedPowerW;
   const bulbOn = currentA > 0;
-  const glowLevel = bulbOn
-    ? Math.min(1, Math.max(0.12, Math.log1p(powerW) / Math.log1p(144)))
-    : 0;
+  const glowLevel = powerToGlow(powerW);
 
   return {
     currentA,
@@ -402,5 +475,7 @@ export function computeCircuitMetrics(params: CircuitParams): CircuitMetrics {
     glowLevel,
     closedCurrentA,
     closedPowerW,
+    equivalentResistanceOhm: safeR,
+    branches: [{ resistanceOhm: safeR, currentA, powerW, glowLevel }],
   };
 }

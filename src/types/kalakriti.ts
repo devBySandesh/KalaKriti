@@ -23,6 +23,10 @@ export type SupportedArchetype =
 
 export type FieldSource = 'read_from_diagram' | 'missing' | 'unclear';
 
+export type CircuitTopology = 'series' | 'parallel';
+
+export const MAX_PARALLEL_BRANCHES = 5;
+
 export interface ExtractedParameters {
   angle_degrees: number | null;
   mass_kg: number | null;
@@ -34,6 +38,8 @@ export interface ExtractedParameters {
   battery_voltage_v: number | null;
   total_resistance_ohm: number | null;
   switch_closed: boolean | null;
+  circuit_topology: CircuitTopology | null;
+  branch_resistances_ohm: Array<number | null>;
 }
 
 export interface ExtractionFieldSources {
@@ -46,6 +52,7 @@ export interface ExtractionFieldSources {
   battery_voltage_v: FieldSource;
   total_resistance_ohm: FieldSource;
   switch_closed: FieldSource;
+  branch_resistances_ohm: FieldSource[];
 }
 
 export interface ExtractionResponse {
@@ -92,6 +99,8 @@ export interface ConfirmedCircuitParams {
   battery_voltage_v: number;
   total_resistance_ohm: number;
   switch_closed: boolean;
+  circuit_topology?: CircuitTopology;
+  branch_resistances_ohm?: number[];
 }
 
 export type ConfirmedParameters =
@@ -100,11 +109,18 @@ export type ConfirmedParameters =
   | ConfirmedProjectileParams
   | ConfirmedCircuitParams;
 
+export type AudioClarity = 'clear' | 'partial' | 'inconclusive';
+
+export type DetectedLanguage = 'en' | 'hi' | 'mr' | 'mixed';
+
 export interface TeachBackResponse {
-  correct_point: string;
+  correct_point: string | null;
   misconception: string | null;
-  rubric_coverage: number;
+  rubric_coverage: number | null;
   principles_met: string[];
   follow_up_question: string;
   feedback: string;
+  transcript?: string;
+  audio_clarity?: AudioClarity;
+  detected_language?: DetectedLanguage;
 }

@@ -45,6 +45,8 @@ function makeExtraction(
       battery_voltage_v: null,
       total_resistance_ohm: null,
       switch_closed: null,
+      circuit_topology: null,
+      branch_resistances_ohm: [],
       ...parameters,
     },
     field_sources: {
@@ -57,6 +59,7 @@ function makeExtraction(
       battery_voltage_v: 'missing',
       total_resistance_ohm: 'missing',
       switch_closed: 'missing',
+      branch_resistances_ohm: [],
       ...field_sources,
     },
     unclear_fields: [],
@@ -533,6 +536,7 @@ function pass(name: string): void {
     heightInput: '   ',
     voltageInput: '',
     resistanceInput: '',
+    branchResistanceInputs: [],
     switchClosed: null,
     assumedFrictionless: false,
     assumedUnitMass: false,
@@ -801,5 +805,169 @@ function pass(name: string): void {
   pass('localized provenance strings for hi and mr');
 }
 
-assert(checksPassed === 12, 'expected 12 check groups to pass');
+// 11. Parallel electric circuit verification: 2-branch (12 V, R1=6 Ω, R2 missing, switch closed)
+{
+  const ext = makeExtraction(
+    'electric_circuit',
+    {
+      circuit_topology: 'parallel',
+      battery_voltage_v: 12,
+      branch_resistances_ohm: [6, null],
+      switch_closed: true,
+    },
+    {
+      battery_voltage_v: 'read_from_diagram',
+      branch_resistances_ohm: ['read_from_diagram', 'missing'],
+      switch_closed: 'read_from_diagram',
+    }
+  );
+  const initial = createInitialVerifyFormState(ext);
+  assertEqual(initial.voltageInput, '12', 'parallel voltage read as "12"');
+  assertEqual(initial.branchResistanceInputs.length, 2, '2-branch inputs length = 2');
+  assertEqual(initial.branchResistanceInputs[0], '6', 'parallel R1 read as "6"');
+  assertEqual(initial.branchResistanceInputs[1], '', 'parallel missing R2 starts empty');
+  assertEqual(initial.switchClosed, true, 'parallel closed switch read as true');
+
+  const blocked = computeVerificationStatus(ext, initial);
+  assertEqual(blocked.supported, true, 'parallel circuit supported');
+  assertEqual(blocked.voltageValid, true, 'parallel 12 V valid');
+  assertEqual(blocked.branchResistancesValid[0], true, 'parallel R1=6 valid');
+  assertEqual(blocked.parsedBranchResistances[0], 6, 'parsedBranchResistances[0] = 6');
+  assertEqual(blocked.branchResistancesValid[1], false, 'parallel missing R2 invalid');
+  assertEqual(blocked.switchValid, true, 'parallel switch valid');
+  assertEqual(blocked.canProceed, false, 'parallel missing R2 blocks Confirm');
+
+  const unblocked = computeVerificationStatus(ext, {
+    ...initial,
+    branchResistanceInputs: ['6', '12'],
+  });
+  assertEqual(unblocked.branchResistancesValid[1], true, 'parallel R2=12 valid');
+  assertEqual(unblocked.parsedBranchResistances[1], 12, 'parsedBranchResistances[1] = 12');
+  assertEqual(unblocked.canProceed, true, 'entering R2=12 unblocks Confirm');
+
+  const nullSwitch = computeVerificationStatus(ext, {
+    ...initial,
+    branchResistanceInputs: ['6', '12'],
+    switchClosed: null,
+  });
+  assertEqual(nullSwitch.switchValid, false, 'parallel null switch invalid');
+  assertEqual(nullSwitch.canProceed, false, 'parallel null switch blocks Confirm');
+
+  assertEqual(
+    computeVerificationStatus(ext, { ...initial, branchResistanceInputs: ['6', '0.05'] })
+      .branchResistancesValid[1],
+    false,
+    'parallel R2=0.05 invalid'
+  );
+  assertEqual(
+    computeVerificationStatus(ext, { ...initial, branchResistanceInputs: ['6', '1001'] })
+      .branchResistancesValid[1],
+    false,
+    'parallel R2=1001 invalid'
+  );
+
+  pass('parallel electric_circuit verification (2-branch missing R2, unblock, null switch)');
+}
+
+// 12. Parallel electric circuit verification: 3-branch, 5-branch valid, and 6-branch / 1-branch rejected
+{
+  // 3-branch with missing R3
+  const ext3 = makeExtraction(
+    'electric_circuit',
+    {
+      circuit_topology: 'parallel',
+      battery_voltage_v: 12,
+      branch_resistances_ohm: [6, 12, null],
+      switch_closed: true,
+    },
+    {
+      battery_voltage_v: 'read_from_diagram',
+      branch_resistances_ohm: ['read_from_diagram', 'read_from_diagram', 'missing'],
+      switch_closed: 'read_from_diagram',
+    }
+  );
+  const initial3 = createInitialVerifyFormState(ext3);
+  assertEqual(initial3.branchResistanceInputs.length, 3, '3-branch inputs length = 3');
+  assertEqual(initial3.branchResistanceInputs[0], '6', '3-branch R1 = "6"');
+  assertEqual(initial3.branchResistanceInputs[1], '12', '3-branch R2 = "12"');
+  assertEqual(initial3.branchResistanceInputs[2], '', '3-branch missing R3 starts empty');
+
+  const blocked3 = computeVerificationStatus(ext3, initial3);
+  assertEqual(blocked3.branchResistancesValid[0], true, '3-branch R1 valid');
+  assertEqual(blocked3.branchResistancesValid[1], true, '3-branch R2 valid');
+  assertEqual(blocked3.branchResistancesValid[2], false, '3-branch missing R3 invalid');
+  assertEqual(blocked3.canProceed, false, '3-branch missing R3 blocks Confirm');
+
+  const unblocked3 = computeVerificationStatus(ext3, {
+    ...initial3,
+    branchResistanceInputs: ['6', '12', '12'],
+  });
+  assertEqual(unblocked3.branchResistancesValid[2], true, '3-branch R3=12 valid');
+  assertEqual(unblocked3.parsedBranchResistances[2], 12, 'parsedBranchResistances[2] = 12');
+  assertEqual(unblocked3.canProceed, true, 'entering R3=12 unblocks Confirm');
+
+  // 5-branch valid
+  const ext5 = makeExtraction(
+    'electric_circuit',
+    {
+      circuit_topology: 'parallel',
+      battery_voltage_v: 10,
+      branch_resistances_ohm: [10, 10, 10, 10, 10],
+      switch_closed: true,
+    },
+    {
+      battery_voltage_v: 'read_from_diagram',
+      branch_resistances_ohm: [
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+      ],
+      switch_closed: 'read_from_diagram',
+    }
+  );
+  const initial5 = createInitialVerifyFormState(ext5);
+  assertEqual(initial5.branchResistanceInputs.length, 5, '5-branch inputs length = 5');
+  const status5 = computeVerificationStatus(ext5, initial5);
+  assertEqual(status5.canProceed, true, '5-branch all valid allows Confirm');
+  assertEqual(status5.parsedBranchResistances.length, 5, '5-branch parsed length = 5');
+
+  // 6-branch rejected (exceeds MAX_PARALLEL_BRANCHES = 5)
+  const ext6 = makeExtraction(
+    'electric_circuit',
+    {
+      circuit_topology: 'parallel',
+      battery_voltage_v: 10,
+      branch_resistances_ohm: [10, 10, 10, 10, 10, 10],
+      switch_closed: true,
+    },
+    {
+      battery_voltage_v: 'read_from_diagram',
+      branch_resistances_ohm: [
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+        'read_from_diagram',
+      ],
+      switch_closed: 'read_from_diagram',
+    }
+  );
+  const status6 = computeVerificationStatus(ext6, createInitialVerifyFormState(ext6));
+  assertEqual(status6.branchResistancesValid.every(Boolean), true, '6-branch values individually valid');
+  assertEqual(status6.canProceed, false, '6-branch parallel must be rejected (canProceed: false)');
+
+  // 1-branch rejected (below minimum 2)
+  const status1 = computeVerificationStatus(ext3, {
+    ...initial3,
+    branchResistanceInputs: ['6'],
+  });
+  assertEqual(status1.canProceed, false, '1-branch parallel must be rejected (canProceed: false)');
+
+  pass('parallel electric_circuit verification (3-branch missing R3, 5-branch valid, 6-branch rejected)');
+}
+
+assert(checksPassed === 14, 'expected 14 check groups to pass');
 console.log(`All ${checksPassed} verification check groups passed.`);

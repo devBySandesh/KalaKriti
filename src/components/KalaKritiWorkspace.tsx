@@ -8,12 +8,12 @@ import {
   CheckCircle2,
   Loader2,
   Mic,
-  MicOff,
   Pause,
   PenTool,
   Play,
   RotateCcw,
   ShieldCheck,
+  Square,
   Upload,
 } from 'lucide-react';
 import { CircuitCanvas } from './CircuitCanvas';
@@ -38,8 +38,16 @@ import {
   getFieldSourceDisplay,
   getSwitchSourceDisplay,
 } from '../lib/verification';
-import { CIRCUIT_UI_COPY, VERIFY_COPY, type Lang } from '../lib/i18n';
+import { CIRCUIT_UI_COPY, VERIFY_COPY, VOICE_TEACH_BACK_COPY, type Lang } from '../lib/i18n';
+import {
+  MAX_AUDIO_BYTES,
+  MAX_RECORDING_SECONDS,
+  MIN_RECORDING_SECONDS,
+  formatRecordingTime,
+  pickSupportedAudioMimeType,
+} from '../lib/voiceTeachBack';
 import type {
+  CircuitTopology,
   ConfirmedParameters,
   ExtractionResponse,
   LanguageOption,
@@ -60,25 +68,6 @@ interface KalaKritiWorkspaceProps {
   onBackToLanding: () => void;
 }
 
-interface SpeechRecognitionResultLike {
-  transcript?: string;
-}
-
-interface SpeechRecognitionEventLike {
-  results: ArrayLike<ArrayLike<SpeechRecognitionResultLike>>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 const LANG_TO_OPTION: Record<Lang, LanguageOption> = {
   en: 'English',
   hi: 'Hindi',
@@ -89,12 +78,6 @@ const OPTION_TO_LANG: Record<LanguageOption, Lang> = {
   English: 'en',
   Hindi: 'hi',
   Marathi: 'mr',
-};
-
-const LANGUAGE_TO_SPEECH_LOCALE: Record<LanguageOption, string> = {
-  English: 'en-IN',
-  Hindi: 'hi-IN',
-  Marathi: 'mr-IN',
 };
 
 const ARCHETYPE_TO_CANVAS: Record<Exclude<SupportedArchetype, 'electric_circuit'>, ArchetypeId> = {
@@ -136,6 +119,22 @@ function svgToDataUri(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error('Could not read audio recording.'));
+        return;
+      }
+      const commaIdx = reader.result.indexOf(',');
+      resolve(commaIdx >= 0 ? reader.result.slice(commaIdx + 1) : reader.result);
+    };
+    reader.onerror = () => reject(new Error('Could not read audio recording.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function KalaKritiWorkspace({
   lang,
   onLangChange,
@@ -144,6 +143,7 @@ export function KalaKritiWorkspace({
   const language = LANG_TO_OPTION[lang];
   const verifyCopy = VERIFY_COPY[lang];
   const circuitCopy = CIRCUIT_UI_COPY[lang];
+  const voiceCopy = VOICE_TEACH_BACK_COPY[lang];
 
   const [screen, setScreen] = useState<WorkspaceScreen>('start');
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
@@ -163,6 +163,7 @@ export function KalaKritiWorkspace({
   const [heightInput, setHeightInput] = useState('');
   const [voltageInput, setVoltageInput] = useState('');
   const [resistanceInput, setResistanceInput] = useState('');
+  const [branchResistanceInputs, setBranchResistanceInputs] = useState<string[]>([]);
   const [switchClosedInput, setSwitchClosedInput] = useState<boolean | null>(null);
 
   // Step 3 confirmed & live simulation parameters
@@ -178,6 +179,7 @@ export function KalaKritiWorkspace({
   const [simHeight, setSimHeight] = useState(4);
   const [simVoltage, setSimVoltage] = useState(9);
   const [simResistance, setSimResistance] = useState(9);
+  const [simBranchResistances, setSimBranchResistances] = useState<number[]>([6, 12]);
   const [simSwitchClosed, setSimSwitchClosed] = useState(false);
 
   const [prediction, setPrediction] = useState<string | null>(null);
@@ -188,24 +190,119 @@ export function KalaKritiWorkspace({
   const [resetToken, setResetToken] = useState(0);
 
   // Step 4 teach-back state
+  const [teachBackMode, setTeachBackMode] = useState<'type' | 'speak'>('type');
   const [explanationText, setExplanationText] = useState('');
-  const [isListening, setIsListening] = useState(false);
-  const [speechNotice, setSpeechNotice] = useState('');
   const [grading, setGrading] = useState(false);
   const [gradeError, setGradeError] = useState('');
+  const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'recorded'>('idle');
+  const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
+  const [recordedDurationSec, setRecordedDurationSec] = useState(0);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedMimeType, setRecordedMimeType] = useState('');
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
+  const [voiceNoticeKey, setVoiceNoticeKey] = useState<'auto_stopped' | 'too_short' | null>(null);
+  const [voiceBlockReason, setVoiceBlockReason] = useState<
+    'unsupported' | 'permission_denied' | 'mic_unavailable' | null
+  >(null);
+  const [voiceError, setVoiceError] = useState('');
 
   // Step 5 understanding check state
   const [teachBackResult, setTeachBackResult] = useState<TeachBackResponse | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const teachBackInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
+  const recordingStartedAtRef = useRef<number>(0);
+  const autoStoppedRef = useRef(false);
+  const discardOnStopRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  const supportedVoiceMimeType = useMemo(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof MediaRecorder === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return null;
+    }
+    return pickSupportedAudioMimeType(MediaRecorder);
+  }, []);
+
+  const clearRecordingTimer = () => {
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  };
+
+  const stopMicTracks = () => {
+    const stream = mediaStreamRef.current;
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      mediaStreamRef.current = null;
+    }
+  };
+
+  const cancelActiveRecording = () => {
+    discardOnStopRef.current = true;
+    clearRecordingTimer();
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore if already inactive.
+      }
+    }
+    stopMicTracks();
+    audioChunksRef.current = [];
+  };
+
+  const resetVoiceRecording = () => {
+    cancelActiveRecording();
+    setVoiceState('idle');
+    setRecordingElapsedSec(0);
+    setRecordedDurationSec(0);
+    setRecordedBlob(null);
+    setRecordedMimeType('');
+    setAudioPreviewUrl(null);
+    setVoiceNoticeKey(null);
+    setVoiceError('');
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      cancelActiveRecording();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
+      if (audioPreviewUrl) {
+        URL.revokeObjectURL(audioPreviewUrl);
+      }
     };
-  }, []);
+  }, [audioPreviewUrl]);
+
+  useEffect(() => {
+    if (screen !== 'teachBack' || teachBackMode !== 'speak') {
+      discardOnStopRef.current = true;
+      if (mediaRecorderRef.current || mediaStreamRef.current) {
+        cancelActiveRecording();
+        setVoiceState((prev) => (prev === 'recording' ? 'idle' : prev));
+        setRecordingElapsedSec(0);
+      }
+    }
+  }, [screen, teachBackMode]);
 
   const currentStepIndex = STEP_LIST.findIndex((s) => s.id === screen);
 
@@ -214,6 +311,24 @@ export function KalaKritiWorkspace({
     (extraction && isSupportedArchetype(extraction.diagram_type)
       ? extraction.diagram_type
       : 'inclined_plane');
+
+  const isParallelCircuit =
+    (confirmedParams?.diagram_type === 'electric_circuit'
+      ? confirmedParams.circuit_topology
+      : extraction?.parameters.circuit_topology) === 'parallel';
+
+  const getArchetypeLabel = (
+    type: SupportedArchetype,
+    topology?: CircuitTopology | null
+  ) =>
+    type === 'electric_circuit' && topology === 'parallel'
+      ? verifyCopy.parallelArchetypeLabel
+      : verifyCopy.archetypeLabels[type];
+
+  const activeArchetypeLabel = getArchetypeLabel(
+    activeArchetype,
+    isParallelCircuit ? 'parallel' : 'series'
+  );
 
   // Deterministic live physics readouts (0 AI calls)
   const inclineMetrics = useMemo(
@@ -251,9 +366,11 @@ export function KalaKritiWorkspace({
       computeCircuitMetrics({
         voltageV: simVoltage,
         resistanceOhm: simResistance,
+        branchResistancesOhm: isParallelCircuit ? simBranchResistances : undefined,
         switchClosed: simSwitchClosed,
+        topology: isParallelCircuit ? 'parallel' : 'series',
       }),
-    [simVoltage, simResistance, simSwitchClosed]
+    [simVoltage, simResistance, simBranchResistances, simSwitchClosed, isParallelCircuit]
   );
 
   const resetPredictionState = () => {
@@ -276,6 +393,9 @@ export function KalaKritiWorkspace({
     setSimAssumedGroundLevel(false);
     setTeachBackResult(null);
     setExplanationText('');
+    setTeachBackMode('type');
+    setVoiceBlockReason(null);
+    resetVoiceRecording();
     resetPredictionState();
     try {
       const response = await fetch('/api/extract', {
@@ -302,6 +422,7 @@ export function KalaKritiWorkspace({
       setHeightInput(init.heightInput);
       setVoltageInput(init.voltageInput);
       setResistanceInput(init.resistanceInput);
+      setBranchResistanceInputs(init.branchResistanceInputs);
       setSwitchClosedInput(init.switchClosed);
       setAssumedFrictionless(init.assumedFrictionless);
       setAssumedUnitMass(init.assumedUnitMass);
@@ -377,6 +498,7 @@ export function KalaKritiWorkspace({
         heightInput,
         voltageInput,
         resistanceInput,
+        branchResistanceInputs,
         switchClosed: switchClosedInput,
         assumedFrictionless,
         assumedUnitMass,
@@ -392,6 +514,7 @@ export function KalaKritiWorkspace({
       heightInput,
       voltageInput,
       resistanceInput,
+      branchResistanceInputs,
       switchClosedInput,
       assumedFrictionless,
       assumedUnitMass,
@@ -439,15 +562,34 @@ export function KalaKritiWorkspace({
       setSimAssumedGroundLevel(false);
     } else if (extraction.diagram_type === 'electric_circuit') {
       const resolvedSwitch = verificationStatus.parsedSwitchClosed === true;
-      setConfirmedParams({
-        diagram_type: 'electric_circuit',
-        battery_voltage_v: verificationStatus.parsedVoltage,
-        total_resistance_ohm: verificationStatus.parsedResistance,
-        switch_closed: resolvedSwitch,
-      });
-      setSimVoltage(verificationStatus.parsedVoltage);
-      setSimResistance(verificationStatus.parsedResistance);
-      setSimSwitchClosed(resolvedSwitch);
+      if (extraction.parameters.circuit_topology === 'parallel') {
+        const branches = verificationStatus.parsedBranchResistances;
+        const invReq = branches.reduce((sum, r) => sum + 1 / r, 0);
+        const rEq = Number((1 / invReq).toFixed(4));
+        setConfirmedParams({
+          diagram_type: 'electric_circuit',
+          circuit_topology: 'parallel',
+          battery_voltage_v: verificationStatus.parsedVoltage,
+          total_resistance_ohm: rEq,
+          branch_resistances_ohm: branches,
+          switch_closed: resolvedSwitch,
+        });
+        setSimVoltage(verificationStatus.parsedVoltage);
+        setSimResistance(branches[0] ?? 6);
+        setSimBranchResistances(branches);
+        setSimSwitchClosed(resolvedSwitch);
+      } else {
+        setConfirmedParams({
+          diagram_type: 'electric_circuit',
+          circuit_topology: 'series',
+          battery_voltage_v: verificationStatus.parsedVoltage,
+          total_resistance_ohm: verificationStatus.parsedResistance,
+          switch_closed: resolvedSwitch,
+        });
+        setSimVoltage(verificationStatus.parsedVoltage);
+        setSimResistance(verificationStatus.parsedResistance);
+        setSimSwitchClosed(resolvedSwitch);
+      }
       setSimAssumedFrictionless(false);
       setSimAssumedUnitMass(false);
       setSimAssumedGroundLevel(false);
@@ -486,50 +628,226 @@ export function KalaKritiWorkspace({
     setIsPlaying(hasPlayedOnce);
   };
 
-  // Step 4: Optional Voice Dictation
-  const handleToggleSpeech = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
+  // Step 4: Voice Recording (MediaRecorder -> inline audio to Gemini)
+  const handleStopRecording = (wasAutoStop = false) => {
+    clearRecordingTimer();
+    autoStoppedRef.current = wasAutoStop;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        stopMicTracks();
+        setVoiceState('idle');
+      }
+    } else {
+      stopMicTracks();
+      setVoiceState('idle');
+    }
+  };
+
+  const handleStartRecording = async () => {
+    if (grading || voiceState === 'recording') return;
+    if (!supportedVoiceMimeType || !navigator.mediaDevices?.getUserMedia) {
+      setVoiceBlockReason('unsupported');
       return;
     }
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionLike;
-      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-    };
-    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setSpeechNotice('Voice dictation is not supported in this browser. Type your explanation above.');
+
+    resetVoiceRecording();
+    setVoiceBlockReason(null);
+    discardOnStopRef.current = false;
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      stopMicTracks();
+      const errName = err instanceof DOMException || err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn('[VoiceTeachBack] getUserMedia failed:', errName, errMsg);
+      if (
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errName === 'SecurityError'
+      ) {
+        setVoiceBlockReason('permission_denied');
+      } else {
+        setVoiceBlockReason('mic_unavailable');
+      }
+      return;
+    }
+
+    if (!isMountedRef.current || discardOnStopRef.current) {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
       return;
     }
 
     try {
-      const recognition = new SpeechRec();
-      recognition.lang = LANGUAGE_TO_SPEECH_LOCALE[language];
-      recognition.interimResults = false;
-      recognition.continuous = true;
-      recognition.onresult = (event) => {
-        const lastIdx = event.results.length - 1;
-        const transcript = event.results[lastIdx]?.[0]?.transcript?.trim();
-        if (transcript) {
-          setExplanationText((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      autoStoppedRef.current = false;
+      discardOnStopRef.current = false;
+
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: supportedVoiceMimeType });
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
         }
       };
-      recognition.onerror = () => {
-        setIsListening(false);
-        setSpeechNotice('Microphone unavailable or permission declined. You can continue typing above.');
+
+      recorder.onerror = () => {
+        clearRecordingTimer();
+        mediaRecorderRef.current = null;
+        stopMicTracks();
+        audioChunksRef.current = [];
+        if (isMountedRef.current) {
+          setVoiceState('idle');
+          setRecordingElapsedSec(0);
+          setVoiceBlockReason('mic_unavailable');
+        }
       };
-      recognition.onend = () => {
-        setIsListening(false);
+
+      recorder.onstop = () => {
+        clearRecordingTimer();
+        mediaRecorderRef.current = null;
+        stopMicTracks();
+
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+
+        if (discardOnStopRef.current || !isMountedRef.current) {
+          return;
+        }
+
+        const elapsedSec = Math.min(
+          MAX_RECORDING_SECONDS,
+          Math.max(0, (Date.now() - recordingStartedAtRef.current) / 1000)
+        );
+        const mimeType = recorder.mimeType || supportedVoiceMimeType;
+        const blob = new Blob(chunks, { type: mimeType });
+
+        if (elapsedSec < MIN_RECORDING_SECONDS || blob.size === 0) {
+          setVoiceState('idle');
+          setRecordingElapsedSec(0);
+          setRecordedDurationSec(0);
+          setRecordedBlob(null);
+          setAudioPreviewUrl(null);
+          setVoiceNoticeKey('too_short');
+          return;
+        }
+
+        if (blob.size > MAX_AUDIO_BYTES) {
+          setVoiceState('idle');
+          setRecordingElapsedSec(0);
+          setRecordedDurationSec(0);
+          setRecordedBlob(null);
+          setAudioPreviewUrl(null);
+          setVoiceError(voiceCopy.fileTooLargeNotice);
+          return;
+        }
+
+        const roundedDuration = Number(elapsedSec.toFixed(2));
+        setRecordedBlob(blob);
+        setRecordedMimeType(mimeType);
+        setRecordedDurationSec(roundedDuration);
+        setRecordingElapsedSec(roundedDuration);
+        setAudioPreviewUrl(URL.createObjectURL(blob));
+        setVoiceNoticeKey(autoStoppedRef.current ? 'auto_stopped' : null);
+        setVoiceState('recorded');
       };
-      recognitionRef.current = recognition;
-      setSpeechNotice('');
-      setIsListening(true);
-      recognition.start();
-    } catch {
-      setIsListening(false);
-      setSpeechNotice('Could not start voice dictation. Please type your explanation above.');
+
+      recordingStartedAtRef.current = Date.now();
+      setRecordingElapsedSec(0);
+      setVoiceState('recording');
+      recorder.start(250);
+
+      recordingTimerRef.current = window.setInterval(() => {
+        const elapsedSec = (Date.now() - recordingStartedAtRef.current) / 1000;
+        if (elapsedSec >= MAX_RECORDING_SECONDS) {
+          setRecordingElapsedSec(MAX_RECORDING_SECONDS);
+          handleStopRecording(true);
+        } else {
+          setRecordingElapsedSec(elapsedSec);
+        }
+      }, 200);
+    } catch (err) {
+      console.warn(
+        '[VoiceTeachBack] MediaRecorder start failed:',
+        err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+      );
+      cancelActiveRecording();
+      setVoiceState('idle');
+      setVoiceBlockReason('mic_unavailable');
     }
+  };
+
+  const handleSubmitVoiceTeachBack = async () => {
+    if (!recordedBlob || recordedDurationSec < MIN_RECORDING_SECONDS || grading) {
+      return;
+    }
+    setGrading(true);
+    setVoiceError('');
+
+    try {
+      const audioBase64 = await blobToBase64(recordedBlob);
+      const response = await fetch('/api/teach-back', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          diagramType: activeArchetype,
+          confirmedParameters: confirmedParams ?? currentOutcomePayload,
+          simulationOutcome: currentOutcomePayload,
+          rubricPrinciples: extraction?.rubric_principles ?? [],
+          audioBase64,
+          audioMimeType: recordedMimeType,
+          durationSeconds: recordedDurationSec,
+          language,
+        }),
+      });
+      const payload = (await response.json()) as TeachBackResponse & { error?: string };
+      if (!response.ok) {
+        throw new Error(
+          payload.error ||
+            (activeArchetype === 'electric_circuit'
+              ? circuitCopy.teachBackFailed
+              : 'Could not grade your explanation.')
+        );
+      }
+      setTeachBackResult(payload);
+      setScreen('understandingCheck');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setVoiceError(
+        err instanceof Error
+          ? err.message
+          : activeArchetype === 'electric_circuit'
+            ? circuitCopy.teachBackFailed
+            : 'Could not submit explanation.'
+      );
+    } finally {
+      setGrading(false);
+    }
+  };
+
+  const handleEditTranscriptAndRecheck = () => {
+    setExplanationText(teachBackResult?.transcript ?? '');
+    setTeachBackMode('type');
+    setGradeError('');
+    setVoiceError('');
+    setScreen('teachBack');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.requestAnimationFrame(() => {
+      teachBackInputRef.current?.focus();
+    });
   };
 
   const currentOutcomePayload = useMemo(() => {
@@ -562,8 +880,23 @@ export function KalaKritiWorkspace({
       };
     }
     if (activeArchetype === 'electric_circuit') {
+      if (isParallelCircuit) {
+        return {
+          diagram_type: 'electric_circuit',
+          circuit_topology: 'parallel',
+          battery_voltage_v: simVoltage,
+          branch_resistances_ohm: simBranchResistances,
+          equivalentResistanceOhm: Number(circuitMetrics.equivalentResistanceOhm.toFixed(2)),
+          branchCurrentsA: circuitMetrics.branches.map((b) => Number(b.currentA.toFixed(2))),
+          totalCurrentA: Number(circuitMetrics.currentA.toFixed(2)),
+          totalPowerW: Number(circuitMetrics.powerW.toFixed(2)),
+          switch_closed: simSwitchClosed,
+          bulbOn: circuitMetrics.bulbOn,
+        };
+      }
       return {
         diagram_type: 'electric_circuit',
+        circuit_topology: 'series',
         battery_voltage_v: simVoltage,
         total_resistance_ohm: simResistance,
         switch_closed: simSwitchClosed,
@@ -593,7 +926,9 @@ export function KalaKritiWorkspace({
     simHeight,
     simVoltage,
     simResistance,
+    simBranchResistances,
     simSwitchClosed,
+    isParallelCircuit,
     inclineMetrics,
     pendulumMetrics,
     projectileMetrics,
@@ -605,8 +940,6 @@ export function KalaKritiWorkspace({
       setGradeError('Please write a short explanation before checking your understanding.');
       return;
     }
-    recognitionRef.current?.stop();
-    setIsListening(false);
     setGrading(true);
     setGradeError('');
 
@@ -649,8 +982,6 @@ export function KalaKritiWorkspace({
   };
 
   const handleTryAnotherDiagram = () => {
-    recognitionRef.current?.stop();
-    setIsListening(false);
     setScreen('start');
     setExtraction(null);
     setImageDataUrl(null);
@@ -663,6 +994,9 @@ export function KalaKritiWorkspace({
     setSimAssumedGroundLevel(false);
     setTeachBackResult(null);
     setExplanationText('');
+    setTeachBackMode('type');
+    setVoiceBlockReason(null);
+    resetVoiceRecording();
     resetPredictionState();
     setExtractError('');
     setGradeError('');
@@ -677,7 +1011,9 @@ export function KalaKritiWorkspace({
       : activeArchetype === 'simple_pendulum'
         ? `Oscillating with period T = ${pendulumMetrics.periodS.toFixed(2)} s · peak speed ${pendulumMetrics.maxSpeedMs.toFixed(2)} m/s`
         : activeArchetype === 'electric_circuit'
-          ? `I = ${circuitMetrics.currentA.toFixed(2)} A · P = ${circuitMetrics.powerW.toFixed(2)} W · ${circuitCopy.bulbStateLabel} ${circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff} · ${circuitCopy.switchStateLabel} ${simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen}`
+          ? isParallelCircuit
+            ? `I = ${circuitMetrics.currentA.toFixed(2)} A (${circuitMetrics.branches.map((b, i) => `I${['₁', '₂', '₃', '₄', '₅'][i] ?? (i + 1)} = ${b.currentA.toFixed(2)} A`).join(', ')}) · R_eq = ${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω · P = ${circuitMetrics.powerW.toFixed(2)} W`
+            : `I = ${circuitMetrics.currentA.toFixed(2)} A · P = ${circuitMetrics.powerW.toFixed(2)} W · ${circuitCopy.bulbStateLabel} ${circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff} · ${circuitCopy.switchStateLabel} ${simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen}`
           : `Flight time ${projectileMetrics.timeOfFlightS.toFixed(2)} s · peak ${projectileMetrics.maxHeightM.toFixed(1)} m · range ${projectileMetrics.rangeM.toFixed(1)} m`;
 
   const isOutcomeRevealed = Boolean(prediction && hasPlayedOnce);
@@ -702,6 +1038,7 @@ export function KalaKritiWorkspace({
             height: simHeight,
             voltage: simVoltage,
             resistance: simResistance,
+            branchResistances: isParallelCircuit ? simBranchResistances : undefined,
             switchClosed: simSwitchClosed,
           })
         : false,
@@ -716,6 +1053,8 @@ export function KalaKritiWorkspace({
       simHeight,
       simVoltage,
       simResistance,
+      simBranchResistances,
+      isParallelCircuit,
       simSwitchClosed,
     ]
   );
@@ -743,18 +1082,37 @@ export function KalaKritiWorkspace({
             { label: 'Drop height', value: `${pendulumMetrics.releaseHeightM.toFixed(2)} m` },
           ]
         : activeArchetype === 'electric_circuit'
-          ? [
-              { label: circuitCopy.currentLabel, value: `${circuitMetrics.currentA.toFixed(2)} A` },
-              { label: circuitCopy.powerLabel, value: `${circuitMetrics.powerW.toFixed(2)} W` },
-              {
-                label: circuitCopy.bulbStateLabel,
-                value: circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff,
-              },
-              {
-                label: circuitCopy.switchStateLabel,
-                value: simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
-              },
-            ]
+          ? isParallelCircuit
+            ? [
+                {
+                  label: circuitCopy.totalCurrentLabel,
+                  value: `${circuitMetrics.currentA.toFixed(2)} A`,
+                },
+                {
+                  label: circuitCopy.branchCurrentsLabel,
+                  value: `${circuitMetrics.branches.map((b) => b.currentA.toFixed(2)).join(' / ')} A`,
+                },
+                {
+                  label: circuitCopy.eqResistanceLabel,
+                  value: `${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω`,
+                },
+                {
+                  label: circuitCopy.powerLabel,
+                  value: `${circuitMetrics.powerW.toFixed(2)} W`,
+                },
+              ]
+            : [
+                { label: circuitCopy.currentLabel, value: `${circuitMetrics.currentA.toFixed(2)} A` },
+                { label: circuitCopy.powerLabel, value: `${circuitMetrics.powerW.toFixed(2)} W` },
+                {
+                  label: circuitCopy.bulbStateLabel,
+                  value: circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff,
+                },
+                {
+                  label: circuitCopy.switchStateLabel,
+                  value: simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
+                },
+              ]
           : [
               { label: 'Flight time', value: `${projectileMetrics.timeOfFlightS.toFixed(2)} s` },
               { label: 'Max height', value: `${projectileMetrics.maxHeightM.toFixed(1)} m` },
@@ -1094,7 +1452,10 @@ export function KalaKritiWorkspace({
                         <tr>
                           <td className="py-3.5 pr-3 font-medium text-ink">{verifyCopy.diagramTypeRow}</td>
                           <td className="py-3.5 px-3 font-mono text-sm text-vector">
-                            {verifyCopy.archetypeLabels[extraction.diagram_type as SupportedArchetype]}
+                            {getArchetypeLabel(
+                              extraction.diagram_type as SupportedArchetype,
+                              extraction.parameters.circuit_topology
+                            )}
                           </td>
                           <td className="py-3.5 pl-3 text-xs text-ink-soft">
                             {verifyCopy.provenance.readFromDiagram}
@@ -1485,6 +1846,8 @@ export function KalaKritiWorkspace({
 
                         {/* Electric Circuit fields */}
                         {extraction.diagram_type === 'electric_circuit' && (() => {
+                          const isParallelExtraction =
+                            extraction.parameters.circuit_topology === 'parallel';
                           const voltageSrc = getFieldSourceDisplay({
                             rawSource: extraction.field_sources.battery_voltage_v,
                             extractedValue: extraction.parameters.battery_voltage_v,
@@ -1535,30 +1898,86 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={resistanceSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
-                                <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-resistance">{verifyCopy.resistanceLabel}</label>
-                                </td>
-                                <td className="py-3.5 px-3">
-                                  <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-resistance"
-                                      type="number"
-                                      min={0.1}
-                                      max={1000}
-                                      step="any"
-                                      value={resistanceInput}
-                                      onChange={(e) => setResistanceInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
-                                    />
-                                    <span className="font-mono text-xs text-ink-muted">Ω</span>
-                                  </div>
-                                </td>
-                                <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(resistanceSrc.tone)}>{resistanceSrc.label}</span>
-                                </td>
-                              </tr>
+                              {isParallelExtraction ? (
+                                <>
+                                  {branchResistanceInputs.map((inputVal, idx) => {
+                                    const branchSrc = getFieldSourceDisplay({
+                                      rawSource:
+                                        extraction.field_sources.branch_resistances_ohm[idx] ?? 'missing',
+                                      extractedValue:
+                                        extraction.parameters.branch_resistances_ohm[idx] ?? null,
+                                      inputValue: inputVal,
+                                      isValid: verificationStatus.branchResistancesValid[idx] ?? false,
+                                      invalidMessage: verifyCopy.invalidResistance,
+                                      lang,
+                                    });
+                                    const inputId = `verify-branch-resistance-${idx + 1}`;
+                                    return (
+                                      <tr
+                                        key={inputId}
+                                        className={branchSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}
+                                      >
+                                        <td className="py-3.5 pr-3 font-medium text-ink">
+                                          <label htmlFor={inputId}>
+                                            {verifyCopy.branchResistanceLabel(idx + 1)}
+                                          </label>
+                                        </td>
+                                        <td className="py-3.5 px-3">
+                                          <div className="flex items-center gap-1.5">
+                                            <input
+                                              id={inputId}
+                                              type="number"
+                                              min={0.1}
+                                              max={1000}
+                                              step="any"
+                                              value={inputVal}
+                                              onChange={(e) => {
+                                                const nextVal = e.target.value;
+                                                setBranchResistanceInputs((prev) =>
+                                                  prev.map((v, i) => (i === idx ? nextVal : v))
+                                                );
+                                              }}
+                                              placeholder={verifyCopy.placeholderNotWritten}
+                                              className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                            />
+                                            <span className="font-mono text-xs text-ink-muted">Ω</span>
+                                          </div>
+                                        </td>
+                                        <td className="py-3.5 pl-3 text-xs">
+                                          <span className={sourceToneClass(branchSrc.tone)}>
+                                            {branchSrc.label}
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </>
+                              ) : (
+                                <tr className={resistanceSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                  <td className="py-3.5 pr-3 font-medium text-ink">
+                                    <label htmlFor="verify-resistance">{verifyCopy.resistanceLabel}</label>
+                                  </td>
+                                  <td className="py-3.5 px-3">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        id="verify-resistance"
+                                        type="number"
+                                        min={0.1}
+                                        max={1000}
+                                        step="any"
+                                        value={resistanceInput}
+                                        onChange={(e) => setResistanceInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      />
+                                      <span className="font-mono text-xs text-ink-muted">Ω</span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 pl-3 text-xs">
+                                    <span className={sourceToneClass(resistanceSrc.tone)}>{resistanceSrc.label}</span>
+                                  </td>
+                                </tr>
+                              )}
 
                               <tr className={switchSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
@@ -1635,7 +2054,7 @@ export function KalaKritiWorkspace({
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
               <div>
                 <p className="text-xs font-medium text-vector">
-                  Step 3 of 5 · Predict &amp; Simulate · {verifyCopy.archetypeLabels[activeArchetype]}
+                  Step 3 of 5 · Predict &amp; Simulate · {activeArchetypeLabel}
                 </p>
                 <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
                   Predict first, then explore the forces
@@ -1729,6 +2148,8 @@ export function KalaKritiWorkspace({
                       revealOutcome={isOutcomeRevealed}
                       sketchMode={sketchMode}
                       lang={lang}
+                      topology={isParallelCircuit ? 'parallel' : 'series'}
+                      branchResistancesOhm={isParallelCircuit ? simBranchResistances : undefined}
                     />
                   ) : (
                     <MatterCanvas
@@ -2136,25 +2557,64 @@ export function KalaKritiWorkspace({
                       />
                     </div>
 
-                    <div>
-                      <div className="flex items-center justify-between text-xs">
-                        <label htmlFor="ws-resistance" className="font-medium text-ink">
-                          {circuitCopy.resistanceSliderLabel}
-                        </label>
-                        <span className="font-mono tabular-nums text-copper">{simResistance} Ω</span>
+                    {isParallelCircuit ? (
+                      <>
+                        {simBranchResistances.map((val, idx) => {
+                          const confirmedVal =
+                            confirmedParams.branch_resistances_ohm?.[idx] ?? val;
+                          const sliderId = `ws-branch-resistance-${idx + 1}`;
+                          return (
+                            <div key={sliderId}>
+                              <div className="flex items-center justify-between text-xs">
+                                <label htmlFor={sliderId} className="font-medium text-ink">
+                                  {circuitCopy.branchSliderLabel(idx + 1)}
+                                </label>
+                                <span className="font-mono tabular-nums text-copper">{val} Ω</span>
+                              </div>
+                              <input
+                                id={sliderId}
+                                type="range"
+                                disabled={!isOutcomeRevealed}
+                                min={Math.min(1, confirmedVal)}
+                                max={Math.max(100, confirmedVal)}
+                                step={sliderStep(confirmedVal, 1, 0.1)}
+                                value={val}
+                                onChange={(e) => {
+                                  const next = Number(e.target.value);
+                                  setSimBranchResistances((prev) =>
+                                    prev.map((r, i) => (i === idx ? next : r))
+                                  );
+                                  if (idx === 0) {
+                                    setSimResistance(next);
+                                  }
+                                }}
+                                className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                              />
+                            </div>
+                          );
+                        })}
+                      </>
+                    ) : (
+                      <div>
+                        <div className="flex items-center justify-between text-xs">
+                          <label htmlFor="ws-resistance" className="font-medium text-ink">
+                            {circuitCopy.resistanceSliderLabel}
+                          </label>
+                          <span className="font-mono tabular-nums text-copper">{simResistance} Ω</span>
+                        </div>
+                        <input
+                          id="ws-resistance"
+                          type="range"
+                          disabled={!isOutcomeRevealed}
+                          min={Math.min(1, confirmedParams.total_resistance_ohm)}
+                          max={Math.max(100, confirmedParams.total_resistance_ohm)}
+                          step={sliderStep(confirmedParams.total_resistance_ohm, 1, 0.1)}
+                          value={simResistance}
+                          onChange={(e) => setSimResistance(Number(e.target.value))}
+                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        />
                       </div>
-                      <input
-                        id="ws-resistance"
-                        type="range"
-                        disabled={!isOutcomeRevealed}
-                        min={Math.min(1, confirmedParams.total_resistance_ohm)}
-                        max={Math.max(100, confirmedParams.total_resistance_ohm)}
-                        step={sliderStep(confirmedParams.total_resistance_ohm, 1, 0.1)}
-                        value={simResistance}
-                        onChange={(e) => setSimResistance(Number(e.target.value))}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
-                      />
-                    </div>
+                    )}
 
                     <div className="space-y-2 pt-1">
                       <span className="block text-xs font-medium text-ink">
@@ -2212,72 +2672,49 @@ export function KalaKritiWorkspace({
         )}
 
         {/* STEP 4 — TEACH IT BACK */}
-        {screen === 'teachBack' && confirmedParams && (
-          <section className="mx-auto max-w-3xl space-y-6">
-            <div>
-              <p className="text-xs font-medium text-copper">Step 4 of 5 · Teach It Back</p>
-              <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
-                Explain what happened in your own words
-              </h1>
-              <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-                Write or speak a short explanation in <span className="font-semibold text-ink">{language}</span>.
-                Grammar and accent are never graded — Gemini checks the physics ideas against your live simulation.
-              </p>
-            </div>
+        {screen === 'teachBack' && confirmedParams && (() => {
+          const teachBackPlaceholder =
+            activeArchetype === 'inclined_plane'
+              ? 'For example: As the angle increases, the gravity component down the slope (mg sin θ) grows larger while normal force and friction decrease, so the block slides once down-slope gravity beats friction.'
+              : activeArchetype === 'simple_pendulum'
+                ? 'For example: Gravity provides a restoring force along the arc, and the swing period depends on string length L and g rather than bob mass.'
+                : activeArchetype === 'electric_circuit'
+                  ? isParallelCircuit
+                    ? circuitCopy.parallelTeachBackPlaceholder
+                    : circuitCopy.teachBackPlaceholder
+                  : 'For example: Horizontal velocity stays constant across the arc while gravity continuously accelerates the object downward, even at the peak.';
 
-            {/* Current simulation snapshot */}
-            <div className="rounded-xl border border-rule bg-paper-card px-5 py-4 text-xs text-ink-soft">
-              <span className="font-semibold text-ink">{verifyCopy.archetypeLabels[activeArchetype]}</span>
-              <span className="mx-2" aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums text-vector">{observedSummary}</span>
-            </div>
+          const effectiveVoiceBlock = !supportedVoiceMimeType ? 'unsupported' : voiceBlockReason;
+          const voiceBlockMessage =
+            effectiveVoiceBlock === 'unsupported'
+              ? voiceCopy.unsupportedBrowser
+              : effectiveVoiceBlock === 'permission_denied'
+                ? voiceCopy.permissionDenied
+                : effectiveVoiceBlock === 'mic_unavailable'
+                  ? voiceCopy.micUnavailable
+                  : '';
 
-            <div className="rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="teach-back-input" className="text-xs font-semibold text-ink">
-                  Your explanation ({language})
-                </label>
-                <button
-                  type="button"
-                  onClick={handleToggleSpeech}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
-                    isListening
-                      ? 'border-copper bg-copper-tint text-copper-dark'
-                      : 'border-rule bg-paper text-ink hover:border-vector'
-                  }`}
-                >
-                  {isListening ? (
-                    <>
-                      <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Stop Voice Dictation</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="h-3.5 w-3.5 text-vector" aria-hidden="true" />
-                      <span>Optional Voice Input</span>
-                    </>
-                  )}
-                </button>
-              </div>
+          const voiceNoticeMessage =
+            voiceNoticeKey === 'auto_stopped'
+              ? voiceCopy.autoStoppedNotice
+              : voiceNoticeKey === 'too_short'
+                ? voiceCopy.tooShortNotice
+                : '';
 
+          const renderTypedForm = (heading?: string) => (
+            <div className={heading ? 'mt-5 border-t border-rule pt-5' : ''}>
+              {heading ? (
+                <p className="mb-2 text-xs font-semibold text-ink">{heading}</p>
+              ) : null}
               <textarea
+                ref={teachBackInputRef}
                 id="teach-back-input"
                 rows={5}
                 value={explanationText}
                 onChange={(e) => setExplanationText(e.target.value)}
-                placeholder={
-                  activeArchetype === 'inclined_plane'
-                    ? 'For example: As the angle increases, the gravity component down the slope (mg sin θ) grows larger while normal force and friction decrease, so the block slides once down-slope gravity beats friction.'
-                    : activeArchetype === 'simple_pendulum'
-                      ? 'For example: Gravity provides a restoring force along the arc, and the swing period depends on string length L and g rather than bob mass.'
-                      : activeArchetype === 'electric_circuit'
-                        ? circuitCopy.teachBackPlaceholder
-                        : 'For example: Horizontal velocity stays constant across the arc while gravity continuously accelerates the object downward, even at the peak.'
-                }
+                placeholder={teachBackPlaceholder}
                 className="w-full rounded-lg border border-rule bg-white p-3.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-vector"
               />
-
-              {speechNotice ? <p className="mt-2 text-xs text-ink-muted">{speechNotice}</p> : null}
 
               {gradeError ? (
                 <p role="alert" className="mt-3 text-xs font-medium text-copper-dark">
@@ -2306,97 +2743,425 @@ export function KalaKritiWorkspace({
                 </button>
               </div>
             </div>
-          </section>
-        )}
+          );
+
+          return (
+            <section className="mx-auto max-w-3xl space-y-6">
+              <div>
+                <p className="text-xs font-medium text-copper">Step 4 of 5 · Teach It Back</p>
+                <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                  Explain what happened in your own words
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+                  Write or speak a short explanation in <span className="font-semibold text-ink">{language}</span>.
+                  Grammar and accent are never graded — Gemini checks the physics ideas against your live simulation.
+                </p>
+              </div>
+
+              {/* Current simulation snapshot */}
+              <div className="rounded-xl border border-rule bg-paper-card px-5 py-4 text-xs text-ink-soft">
+                <span className="font-semibold text-ink">{activeArchetypeLabel}</span>
+                <span className="mx-2" aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums text-vector">{observedSummary}</span>
+              </div>
+
+              <div className="rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <label htmlFor="teach-back-input" className="text-xs font-semibold text-ink">
+                    Your explanation ({language})
+                  </label>
+
+                  <div
+                    role="group"
+                    aria-label="Teach-back input mode"
+                    className="inline-grid grid-cols-2 gap-1 rounded-lg border border-rule bg-paper p-1"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={teachBackMode === 'type'}
+                      onClick={() => {
+                        setTeachBackMode('type');
+                        setGradeError('');
+                      }}
+                      className={`inline-flex min-h-9 items-center justify-center rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                        teachBackMode === 'type'
+                          ? 'bg-ink text-paper-card'
+                          : 'text-ink-soft hover:text-ink'
+                      }`}
+                    >
+                      {voiceCopy.typeTab}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={teachBackMode === 'speak'}
+                      onClick={() => {
+                        setTeachBackMode('speak');
+                        setVoiceError('');
+                      }}
+                      className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                        teachBackMode === 'speak'
+                          ? 'bg-ink text-paper-card'
+                          : 'text-ink-soft hover:text-ink'
+                      }`}
+                    >
+                      <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{voiceCopy.speakTab}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {teachBackMode === 'type' ? (
+                  renderTypedForm()
+                ) : (
+                  <div className="space-y-4">
+                    <p className="flex items-start gap-2 rounded-lg border border-rule bg-paper px-3.5 py-2.5 text-xs leading-relaxed text-ink-soft">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-vector" aria-hidden="true" />
+                      <span>{voiceCopy.privacyLine}</span>
+                    </p>
+
+                    {effectiveVoiceBlock ? (
+                      <div className="space-y-3">
+                        <div
+                          role="alert"
+                          className="flex items-start gap-2.5 rounded-lg border border-copper/50 bg-copper-tint px-4 py-3 text-xs leading-relaxed text-copper-dark"
+                        >
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <div className="space-y-2">
+                            <p className="font-medium">{voiceBlockMessage}</p>
+                            {effectiveVoiceBlock !== 'unsupported' ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleStartRecording()}
+                                className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-copper/50 bg-paper-card px-3 py-1 text-xs font-semibold text-copper-dark hover:bg-paper cursor-pointer"
+                              >
+                                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{voiceCopy.tryMicAgain}</span>
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {renderTypedForm(voiceCopy.typedFallbackHeading)}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="rounded-xl border border-rule bg-paper p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                              {voiceState === 'recording' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStopRecording(false)}
+                                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-copper px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-copper-dark whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                                >
+                                  <Square className="h-4 w-4 fill-current" aria-hidden="true" />
+                                  <span>{voiceCopy.stopRecording}</span>
+                                </button>
+                              ) : voiceState === 'recorded' ? (
+                                <button
+                                  type="button"
+                                  disabled={grading}
+                                  onClick={() => void handleStartRecording()}
+                                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-rule-strong bg-paper-card px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-copper hover:text-copper-dark disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                                >
+                                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                                  <span>{voiceCopy.reRecord}</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={grading}
+                                  onClick={() => void handleStartRecording()}
+                                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-ink px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-copper disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                                >
+                                  <Mic className="h-4 w-4" aria-hidden="true" />
+                                  <span>{voiceCopy.startRecording}</span>
+                                </button>
+                              )}
+
+                              <div>
+                                <p className="font-mono text-base font-semibold tabular-nums text-ink">
+                                  {formatRecordingTime(recordingElapsedSec)} / {formatRecordingTime(MAX_RECORDING_SECONDS)}
+                                </p>
+                                <p className="text-[11px] text-ink-muted">
+                                  {voiceState === 'recording' ? voiceCopy.recordingNow : voiceCopy.timerHint}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {voiceState === 'recorded' && audioPreviewUrl ? (
+                            <div className="mt-4 border-t border-rule pt-4">
+                              <p className="mb-2 text-xs font-medium text-ink-soft">
+                                {voiceCopy.previewLabel} ({formatRecordingTime(recordedDurationSec)})
+                              </p>
+                              <audio controls src={audioPreviewUrl} className="w-full" />
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {voiceNoticeMessage ? (
+                          <p className="text-xs font-medium text-ink-soft">{voiceNoticeMessage}</p>
+                        ) : null}
+
+                        {voiceError ? (
+                          <div
+                            role="alert"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-copper/50 bg-copper-tint px-4 py-3 text-xs font-medium text-copper-dark"
+                          >
+                            <span>{voiceError}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTeachBackMode('type');
+                                setGradeError('');
+                              }}
+                              className="underline underline-offset-4 hover:text-ink cursor-pointer"
+                            >
+                              {voiceCopy.switchToType}
+                            </button>
+                          </div>
+                        ) : null}
+
+                        <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <button
+                            type="button"
+                            onClick={() => setScreen('simulate')}
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 text-xs font-semibold text-ink-soft hover:text-ink cursor-pointer"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Back to Simulation</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={
+                              grading ||
+                              voiceState !== 'recorded' ||
+                              !recordedBlob ||
+                              recordedDurationSec < MIN_RECORDING_SECONDS
+                            }
+                            onClick={() => void handleSubmitVoiceTeachBack()}
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-6 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                          >
+                            {grading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                            <span>
+                              {grading ? voiceCopy.checkingExplanation : voiceCopy.checkMyExplanation}
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* STEP 5 — UNDERSTANDING CHECK */}
-        {screen === 'understandingCheck' && teachBackResult && (
-          <section className="mx-auto max-w-3xl space-y-6">
-            <div>
-              <p className="text-xs font-medium text-vector">Step 5 of 5 · Understanding Check</p>
-              <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
-                Understanding Check
-              </h1>
-            </div>
+        {screen === 'understandingCheck' && teachBackResult && (() => {
+          const isVoiceResult = teachBackResult.audio_clarity !== undefined;
+          const isInconclusive = teachBackResult.audio_clarity === 'inconclusive';
 
-            {/* Rubric Coverage Summary Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-ink px-6 py-4 text-paper-card">
+          if (isInconclusive) {
+            return (
+              <section className="mx-auto max-w-3xl space-y-6">
+                <div>
+                  <p className="text-xs font-medium text-ink-muted">Step 5 of 5 · Understanding Check</p>
+                  <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                    {voiceCopy.inconclusiveTitle}
+                  </h1>
+                </div>
+
+                <div className="space-y-5 rounded-xl border border-rule-strong bg-paper-card p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-rule-strong bg-paper px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-soft">
+                      <AlertTriangle className="h-3.5 w-3.5 text-copper" aria-hidden="true" />
+                      <span>{voiceCopy.inconclusiveBadge}</span>
+                    </span>
+                    <span className="text-xs text-ink-muted">
+                      {activeArchetypeLabel} · {language}
+                    </span>
+                  </div>
+
+                  <div className="rounded-lg border border-rule bg-paper px-4 py-3">
+                    <p className="font-mono text-xs font-semibold text-ink-muted">{voiceCopy.weHeardLabel}</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+                      {teachBackResult.transcript?.trim()
+                        ? teachBackResult.transcript
+                        : voiceCopy.inconclusiveNoSpeech}
+                    </p>
+                  </div>
+
+                  <p className="text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
+
+                  <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetVoiceRecording();
+                          setTeachBackMode('speak');
+                          setScreen('teachBack');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-ink px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                      >
+                        <Mic className="h-4 w-4" aria-hidden="true" />
+                        <span>{voiceCopy.recordAgain}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleEditTranscriptAndRecheck}
+                        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-rule-strong bg-paper px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-vector whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                      >
+                        <PenTool className="h-4 w-4 text-vector" aria-hidden="true" />
+                        <span>
+                          {teachBackResult.transcript?.trim()
+                            ? voiceCopy.editTranscriptAndRecheck
+                            : voiceCopy.typeInstead}
+                        </span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleTryAnotherDiagram}
+                      className="inline-flex min-h-11 items-center justify-center text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
+                    >
+                      Try another diagram
+                    </button>
+                  </div>
+                </div>
+              </section>
+            );
+          }
+
+          return (
+            <section className="mx-auto max-w-3xl space-y-6">
               <div>
-                <p className="font-mono text-xs text-[#e09f74]">Rubric coverage</p>
-                <p className="mt-1 font-display text-xl font-bold tabular-nums">
-                  {teachBackResult.rubric_coverage} of 3 principles
-                </p>
-              </div>
-              <p className="text-xs text-paper-card/80">
-                {verifyCopy.archetypeLabels[activeArchetype]} · {language}
-              </p>
-            </div>
-
-            {/* Two side-by-side outcome cards */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <article className="rounded-xl border border-vector/50 bg-vector-tint p-5">
-                <p className="font-mono text-xs font-semibold text-vector-dark">One thing you got right</p>
-                <p className="mt-2 text-sm leading-relaxed text-ink">{teachBackResult.correct_point}</p>
-              </article>
-
-              <article className="rounded-xl border border-copper/50 bg-copper-tint p-5">
-                <p className="font-mono text-xs font-semibold text-copper-dark">Biggest misconception</p>
-                <p className="mt-2 text-sm leading-relaxed text-ink">
-                  {teachBackResult.misconception ?? 'No major misconception found'}
-                </p>
-              </article>
-            </div>
-
-            {/* Detailed feedback, principles demonstrated, and follow-up experiment */}
-            <div className="space-y-5 rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
-              <div>
-                <p className="text-xs font-semibold text-ink-muted">Feedback</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
+                <p className="text-xs font-medium text-vector">Step 5 of 5 · Understanding Check</p>
+                <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                  Understanding Check
+                </h1>
               </div>
 
-              {teachBackResult.principles_met.length > 0 ? (
-                <div className="border-t border-rule pt-4">
-                  <p className="text-xs font-semibold text-ink-muted">Principles demonstrated</p>
-                  <ul className="mt-2 space-y-1.5 text-sm text-ink">
-                    {teachBackResult.principles_met.map((p) => (
-                      <li key={p} className="flex items-start gap-2">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-vector" aria-hidden="true" />
-                        <span>{p}</span>
-                      </li>
-                    ))}
-                  </ul>
+              {isVoiceResult ? (
+                <div className="space-y-3 rounded-xl border border-rule bg-paper-card p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-mono text-xs font-semibold text-ink-muted">
+                      {voiceCopy.weHeardLabel}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {teachBackResult.detected_language ? (
+                        <span className="rounded-md border border-rule bg-paper px-2 py-0.5 font-mono text-[11px] text-ink-soft">
+                          {voiceCopy.detectedLanguageLabels[teachBackResult.detected_language]}
+                        </span>
+                      ) : null}
+                      {teachBackResult.audio_clarity === 'partial' ? (
+                        <span className="rounded-md border border-copper/50 bg-copper-tint px-2 py-0.5 text-[11px] font-medium text-copper-dark">
+                          {voiceCopy.partialClarityBadge}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <p className="text-sm leading-relaxed text-ink">{teachBackResult.transcript}</p>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleEditTranscriptAndRecheck}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-rule-strong bg-paper px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-vector cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    >
+                      <PenTool className="h-3.5 w-3.5 text-vector" aria-hidden="true" />
+                      <span>{voiceCopy.editTranscriptAndRecheck}</span>
+                    </button>
+                  </div>
                 </div>
               ) : null}
 
-              <div className="rounded-lg border border-rule bg-paper p-4">
-                <p className="font-mono text-xs font-semibold text-copper-dark">Follow-up question</p>
-                <p className="mt-1.5 text-sm font-medium text-ink">{teachBackResult.follow_up_question}</p>
+              {/* Rubric Coverage Summary Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-ink px-6 py-4 text-paper-card">
+                <div>
+                  <p className="font-mono text-xs text-[#e09f74]">Rubric coverage</p>
+                  <p className="mt-1 font-display text-xl font-bold tabular-nums">
+                    {teachBackResult.rubric_coverage ?? 0} of 3 principles
+                  </p>
+                </div>
+                <p className="text-xs text-paper-card/80">
+                  {activeArchetypeLabel} · {language}
+                </p>
               </div>
 
-              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScreen('simulate');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
-                >
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  <span>Change a slider &amp; try again</span>
-                </button>
+              {/* Two side-by-side outcome cards */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <article className="rounded-xl border border-vector/50 bg-vector-tint p-5">
+                  <p className="font-mono text-xs font-semibold text-vector-dark">One thing you got right</p>
+                  <p className="mt-2 text-sm leading-relaxed text-ink">
+                    {teachBackResult.correct_point ?? 'You shared your observation of the physics simulation.'}
+                  </p>
+                </article>
 
-                <button
-                  type="button"
-                  onClick={handleTryAnotherDiagram}
-                  className="inline-flex min-h-11 items-center justify-center text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
-                >
-                  Try another diagram
-                </button>
+                <article className="rounded-xl border border-copper/50 bg-copper-tint p-5">
+                  <p className="font-mono text-xs font-semibold text-copper-dark">Biggest misconception</p>
+                  <p className="mt-2 text-sm leading-relaxed text-ink">
+                    {teachBackResult.misconception ?? 'No major misconception found'}
+                  </p>
+                </article>
               </div>
-            </div>
-          </section>
-        )}
+
+              {/* Detailed feedback, principles demonstrated, and follow-up experiment */}
+              <div className="space-y-5 rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
+                <div>
+                  <p className="text-xs font-semibold text-ink-muted">Feedback</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
+                </div>
+
+                {teachBackResult.principles_met.length > 0 ? (
+                  <div className="border-t border-rule pt-4">
+                    <p className="text-xs font-semibold text-ink-muted">Principles demonstrated</p>
+                    <ul className="mt-2 space-y-1.5 text-sm text-ink">
+                      {teachBackResult.principles_met.map((p) => (
+                        <li key={p} className="flex items-start gap-2">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-vector" aria-hidden="true" />
+                          <span>{p}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
+                <div className="rounded-lg border border-rule bg-paper p-4">
+                  <p className="font-mono text-xs font-semibold text-copper-dark">Follow-up question</p>
+                  <p className="mt-1.5 text-sm font-medium text-ink">{teachBackResult.follow_up_question}</p>
+                </div>
+
+                <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScreen('simulate');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    <span>Change a slider &amp; try again</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleTryAnotherDiagram}
+                    className="inline-flex min-h-11 items-center justify-center text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
+                  >
+                    Try another diagram
+                  </button>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
       </main>
     </div>
   );
