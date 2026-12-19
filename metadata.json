@@ -1,0 +1,6 @@
+{
+  "name": "KalaKriti",
+  "description": "Turn hand-drawn physics mechanics diagrams into live, interactive Matter.js simulations and vernacular concept checks in English, Marathi, and Hindi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
