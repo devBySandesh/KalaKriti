@@ -14,11 +14,16 @@
   --color-copper: #a05e37;
   --color-copper-dark: #864d2b;
   --color-copper-tint: #f4e6db;
+  --color-copper-on-ink: #e09f74;
   --color-vector: #3c6e52;
   --color-vector-dark: #2f5741;
   --color-vector-tint: #e3ece5;
-  --color-rule: #d9d1c2;
-  --color-rule-strong: #c2b7a3;
+  --color-verdict-ok: #89c4a1;
+  --color-verdict-partial: #e6bd98;
+  --color-rule: rgba(23, 42, 54, 0.10);
+  --color-rule-strong: rgba(23, 42, 54, 0.20);
+
+  --ease-draft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -35,9 +40,9 @@
     margin: 0;
     background-color: var(--color-paper);
     background-image:
-      linear-gradient(to right, rgba(23, 42, 54, 0.05) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(23, 42, 54, 0.05) 1px, transparent 1px);
-    background-size: 28px 28px;
+      linear-gradient(to right, rgba(23, 42, 54, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(23, 42, 54, 0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
     color: var(--color-ink);
     overflow-x: hidden;
   }
@@ -53,16 +58,16 @@
 .graph-surface {
   background-color: #f4efe3;
   background-image:
-    linear-gradient(to right, rgba(23, 42, 54, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(23, 42, 54, 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgba(23, 42, 54, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 42, 54, 0.06) 1px, transparent 1px),
     linear-gradient(to right, rgba(23, 42, 54, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(23, 42, 54, 0.03) 1px, transparent 1px);
-  background-size: 56px 56px, 56px 56px, 14px 14px, 14px 14px;
+  background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
 }
 
 .notebook-divider {
-  height: 2px;
-  background: linear-gradient(90deg, #a05e37 0%, #c6865c 45%, #4f7e63 100%);
+  height: 1px;
+  background: var(--color-rule-strong);
 }
 
 /* Custom hairline range sliders matching drafting aesthetic */
@@ -70,7 +75,7 @@ input[type="range"].kk-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 28px;
+  height: 24px;
   background: transparent;
   cursor: pointer;
 }
@@ -84,42 +89,61 @@ input[type="range"].kk-slider:focus-visible {
 input[type="range"].kk-slider::-webkit-slider-runnable-track {
   width: 100%;
   height: 4px;
-  background: var(--color-rule);
+  background: var(--color-rule-strong);
   border-radius: 2px;
 }
 
 input[type="range"].kk-slider::-webkit-slider-thumb {
-  height: 18px;
-  width: 18px;
+  box-sizing: border-box;
+  height: 16px;
+  width: 16px;
   border-radius: 9999px;
   background: var(--color-ink);
   border: 2px solid var(--color-paper-card);
-  box-shadow: 0 1px 3px rgba(23, 42, 54, 0.25);
+  box-shadow: 0 1px 2px rgba(23, 42, 54, 0.2);
   -webkit-appearance: none;
-  margin-top: -7px;
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+  margin-top: -6px;
+  transition:
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 input[type="range"].kk-slider:hover::-webkit-slider-thumb {
-  transform: scale(1.12);
   background: var(--color-copper);
+}
+
+input[type="range"].kk-slider:active::-webkit-slider-thumb {
+  background: var(--color-copper);
+  transform: scale(0.97);
 }
 
 input[type="range"].kk-slider::-moz-range-track {
   width: 100%;
   height: 4px;
-  background: var(--color-rule);
+  background: var(--color-rule-strong);
   border-radius: 2px;
 }
 
 input[type="range"].kk-slider::-moz-range-thumb {
-  height: 18px;
-  width: 18px;
+  box-sizing: border-box;
+  height: 16px;
+  width: 16px;
   border-radius: 9999px;
   background: var(--color-ink);
   border: 2px solid var(--color-paper-card);
-  box-shadow: 0 1px 3px rgba(23, 42, 54, 0.25);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+  box-shadow: 0 1px 2px rgba(23, 42, 54, 0.2);
+  transition:
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+input[type="range"].kk-slider:hover::-moz-range-thumb {
+  background: var(--color-copper);
+}
+
+input[type="range"].kk-slider:active::-moz-range-thumb {
+  background: var(--color-copper);
+  transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {

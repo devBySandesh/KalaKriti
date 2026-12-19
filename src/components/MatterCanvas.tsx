@@ -11,7 +11,7 @@ import {
   degToRad,
 } from '../lib/physics';
 
-interface MatterCanvasProps {
+export interface MatterCanvasProps {
   archetype: ArchetypeId;
   inclineParams: InclineParams;
   pendulumParams: PendulumParams;
@@ -74,10 +74,17 @@ function drawArrow(
 
   if (label) {
     ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
-    const tx = x2 + Math.cos(angle) * 14 + labelOffset.x;
-    const ty = y2 + Math.sin(angle) * 14 + labelOffset.y;
     const metrics = ctx.measureText(label);
     const padX = 4;
+    const t = ctx.getTransform();
+    const lw = ctx.canvas.width / (t.a || 1);
+    const lh = ctx.canvas.height / (t.d || 1);
+    const rawTx = x2 + Math.cos(angle) * 14 + labelOffset.x;
+    const rawTy = y2 + Math.sin(angle) * 14 + labelOffset.y;
+    const minTx = padX + metrics.width / 2 + 6;
+    const maxTx = Math.max(minTx, lw - padX - metrics.width / 2 - 6);
+    const tx = Math.max(minTx, Math.min(maxTx, rawTx));
+    const ty = Math.max(12, Math.min(Math.max(12, lh - 10), rawTy));
     ctx.fillStyle = 'rgba(246, 242, 233, 0.88)';
     ctx.fillRect(tx - metrics.width / 2 - padX, ty - 9, metrics.width + padX * 2, 16);
     ctx.fillStyle = color;
@@ -163,7 +170,7 @@ export function MatterCanvas({
   resetToken,
   compact = false,
   className = '',
-}: MatterCanvasProps) {
+}: Readonly<MatterCanvasProps>) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isPlayingRef = useRef(isPlaying);
@@ -182,21 +189,8 @@ export function MatterCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let width = Math.max(320, container.clientWidth);
+    let width = Math.max(260, container.clientWidth);
     let height = compact ? 310 : 390;
-
-    const applySize = () => {
-      width = Math.max(320, container.clientWidth);
-      height = compact ? Math.min(320, Math.max(250, width * 0.62)) : Math.min(410, Math.max(320, width * 0.56));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    applySize();
 
     // Scale constants calibrated so Matter.js motion visually aligns with real-world meters
     const engine = Matter.Engine.create({
@@ -212,48 +206,92 @@ export function MatterCanvas({
     let elapsedSim = 0;
     let holdTimer = 0;
 
-    // Incline geometry
+    // Constant physics metrics & body dimensions
     const inclineTheta = degToRad(inclineParams.angleDeg);
     const inclineMetrics = computeInclineMetrics(inclineParams);
-    const rampBaseLeft = width * 0.14;
-    const rampBaseRight = width * 0.86;
-    const rampBaseY = height - (compact ? 48 : 58);
-    const rampSpan = rampBaseRight - rampBaseLeft;
-    const rampHeight = Math.min(height - (compact ? 98 : 118), Math.tan(inclineTheta) * rampSpan);
-    const rampTopX = rampBaseRight - rampHeight / Math.max(0.08, Math.tan(inclineTheta));
-    const rampTopY = rampBaseY - rampHeight;
-    const rampLen = Math.hypot(rampBaseRight - rampTopX, rampBaseY - rampTopY);
-    const rampAngle = Math.atan2(rampBaseY - rampTopY, rampBaseRight - rampTopX);
-    const blockW = compact ? 52 : 58;
+    const blockW = compact ? 56 : 64;
     const blockH = compact ? 34 : 38;
-    const pxPerMeterIncline = rampLen / 6.0; // 6-meter ramp
+    const bobRadius = Math.max(22, Math.min(28, 19 + pendulumParams.massKg * 1.8));
+    const projMetrics = computeProjectileMetrics(projectileParams);
+    const projRadius = compact ? 9 : 11;
+
+    // Responsive layout variables recomputed on resize
+    let rampBaseLeft = 0;
+    let rampBaseRight = 0;
+    let rampBaseY = 0;
+    let rampHeight = 0;
+    let rampTopX = 0;
+    let rampTopY = 0;
+    let rampLen = 0;
+    let rampAngle = 0;
+    let pxPerMeterIncline = 1;
+
+    let pivotX = 0;
+    let pivotY = 0;
+    let ropeLenPx = 100;
+
+    let projGroundY = 0;
+    let projOriginX = 0;
+    let projScale = 1;
+    let launchY = 0;
+
+    const applySize = () => {
+      width = Math.max(260, container.clientWidth);
+      height = compact ? Math.min(320, Math.max(250, width * 0.62)) : Math.min(410, Math.max(320, width * 0.56));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = '100%';
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Recompute responsive scene coordinates for current width & height
+      rampBaseLeft = width * 0.14;
+      rampBaseRight = width * 0.86;
+      rampBaseY = height - (compact ? 48 : 58);
+      const rampSpan = rampBaseRight - rampBaseLeft;
+      rampHeight = Math.min(height - (compact ? 112 : 136), Math.tan(inclineTheta) * rampSpan);
+      rampTopX = rampBaseRight - rampHeight / Math.max(0.08, Math.tan(inclineTheta));
+      rampTopY = rampBaseY - rampHeight;
+      rampLen = Math.hypot(rampBaseRight - rampTopX, rampBaseY - rampTopY);
+      rampAngle = Math.atan2(rampBaseY - rampTopY, rampBaseRight - rampTopX);
+      pxPerMeterIncline = rampLen / 6.0;
+
+      pivotX = width * 0.5;
+      pivotY = compact ? 54 : 62;
+      const maxRopePx = height - (compact ? 110 : 128);
+      const pxPerMeterPend = Math.min(maxRopePx / 3.0, (height * 0.62) / Math.max(0.7, pendulumParams.lengthM));
+      ropeLenPx = Math.max(76, Math.min(maxRopePx, pendulumParams.lengthM * pxPerMeterPend));
+
+      projGroundY = height - (compact ? 48 : 56);
+      projOriginX =
+        projectileParams.heightM > 0.1
+          ? compact
+            ? 84
+            : 96
+          : compact
+            ? 64
+            : 80;
+      const maxWorldRange = Math.max(30, projMetrics.rangeM * 1.12);
+      const maxWorldHeight = Math.max(18, projMetrics.maxHeightM * 1.24);
+      const pxPerMeterProjX = Math.max(1, width - projOriginX - 48) / maxWorldRange;
+      const pxPerMeterProjY = Math.max(1, projGroundY - 46) / maxWorldHeight;
+      projScale = Math.min(pxPerMeterProjX, pxPerMeterProjY);
+      launchY = projGroundY - projectileParams.heightM * projScale;
+    };
+
+    applySize();
 
     // Create real Matter.js bodies for incline
     let inclineBlock: Matter.Body | null = null;
-    let inclineDistM = 0.5;
+    let inclineDistM = 0.7;
     let inclineVelMs = 0;
 
     // Pendulum state
-    const pivotX = width * 0.5;
-    const pivotY = compact ? 54 : 62;
-    const maxRopePx = height - (compact ? 110 : 128);
-    const pxPerMeterPend = Math.min(maxRopePx / 3.0, (height * 0.62) / Math.max(0.7, pendulumParams.lengthM));
-    const ropeLenPx = Math.max(76, Math.min(maxRopePx, pendulumParams.lengthM * pxPerMeterPend));
-    const bobRadius = Math.max(14, Math.min(26, 12 + pendulumParams.massKg * 2.5));
     let pendBob: Matter.Body | null = null;
     const trail: Array<{ x: number; y: number }> = [];
 
     // Projectile state
-    const projMetrics = computeProjectileMetrics(projectileParams);
-    const projGroundY = height - (compact ? 48 : 56);
-    const projOriginX = compact ? 64 : 78;
-    const maxWorldRange = Math.max(30, projMetrics.rangeM * 1.12);
-    const maxWorldHeight = Math.max(18, projMetrics.maxHeightM * 1.24);
-    const pxPerMeterProjX = (width - projOriginX - 48) / maxWorldRange;
-    const pxPerMeterProjY = (projGroundY - 46) / maxWorldHeight;
-    const projScale = Math.min(pxPerMeterProjX, pxPerMeterProjY);
-    const launchY = projGroundY - projectileParams.heightM * projScale;
-    const projRadius = compact ? 9 : 11;
     let projBody: Matter.Body | null = null;
     let projLanded = false;
     let projTime = 0;
@@ -267,7 +305,7 @@ export function MatterCanvas({
       projTime = 0;
 
       if (archetype === 'incline') {
-        inclineDistM = 0.45;
+        inclineDistM = 0.7;
         inclineVelMs = 0;
         const rampMidX = (rampTopX + rampBaseRight) / 2;
         const rampMidY = (rampTopY + rampBaseY) / 2;
@@ -351,13 +389,13 @@ export function MatterCanvas({
         if (inclineMetrics.isSliding) {
           inclineVelMs += inclineMetrics.accelMs2 * dtSec;
           inclineDistM += inclineVelMs * dtSec;
-          const maxDistM = (rampLen - blockW * 0.72) / pxPerMeterIncline;
+          const maxDistM = Math.max(0.8, (rampLen - blockW * 1.35) / pxPerMeterIncline);
           if (inclineDistM >= maxDistM) {
             inclineDistM = maxDistM;
             inclineVelMs = 0;
             holdTimer += dtSec;
             if (holdTimer > 1.15) {
-              inclineDistM = 0.45;
+              inclineDistM = 0.7;
               inclineVelMs = 0;
               holdTimer = 0;
               trail.length = 0;
@@ -418,11 +456,7 @@ export function MatterCanvas({
       ctx.save();
       ctx.fillStyle = INK_MUTED;
       ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-      if (useSketch) {
-        ctx.fillText('Fig. sketch overlay', 16, 22);
-      } else {
-        ctx.fillText('Matter.js live stage', 16, 22);
-      }
+      ctx.fillText(useSketch ? 'Sketch overlay' : 'Live Matter.js stage', 16, 22);
       ctx.restore();
 
       if (archetype === 'incline' && inclineBlock) {
@@ -502,43 +536,93 @@ export function MatterCanvas({
           drawSketchLine(ctx, -blockW / 2, blockH / 2, blockW / 2, blockH / 2, INK, 1.5);
         }
         ctx.fillStyle = useSketch ? INK : '#fbf8f1';
-        ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = compact
+          ? '500 11px "IBM Plex Mono", ui-monospace, monospace'
+          : '500 12px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${inclineParams.massKg.toFixed(1)}kg`, 0, 0);
+        ctx.fillText(`${inclineParams.massKg.toFixed(1)} kg`, 0, 0);
         ctx.restore();
 
-        // Force vectors
+        // Force vectors starting from the rotated block's outer faces (+ 2px gap)
         if (showVec) {
-          const vecScale = Math.min(2.6, Math.max(0.8, 72 / Math.max(12, inclineMetrics.weightN)));
-          const mgLen = Math.min(92, inclineMetrics.weightN * vecScale);
-          const nLen = Math.min(82, inclineMetrics.normalN * vecScale);
-          const parLen = Math.min(82, inclineMetrics.parallelN * vecScale);
-          const fricLen = Math.min(68, inclineMetrics.frictionN * vecScale);
+          const vecScale = Math.min(1.6, Math.max(0.55, (compact ? 38 : 48) / Math.max(12, inclineMetrics.weightN)));
+          const mgLen = Math.min(compact ? 54 : 64, 14 + inclineMetrics.weightN * vecScale);
+          const nLen = Math.min(compact ? 48 : 58, 14 + inclineMetrics.normalN * vecScale);
+          const parLen =
+            inclineMetrics.parallelN > 0.1
+              ? Math.min(compact ? 48 : 58, 14 + inclineMetrics.parallelN * vecScale)
+              : 0;
+          const fricLen =
+            inclineMetrics.frictionN > 0.1
+              ? Math.min(compact ? 42 : 50, 14 + inclineMetrics.frictionN * vecScale)
+              : 0;
 
           const nx = Math.sin(rampAngle);
           const ny = -Math.cos(rampAngle);
           const tx = Math.cos(rampAngle);
           const ty = Math.sin(rampAngle);
 
-          // Weight mg downward
-          drawArrow(ctx, bx, by, bx, by + mgLen, INK, 'mg', 2.4, false, { x: 16, y: 4 });
-          // Normal force N perpendicular out of slope
-          drawArrow(ctx, bx, by, bx + nx * nLen, by + ny * nLen, VECTOR, 'N', 2.4, false, { x: 10, y: -4 });
-          // Parallel component mg sin θ down slope
-          drawArrow(ctx, bx, by, bx + tx * parLen, by + ty * parLen, COPPER, 'mg sin θ', 2.5, false, { x: 24, y: 12 });
-          // Opposing friction fₖ up slope
+          const topFaceGap = blockH / 2 + 2;
+          const sideFaceGap = blockW / 2 + 2;
+          const lowerClearance = Math.max(blockH * 0.56, (blockH / 2) / Math.max(0.5, Math.cos(rampAngle)) + 2);
+
+          // Weight mg downward from below the block's lower clearance
+          const mgStartY = by + lowerClearance;
+          const safeMgLen = Math.max(14, Math.min(mgLen, height - 20 - mgStartY));
+          drawArrow(ctx, bx, mgStartY, bx, mgStartY + safeMgLen, INK, 'mg', 2.4, false, { x: 16, y: -6 });
+
+          // Normal force N perpendicular out of top face
+          const nStartX = bx + nx * topFaceGap;
+          const nStartY = by + ny * topFaceGap;
+          const safeNLen = Math.max(14, Math.min(nLen, (nStartY - 24) / Math.max(0.2, -ny)));
           drawArrow(
             ctx,
-            bx,
-            by,
-            bx - tx * fricLen,
-            by - ty * fricLen,
+            nStartX,
+            nStartY,
+            nStartX + nx * safeNLen,
+            nStartY + ny * safeNLen,
+            VECTOR,
+            'N',
+            2.4,
+            false,
+            { x: 8, y: -2 }
+          );
+
+          // Parallel component mg sin θ from downhill face
+          const parStartX = bx + tx * sideFaceGap;
+          const parStartY = by + ty * sideFaceGap;
+          drawArrow(
+            ctx,
+            parStartX,
+            parStartY,
+            parStartX + tx * parLen,
+            parStartY + ty * parLen,
+            COPPER,
+            'mg sin θ',
+            2.5,
+            false,
+            { x: 18, y: 6 }
+          );
+
+          // Opposing friction fₖ / fₛ from uphill face (underside label + header clearance)
+          const fricStartX = bx - tx * sideFaceGap;
+          const fricStartY = by - ty * sideFaceGap;
+          const safeFricLen =
+            fricLen > 0
+              ? Math.max(14, Math.min(fricLen, (fricStartY - (fricStartX < 180 ? 36 : 20)) / Math.max(0.2, ty)))
+              : 0;
+          drawArrow(
+            ctx,
+            fricStartX,
+            fricStartY,
+            fricStartX - tx * safeFricLen,
+            fricStartY - ty * safeFricLen,
             VECTOR,
             inclineMetrics.isSliding ? 'fₖ' : 'fₛ',
             2.2,
             true,
-            { x: -16, y: -12 }
+            { x: -14, y: 12 }
           );
         }
 
@@ -549,8 +633,8 @@ export function MatterCanvas({
         ctx.fillStyle = inclineMetrics.isSliding ? COPPER : VECTOR;
         ctx.fillText(
           inclineMetrics.isSliding
-            ? `SLIDING · a = ${inclineMetrics.accelMs2.toFixed(2)} m/s²`
-            : `STATIC · θ ≤ ${inclineMetrics.criticalAngleDeg.toFixed(1)}°`,
+            ? `Sliding · a = ${inclineMetrics.accelMs2.toFixed(2)} m/s²`
+            : `Static · θ ≤ ${inclineMetrics.criticalAngleDeg.toFixed(1)}°`,
           width - 16,
           22
         );
@@ -616,8 +700,12 @@ export function MatterCanvas({
         }
         ctx.fillStyle = COPPER;
         ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`θ = ${Math.abs((curTheta * 180) / Math.PI).toFixed(0)}°`, pivotX + 18, pivotY + 60);
+        ctx.textAlign = curTheta >= 0 ? 'right' : 'left';
+        ctx.fillText(
+          `θ = ${Math.abs((curTheta * 180) / Math.PI).toFixed(0)}°`,
+          curTheta >= 0 ? pivotX - 8 : pivotX + 8,
+          pivotY + 52
+        );
         ctx.restore();
 
         // String rod
@@ -638,11 +726,16 @@ export function MatterCanvas({
         ctx.arc(pivotX, pivotY, 4.5, 0, Math.PI * 2);
         ctx.fill();
 
-        // Length label midpoint
+        // Length label near upper 28% of string on clear outer side
         ctx.save();
         ctx.fillStyle = INK_MUTED;
         ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-        ctx.fillText(`L = ${pendulumParams.lengthM.toFixed(1)}m`, (pivotX + bx) / 2 + 12, (pivotY + by) / 2);
+        ctx.textAlign = curTheta >= 0 ? 'left' : 'right';
+        ctx.fillText(
+          `L = ${pendulumParams.lengthM.toFixed(1)} m`,
+          pivotX + (bx - pivotX) * 0.28 + (curTheta >= 0 ? 14 : -14),
+          pivotY + (by - pivotY) * 0.28 - 4
+        );
         ctx.restore();
 
         // Pendulum bob
@@ -655,34 +748,64 @@ export function MatterCanvas({
         ctx.strokeStyle = INK;
         ctx.stroke();
         ctx.fillStyle = useSketch ? INK : '#fbf8f1';
-        ctx.font = '600 11px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = '500 10.5px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${pendulumParams.massKg.toFixed(1)}`, bx, by);
+        ctx.fillText(`${pendulumParams.massKg.toFixed(1)} kg`, bx, by);
         ctx.restore();
 
         if (showVec) {
-          const mgLen = Math.min(72, 34 + pendulumParams.massKg * 9);
-          // Gravity down
-          drawArrow(ctx, bx, by, bx, by + mgLen, INK, 'mg', 2.2, false, { x: 16, y: 4 });
-          // Tension along string toward pivot
+          const rimGap = bobRadius + 2;
+          const mgLen = Math.min(compact ? 48 : 58, 28 + pendulumParams.massKg * 6);
+          const safeMgLen = Math.max(14, Math.min(mgLen, height - 20 - (by + rimGap)));
+          // Gravity down from outer rim
+          drawArrow(ctx, bx, by + rimGap, bx, by + rimGap + safeMgLen, INK, 'mg', 2.2, false, { x: 16, y: -6 });
+
+          // Tension along string toward pivot from outer rim (label on inner side opposite L)
           const dx = pivotX - bx;
           const dy = pivotY - by;
           const dist = Math.max(1, Math.hypot(dx, dy));
-          const tLen = Math.min(78, mgLen * (0.8 + 0.35 * Math.cos(curTheta)));
-          drawArrow(ctx, bx, by, bx + (dx / dist) * tLen, by + (dy / dist) * tLen, VECTOR, 'T', 2.3, false, {
-            x: 12,
-            y: -6,
-          });
-          // Tangential restoring force mg sin θ
-          const tangForce = -Math.sin(curTheta) * mgLen * 0.9;
-          const tangX = Math.cos(curTheta);
-          const tangY = -Math.sin(curTheta);
-          if (Math.abs(tangForce) > 8) {
-            drawArrow(ctx, bx, by, bx + tangX * tangForce, by + tangY * tangForce, COPPER, 'mg sin θ', 2.3, false, {
-              x: tangForce > 0 ? 22 : -22,
-              y: 8,
-            });
+          const ux = dx / dist;
+          const uy = dy / dist;
+          const tLen = Math.min(
+            compact ? 50 : 62,
+            Math.max(18, dist - rimGap - 28),
+            mgLen * (0.8 + 0.35 * Math.cos(curTheta))
+          );
+          drawArrow(
+            ctx,
+            bx + ux * rimGap,
+            by + uy * rimGap,
+            bx + ux * (rimGap + tLen),
+            by + uy * (rimGap + tLen),
+            VECTOR,
+            'T',
+            2.3,
+            false,
+            { x: curTheta >= 0 ? -18 : 18, y: 0 }
+          );
+
+          // Tangential restoring force mg sin θ from outer rim
+          const tangSign = curTheta >= 0 ? -1 : 1;
+          const tux = Math.cos(curTheta) * tangSign;
+          const tuy = -Math.sin(curTheta) * tangSign;
+          const tangLen = Math.abs(Math.sin(curTheta)) * mgLen * 0.9;
+          if (tangLen > 8) {
+            drawArrow(
+              ctx,
+              bx + tux * rimGap,
+              by + tuy * rimGap,
+              bx + tux * (rimGap + tangLen),
+              by + tuy * (rimGap + tangLen),
+              COPPER,
+              'mg sin θ',
+              2.3,
+              false,
+              {
+                x: tangSign > 0 ? 22 : -22,
+                y: 8,
+              }
+            );
           }
         }
 
@@ -690,7 +813,7 @@ export function MatterCanvas({
         ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'right';
         ctx.fillStyle = VECTOR;
-        ctx.fillText(`OSCILLATING · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 22);
+        ctx.fillText(`Oscillating · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 22);
         ctx.restore();
       } else if (archetype === 'projectile' && projBody) {
         // Ground line
@@ -712,12 +835,12 @@ export function MatterCanvas({
           ctx.fillStyle = useSketch ? 'rgba(23, 42, 54, 0.06)' : '#e6dfd0';
           ctx.strokeStyle = INK;
           ctx.lineWidth = 1.5;
-          ctx.fillRect(projOriginX - 30, launchY, 34, projGroundY - launchY);
-          ctx.strokeRect(projOriginX - 30, launchY, 34, projGroundY - launchY);
+          ctx.fillRect(projOriginX - 24, launchY, 28, projGroundY - launchY);
+          ctx.strokeRect(projOriginX - 24, launchY, 28, projGroundY - launchY);
           ctx.fillStyle = INK_MUTED;
           ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
-          ctx.fillText(`h=${projectileParams.heightM.toFixed(0)}m`, projOriginX - 36, (launchY + projGroundY) / 2 + 4);
+          ctx.fillText(`h = ${projectileParams.heightM.toFixed(0)} m`, projOriginX - 30, (launchY + projGroundY) / 2 + 4);
           ctx.restore();
         }
 
@@ -763,7 +886,7 @@ export function MatterCanvas({
         ctx.fill();
         ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(`R = ${projMetrics.rangeM.toFixed(1)}m`, landX, projGroundY + 24);
+        ctx.fillText(`R = ${projMetrics.rangeM.toFixed(1)} m`, landX, projGroundY + 24);
         ctx.restore();
 
         const bx = projBody.position.x;
@@ -790,18 +913,48 @@ export function MatterCanvas({
         ctx.stroke();
         ctx.restore();
 
-        // Velocity & gravity vectors
+        // Velocity & gravity vectors starting outside the projectile perimeter
         if (showVec) {
           const curVx = projMetrics.vx0Ms;
           const curVy = projMetrics.vy0Ms - GRAVITY * Math.min(projTime, projMetrics.timeOfFlightS);
           const vScale = 2.4;
-          drawArrow(ctx, bx, by, bx + curVx * vScale, by, VECTOR, 'vₓ', 2.2, true, { x: 10, y: 0 });
+          const pGap = projRadius + 2;
+
+          drawArrow(ctx, bx + pGap, by, bx + pGap + curVx * vScale, by, VECTOR, 'vₓ', 2.2, true, { x: 10, y: 0 });
           if (Math.abs(curVy) > 0.6) {
-            drawArrow(ctx, bx, by, bx, by - curVy * vScale, COPPER, 'vᵧ', 2.2, true, { x: 14, y: 0 });
+            const vySign = curVy >= 0 ? -1 : 1;
+            drawArrow(
+              ctx,
+              bx,
+              by + vySign * pGap,
+              bx,
+              by + vySign * (pGap + Math.abs(curVy) * vScale),
+              COPPER,
+              'vᵧ',
+              2.2,
+              true,
+              { x: 14, y: 0 }
+            );
           }
-          drawArrow(ctx, bx, by, bx + curVx * vScale, by - curVy * vScale, INK, 'v', 2.4, false, { x: 12, y: -10 });
+          const vSpeed = Math.hypot(curVx, curVy);
+          if (vSpeed > 0.5) {
+            const uvx = curVx / vSpeed;
+            const uvy = -curVy / vSpeed;
+            drawArrow(
+              ctx,
+              bx + uvx * pGap,
+              by + uvy * pGap,
+              bx + uvx * (pGap + vSpeed * vScale),
+              by + uvy * (pGap + vSpeed * vScale),
+              INK,
+              'v',
+              2.4,
+              false,
+              { x: 12, y: -10 }
+            );
+          }
           // Constant downward gravity indicator
-          drawArrow(ctx, bx, by + projRadius + 2, bx, by + projRadius + 38, COPPER, 'g', 1.8, false, { x: 12, y: 0 });
+          drawArrow(ctx, bx, by + pGap, bx, by + pGap + 36, COPPER, 'g', 1.8, false, { x: -12, y: 0 });
         }
 
         ctx.save();
@@ -810,8 +963,8 @@ export function MatterCanvas({
         ctx.fillStyle = projLanded ? VECTOR : COPPER;
         ctx.fillText(
           projLanded
-            ? `LANDED · R = ${projMetrics.rangeM.toFixed(1)} m`
-            : `IN FLIGHT · t = ${projTime.toFixed(2)} s`,
+            ? `Landed · R = ${projMetrics.rangeM.toFixed(1)} m`
+            : `In flight · t = ${projTime.toFixed(2)} s`,
           width - 16,
           22
         );

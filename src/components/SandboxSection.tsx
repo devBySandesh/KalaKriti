@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Play, Pause, RotateCcw, PenTool, ArrowUpRight, CheckCircle2, AlertTriangle, HelpCircle } from 'lucide-react';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  PenTool,
+  ArrowUpRight,
+  CheckCircle2,
+  AlertTriangle,
+  HelpCircle,
+} from 'lucide-react';
 import { MatterCanvas } from './MatterCanvas';
 import {
   type ArchetypeId,
@@ -13,29 +22,32 @@ import {
 } from '../lib/physics';
 import { COPY, type Lang } from '../lib/i18n';
 
-interface SandboxSectionProps {
-  lang: Lang;
+export interface SandboxSectionProps {
+  readonly lang: Lang;
 }
 
 interface ParamRowProps {
-  id: string;
-  label: string;
-  value: number;
-  unit: string;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (next: number) => void;
+  readonly id: string;
+  readonly label: string;
+  readonly value: number;
+  readonly unit: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly onChange: (next: number) => void;
 }
 
-function ParamRow({ id, label, value, unit, min, max, step, onChange }: ParamRowProps) {
+function ParamRow({ id, label, value, unit, min, max, step, onChange }: Readonly<ParamRowProps>) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <label htmlFor={id} className="text-sm font-medium text-ink">
           {label}
         </label>
-        <div className="flex items-center gap-1.5">
+        <div
+          onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
+          className="inline-flex w-24 cursor-text items-center justify-end gap-1 rounded-md border border-rule bg-paper px-2 py-1 transition-colors duration-150 ease-out hover:border-rule-strong focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-copper"
+        >
           <input
             type="number"
             inputMode="decimal"
@@ -50,9 +62,11 @@ function ParamRow({ id, label, value, unit, min, max, step, onChange }: ParamRow
               }
             }}
             aria-label={`${label} numeric value`}
-            className="w-20 rounded-md border border-rule bg-paper-card px-2 py-1 text-right font-mono text-xs tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-copper"
+            className="w-full min-w-0 rounded-md bg-transparent text-right font-mono text-xs tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
-          <span className="w-8 font-mono text-xs text-ink-muted">{unit}</span>
+          {unit ? (
+            <span className="shrink-0 select-none font-mono text-xs text-ink-muted">{unit}</span>
+          ) : null}
         </div>
       </div>
       <input
@@ -69,7 +83,7 @@ function ParamRow({ id, label, value, unit, min, max, step, onChange }: ParamRow
   );
 }
 
-export function SandboxSection({ lang }: SandboxSectionProps) {
+export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
   const t = COPY[lang];
 
   const [archetype, setArchetype] = useState<ArchetypeId>('incline');
@@ -141,21 +155,25 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
 
   return (
     <section id="sandbox" className="scroll-mt-20 py-16 md:py-24">
-      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
+      <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
         <div className="mb-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <p className="mb-2 text-xs font-medium tracking-wide text-copper">{t.sandboxKicker}</p>
-            <h2 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl [text-wrap:balance]">
+            <p className="mb-2 font-mono text-xs text-ink-muted">{t.sandboxKicker}</p>
+            <h2 className="text-3xl font-medium tracking-tight text-ink sm:text-4xl [text-wrap:balance]">
               {t.sandboxTitle}
             </h2>
             <p className="mt-3 text-base leading-relaxed text-ink-soft">{t.sandboxSub}</p>
           </div>
-          <p className="text-xs font-medium text-vector">{t.offlineBadge}</p>
+          <p className="font-mono text-xs text-ink-muted tabular-nums">{t.offlineBadge}</p>
         </div>
 
         {/* Archetype segmented switcher + toolbar */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-4">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-paper-deep p-1" role="tablist" aria-label="Physics archetypes">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-4">
+          <div
+            className="flex flex-wrap items-center gap-1 rounded-[10px] bg-paper-deep p-1"
+            role="tablist"
+            aria-label="Physics archetypes"
+          >
             {(['incline', 'pendulum', 'projectile'] as ArchetypeId[]).map((id) => {
               const active = archetype === id;
               return (
@@ -164,7 +182,7 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleArchetypeChange(id)}
-                  className={`min-h-10 rounded-md px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                  className={`min-h-10 rounded-md px-4 py-2 text-sm font-medium transition-colors duration-150 ease-out whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper ${
                     active ? 'bg-ink text-paper-card' : 'text-ink-soft hover:text-ink'
                   }`}
                 >
@@ -179,13 +197,13 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
               type="button"
               onClick={() => setSketchMode((v) => !v)}
               aria-pressed={sketchMode}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+              className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-150 ease-out whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper ${
                 sketchMode
-                  ? 'border-copper bg-copper-tint text-copper-dark'
+                  ? 'border-ink bg-ink text-paper-card'
                   : 'border-rule bg-paper-card text-ink-soft hover:border-rule-strong hover:text-ink'
               }`}
             >
-              <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
+              <PenTool className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
               {t.sketchModeLabel}
             </button>
 
@@ -193,13 +211,13 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
               type="button"
               onClick={() => setShowVectors((v) => !v)}
               aria-pressed={showVectors}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+              className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-150 ease-out whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper ${
                 showVectors
-                  ? 'border-vector bg-vector-tint text-vector-dark'
+                  ? 'border-ink bg-ink text-paper-card'
                   : 'border-rule bg-paper-card text-ink-soft hover:border-rule-strong hover:text-ink'
               }`}
             >
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowUpRight className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
               {t.vectorsLabel}
             </button>
           </div>
@@ -222,22 +240,26 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
               />
 
               {/* Playback + formula strip */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule bg-paper-card px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule bg-paper-card px-4 py-3">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setIsPlaying((p) => !p)}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-md bg-ink px-4 py-2 text-xs font-medium text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-medium text-paper-card transition-colors duration-150 ease-out hover:bg-ink/90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper"
                   >
-                    {isPlaying ? <Pause className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {isPlaying ? (
+                      <Pause className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                    ) : (
+                      <Play className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                    )}
                     {isPlaying ? t.pauseLabel : t.playLabel}
                   </button>
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-md border border-rule bg-paper px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-rule-strong whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-rule bg-paper px-3 py-2 text-xs font-medium text-ink transition-colors duration-150 ease-out hover:border-rule-strong whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                     {t.resetLabel}
                   </button>
                 </div>
@@ -249,8 +271,8 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
               <div className="grid grid-cols-2 divide-x divide-y divide-rule border-t border-rule bg-paper sm:grid-cols-4 sm:divide-y-0">
                 {readouts.map((r) => (
                   <div key={r.label} className="px-4 py-3">
-                    <p className="text-[11px] font-medium text-ink-muted">{r.label}</p>
-                    <p className="mt-0.5 font-mono text-sm font-medium tabular-nums text-ink">{r.value}</p>
+                    <p className="text-xs text-ink-muted">{r.label}</p>
+                    <p className="mt-1 font-mono text-sm font-medium tabular-nums text-ink">{r.value}</p>
                   </div>
                 ))}
               </div>
@@ -262,7 +284,10 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
             {/* Step 02: Verify & Tune */}
             <div className="rounded-xl border border-rule bg-paper-card p-5">
               <div className="mb-4 flex items-baseline justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">02. Confirm & tune values</h3>
+                <h3 className="text-base font-medium text-ink">
+                  <span className="mr-2 font-mono text-xs text-ink-muted tabular-nums">02</span>
+                  Confirm and tune values
+                </h3>
                 <span className="text-xs text-ink-muted">{t.archetypes[archetype].paramsLine}</span>
               </div>
 
@@ -293,7 +318,7 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
                       id="incline-mu"
                       label="Kinetic friction (μₖ)"
                       value={inclineParams.muK}
-                      unit="μ"
+                      unit=""
                       min={0}
                       max={0.8}
                       step={0.05}
@@ -379,8 +404,11 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
             {/* Step 03: Interactive Teach-Back Preview (Deterministic Offline Check) */}
             <div className="rounded-xl border border-rule bg-paper-card p-5">
               <div className="mb-2 flex items-baseline justify-between gap-2">
-                <h3 className="text-base font-bold text-ink">03. Concept check</h3>
-                <span className="text-xs text-copper">Teach-back preview</span>
+                <h3 className="text-base font-medium text-ink">
+                  <span className="mr-2 font-mono text-xs text-ink-muted tabular-nums">03</span>
+                  Concept check
+                </h3>
+                <span className="text-xs text-ink-muted">Teach-back preview</span>
               </div>
               <p className="mb-3 text-sm leading-snug text-ink-soft">{t.archetypes[archetype].checkPrompt}</p>
 
@@ -392,7 +420,7 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
                       key={opt.id}
                       type="button"
                       onClick={() => setSelectedOption(opt.id)}
-                      className={`w-full rounded-lg border px-3 py-2.5 text-left text-xs leading-relaxed transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                      className={`w-full rounded-lg border px-3 py-3 text-left text-xs leading-relaxed transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper ${
                         active
                           ? 'border-ink bg-ink text-paper-card'
                           : 'border-rule bg-paper text-ink hover:border-rule-strong'
@@ -406,7 +434,7 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
 
               {evaluation && (
                 <div
-                  className={`mt-4 rounded-lg border p-3.5 text-xs leading-relaxed ${
+                  className={`mt-4 rounded-lg border p-4 text-xs leading-relaxed ${
                     evaluation.verdict === 'demonstrated'
                       ? 'border-vector/40 bg-vector-tint text-ink'
                       : evaluation.verdict === 'partial'
@@ -414,15 +442,19 @@ export function SandboxSection({ lang }: SandboxSectionProps) {
                         : 'border-copper bg-copper-tint text-ink'
                   }`}
                 >
-                  <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
+                  <div
+                    className={`mb-2 flex items-center gap-2 font-medium ${
+                      evaluation.verdict === 'demonstrated' ? 'text-vector-dark' : 'text-copper-dark'
+                    }`}
+                  >
                     {evaluation.verdict === 'demonstrated' && (
-                      <CheckCircle2 className="h-4 w-4 text-vector" aria-hidden="true" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                     )}
                     {evaluation.verdict === 'partial' && (
-                      <HelpCircle className="h-4 w-4 text-copper" aria-hidden="true" />
+                      <HelpCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                     )}
                     {evaluation.verdict === 'misconception' && (
-                      <AlertTriangle className="h-4 w-4 text-copper-dark" aria-hidden="true" />
+                      <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                     )}
                     <span>{t.verdictLabels[evaluation.verdict]}</span>
                   </div>

@@ -1,0 +1,152 @@
+import type { Lang } from '../lib/i18n';
+import type { InclineParams, PendulumParams, ProjectileParams } from '../lib/physics';
+
+export interface NavLinkItem {
+  readonly label: string;
+  readonly href: string;
+}
+
+export interface WorkspaceCtaLabels {
+  readonly startFlow: string;
+  readonly exploreSandbox: string;
+}
+
+export interface ArchitectureSpecItem {
+  readonly num: string;
+  readonly title: string;
+  readonly items: readonly string[];
+}
+
+export interface WalkthroughStepItem {
+  readonly step: string;
+  readonly text: string;
+}
+
+export interface ScopeVerifiedItem {
+  readonly label: string;
+  readonly detail: string;
+}
+
+export const BRAND_NAME = 'KalaKriti';
+
+export const FOOTER_META = 'By Sandesh Torkad · English · मराठी · हिंदी';
+
+export const NAV_LINKS: readonly NavLinkItem[] = [
+  { label: 'Sandbox', href: '#sandbox' },
+  { label: 'Pipeline', href: '#pipeline' },
+  { label: 'Compare', href: '#compare' },
+  { label: 'Architecture', href: '#architecture' },
+];
+
+export const WORKSPACE_CTA_LABELS: Readonly<Record<Lang, WorkspaceCtaLabels>> = {
+  en: { startFlow: 'Upload a sketch', exploreSandbox: 'Try live sandbox' },
+  mr: { startFlow: 'आकृती अपलोड करा', exploreSandbox: 'थेट प्रयोगशाळा पहा' },
+  hi: { startFlow: 'स्केच अपलोड करें', exploreSandbox: 'लाइव सैंडबॉक्स देखें' },
+};
+
+export const HERO_INCLINE_PARAMS: Readonly<InclineParams> = {
+  angleDeg: 28,
+  massKg: 2.0,
+  muK: 0.2,
+};
+
+export const HERO_PENDULUM_PARAMS: Readonly<PendulumParams> = {
+  lengthM: 1.6,
+  angleDeg: 35,
+  massKg: 2.0,
+};
+
+export const HERO_PROJECTILE_PARAMS: Readonly<ProjectileParams> = {
+  velocityMs: 18,
+  angleDeg: 45,
+  heightM: 0,
+};
+
+export const HERO_STAGE_READOUT = 'θ = 28° · m = 2.0 kg · μₖ = 0.20';
+
+export const HERO_STAGE_CONTROLS = {
+  sketchOn: 'Sketch on',
+  sketchOff: 'Sketch off',
+  play: 'Play',
+  pause: 'Pause',
+  playAria: 'Play preview simulation',
+  pauseAria: 'Pause preview simulation',
+} as const;
+
+export const COMPARISON_META_LABELS: Readonly<Record<Lang, readonly [string, string, string]>> = {
+  en: ['01 · Built-in demos', '02 · Direct answers', '03 · Sketch to teach-back'],
+  mr: ['01 · तयार डेमो', '02 · थेट उत्तरे', '03 · आकृती ते स्पष्टीकरण'],
+  hi: ['01 · बने-बनाए डेमो', '02 · सीधे उत्तर', '03 · स्केच से व्याख्या'],
+};
+
+export const ARCHITECTURE_SPECS: readonly ArchitectureSpecItem[] = [
+  {
+    num: '01',
+    title: 'Built with',
+    items: [
+      'Gemini 4 Hydrogen via the Gemini API',
+      'React, Vite, TypeScript, and Matter.js',
+      'Node and Express on Google Cloud Run',
+    ],
+  },
+  {
+    num: '02',
+    title: 'Gemini 4 does',
+    items: [
+      'Call 1: sketch photo to structured JSON',
+      'Call 2: spoken or typed teach-back to feedback',
+      'Every model output is schema-validated before use',
+    ],
+  },
+  {
+    num: '03',
+    title: 'Deterministic code does',
+    items: [
+      'Physics equations written in unit-tested TypeScript',
+      'Canvas force vectors simulated client-side',
+      'Zero AI calls while tuning parameters or replaying',
+    ],
+  },
+  {
+    num: '04',
+    title: 'Reliability and privacy',
+    items: [
+      'Unsupported sketches rejected; missing values stay null',
+      'API key kept server-side; uploads are not stored',
+      'Clearly labeled offline demo mode',
+    ],
+  },
+];
+
+export const LIVE_DEMO_WALKTHROUGH: {
+  readonly title: string;
+  readonly steps: readonly WalkthroughStepItem[];
+  readonly caption: string;
+} = {
+  title: 'Live demo: one inclined plane, end to end',
+  steps: [
+    { step: '01', text: 'Photograph an annotated incline' },
+    { step: '02', text: 'Experiment: tune angle and friction' },
+    { step: '03', text: 'Teach back in मराठी why it accelerates' },
+    { step: '04', text: 'Diagnose: catch the error, give the fix' },
+  ],
+  caption: 'Vernacular mechanics workspace · By Sandesh Torkad',
+};
+
+export const ARCHITECTURE_SCOPE_NOTES: {
+  readonly boundaryLead: string;
+  readonly boundaryBody: string;
+  readonly verifiedLead: string;
+  readonly verifiedItems: readonly ScopeVerifiedItem[];
+} = {
+  boundaryLead: 'MVP boundary:',
+  boundaryBody:
+    '3 archetypes · 3 languages · 2 AI calls · no login. Out of scope: universal recognition, AI-written physics code, accounts.',
+  verifiedLead: 'Verified in live flow:',
+  verifiedItems: [
+    { label: 'Recognition', detail: '(safe reject, editable)' },
+    { label: 'Physics', detail: '(tested vectors)' },
+    { label: 'Learning', detail: '(3-language voice / text)' },
+    { label: 'Resilience', detail: '(offline mode)' },
+  ],
+};
