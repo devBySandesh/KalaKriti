@@ -969,5 +969,196 @@ function pass(name: string): void {
   pass('parallel electric_circuit verification (3-branch missing R3, 5-branch valid, 6-branch rejected)');
 }
 
-assert(checksPassed === 14, 'expected 14 check groups to pass');
+// 13. Parallel electric circuit with unlabeled bulb-only indicator branch (9 V, [null, 9], open switch)
+{
+  const ext = makeExtraction(
+    'electric_circuit',
+    {
+      circuit_topology: 'parallel',
+      battery_voltage_v: 9,
+      branch_resistances_ohm: [null, 9],
+      branch_kinds: ['bulb_only', 'resistor'],
+      switch_closed: false,
+    },
+    {
+      battery_voltage_v: 'read_from_diagram',
+      branch_resistances_ohm: ['missing', 'read_from_diagram'],
+      switch_closed: 'read_from_diagram',
+    }
+  );
+
+  const initial = createInitialVerifyFormState(ext);
+  assertEqual(initial.voltageInput, '9', 'user diagram voltage read as "9"');
+  assertEqual(initial.branchResistanceInputs[0], '', 'unlabeled bulb branch starts empty');
+  assertEqual(initial.branchResistanceInputs[1], '9', 'branch 2 resistor read as "9"');
+  assertEqual(initial.switchClosed, false, 'open switch read as false');
+
+  // Optional bulb-only indicator branch left blank does NOT block Confirm
+  const initialStatus = computeVerificationStatus(ext, initial);
+  assertEqual(initialStatus.branchIsOptionalIndicator[0], true, 'branch 1 is optional indicator');
+  assertEqual(initialStatus.branchIsOptionalIndicator[1], false, 'branch 2 is not optional indicator');
+  assertEqual(initialStatus.branchResistancesValid[0], true, 'blank bulb-only branch is valid');
+  assertEqual(initialStatus.branchResistancesValid[1], true, 'branch 2 resistor valid');
+  assertEqual(initialStatus.parsedBranchResistances[0], null, 'blank bulb-only branch parses as null');
+  assertEqual(initialStatus.parsedBranchResistances[1], 9, 'branch 2 parses to 9 Ω');
+  assertEqual(initialStatus.canProceed, true, 'blank bulb-only branch does not block Confirm');
+
+  // getFieldSourceDisplay with optionalIndicator: true and '' returns indicatorBulbUnknownSource, unhighlighted
+  for (const lang of ['en', 'hi', 'mr'] as const) {
+    const unknownDisplay = getFieldSourceDisplay({
+      rawSource: ext.field_sources.branch_resistances_ohm[0] ?? 'missing',
+      extractedValue: ext.parameters.branch_resistances_ohm[0] ?? null,
+      inputValue: '',
+      isValid: initialStatus.branchResistancesValid[0] ?? false,
+      invalidMessage: VERIFY_COPY[lang].invalidResistance,
+      optionalIndicator: true,
+      lang,
+    });
+    assertEqual(
+      unknownDisplay.label,
+      VERIFY_COPY[lang].indicatorBulbUnknownSource,
+      `${lang} optional bulb blank source label`
+    );
+    assertEqual(unknownDisplay.tone, 'ink', `${lang} optional bulb blank tone is ink`);
+    assertEqual(
+      unknownDisplay.rowHighlighted,
+      false,
+      `${lang} optional bulb blank row is not highlighted`
+    );
+  }
+
+  // Entering invalid values ('0', '-5', '2000') into optional bulb branch DOES block Confirm
+  for (const badVal of ['0', '-5', '2000']) {
+    const badForm = { ...initial, branchResistanceInputs: [badVal, '9'] };
+    const badStatus = computeVerificationStatus(ext, badForm);
+    assertEqual(
+      badStatus.branchResistancesValid[0],
+      false,
+      `optional bulb invalid '${badVal}' marked invalid`
+    );
+    assertEqual(
+      badStatus.parsedBranchResistances[0],
+      null,
+      `optional bulb invalid '${badVal}' parses as null`
+    );
+    assertEqual(
+      badStatus.canProceed,
+      false,
+      `optional bulb invalid '${badVal}' blocks Confirm`
+    );
+
+    const badDisplay = getFieldSourceDisplay({
+      rawSource: 'missing',
+      extractedValue: null,
+      inputValue: badVal,
+      isValid: false,
+      invalidMessage: VERIFY_COPY.en.invalidResistance,
+      optionalIndicator: true,
+    });
+    assertEqual(
+      badDisplay.label,
+      VERIFY_COPY.en.invalidResistance,
+      `optional bulb invalid '${badVal}' shows invalidMessage`
+    );
+    assertEqual(badDisplay.tone, 'copper', `optional bulb invalid '${badVal}' tone is copper`);
+    assertEqual(
+      badDisplay.rowHighlighted,
+      true,
+      `optional bulb invalid '${badVal}' row is highlighted`
+    );
+  }
+
+  // Entering valid '12' into optional bulb branch parses [12, 9], allows Confirm, shows studentEnteredBulbSource
+  const enteredForm = { ...initial, branchResistanceInputs: ['12', '9'] };
+  const enteredStatus = computeVerificationStatus(ext, enteredForm);
+  assertEqual(enteredStatus.branchResistancesValid[0], true, 'optional bulb valid 12 is valid');
+  assertEqual(enteredStatus.parsedBranchResistances[0], 12, 'optional bulb valid 12 parses to 12');
+  assertEqual(enteredStatus.parsedBranchResistances[1], 9, 'branch 2 stays 9');
+  assertEqual(enteredStatus.canProceed, true, 'optional bulb valid 12 allows Confirm');
+
+  for (const lang of ['en', 'hi', 'mr'] as const) {
+    const enteredDisplay = getFieldSourceDisplay({
+      rawSource: 'missing',
+      extractedValue: null,
+      inputValue: '12',
+      isValid: true,
+      invalidMessage: VERIFY_COPY[lang].invalidResistance,
+      optionalIndicator: true,
+      lang,
+    });
+    assertEqual(
+      enteredDisplay.label,
+      VERIFY_COPY[lang].studentEnteredBulbSource,
+      `${lang} optional bulb entered source label`
+    );
+    assertEqual(enteredDisplay.tone, 'copper', `${lang} optional bulb entered tone is copper`);
+    assertEqual(
+      enteredDisplay.rowHighlighted,
+      false,
+      `${lang} optional bulb entered row is not highlighted`
+    );
+  }
+
+  // If a bulb_only branch WAS read from diagram with matching value, optionalIndicator still shows readFromDiagram
+  const readBulbDisplay = getFieldSourceDisplay({
+    rawSource: 'read_from_diagram',
+    extractedValue: 8,
+    inputValue: '8',
+    isValid: true,
+    invalidMessage: VERIFY_COPY.en.invalidResistance,
+    optionalIndicator: true,
+  });
+  assertEqual(
+    readBulbDisplay.label,
+    VERIFY_COPY.en.provenance.readFromDiagram,
+    'optional bulb read from diagram keeps readFromDiagram label'
+  );
+  assertEqual(readBulbDisplay.tone, 'vector', 'optional bulb read from diagram tone is vector');
+  assertEqual(readBulbDisplay.rowHighlighted, false, 'optional bulb read from diagram not highlighted');
+
+  // Contrast checks: 'resistor' and 'resistor_and_bulb' branches with null STILL block Confirm
+  for (const requiredKind of ['resistor', 'resistor_and_bulb'] as const) {
+    const requiredExt = makeExtraction(
+      'electric_circuit',
+      {
+        circuit_topology: 'parallel',
+        battery_voltage_v: 9,
+        branch_resistances_ohm: [null, 9],
+        branch_kinds: [requiredKind, 'resistor'],
+        switch_closed: false,
+      },
+      {
+        battery_voltage_v: 'read_from_diagram',
+        branch_resistances_ohm: ['missing', 'read_from_diagram'],
+        switch_closed: 'read_from_diagram',
+      }
+    );
+    const requiredForm = createInitialVerifyFormState(requiredExt);
+    const requiredStatus = computeVerificationStatus(requiredExt, requiredForm);
+    assertEqual(
+      requiredStatus.branchIsOptionalIndicator[0],
+      false,
+      `${requiredKind} branch is not optional indicator`
+    );
+    assertEqual(
+      requiredStatus.branchResistancesValid[0],
+      false,
+      `${requiredKind} branch with null is invalid`
+    );
+    assertEqual(
+      requiredStatus.parsedBranchResistances[0],
+      null,
+      `${requiredKind} branch with null parses as null`
+    );
+    assertEqual(
+      requiredStatus.canProceed,
+      false,
+      `${requiredKind} branch with null still blocks Confirm`
+    );
+  }
+
+  pass('parallel electric_circuit optional indicator bulb branch (9 V, [null, 9], open switch)');
+}
+
+assert(checksPassed === 15, 'expected 15 check groups to pass');
 console.log(`All ${checksPassed} verification check groups passed.`);

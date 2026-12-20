@@ -11,7 +11,7 @@ import {
   validateTeachBackInput,
 } from './src/lib/voiceTeachBack.ts';
 import { MAX_PARALLEL_BRANCHES } from './src/types/kalakriti.ts';
-import type { FieldSource, LanguageOption } from './src/types/kalakriti.ts';
+import type { FieldSource, LanguageOption, ParallelBranchKind } from './src/types/kalakriti.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -26,6 +26,7 @@ const ALLOWED_DIAGRAM_TYPES = new Set([
   'ambiguous',
 ]);
 const ALLOWED_SOURCES = new Set(['read_from_diagram', 'missing', 'unclear']);
+const ALLOWED_BRANCH_KINDS = new Set(['resistor', 'bulb_only', 'resistor_and_bulb']);
 
 const DEFAULT_RUBRICS: Record<string, string[]> = {
   inclined_plane: [
@@ -112,6 +113,13 @@ function sanitizeSource(value: unknown): 'read_from_diagram' | 'missing' | 'uncl
     return value as 'read_from_diagram' | 'missing' | 'unclear';
   }
   return 'missing';
+}
+
+function sanitizeBranchKind(value: unknown): ParallelBranchKind {
+  if (typeof value === 'string' && ALLOWED_BRANCH_KINDS.has(value)) {
+    return value as ParallelBranchKind;
+  }
+  return 'resistor_and_bulb';
 }
 
 function parseJsonResponse(raw: string): Record<string, unknown> {
@@ -329,11 +337,16 @@ Scope rules for "electric_circuit":
     - If one resistor is clearly labelled and the bulb has no resistance written, use the resistor value as total_resistance_ohm ("read_from_diagram") and note in explanation that the bulb is treated as an indicator with no separate resistance.
     - If both resistor and bulb resistances are clearly labelled in series, sum them into total_resistance_ohm ("read_from_diagram") and show the exact breakdown in explanation (e.g., "6 Ω + 3 Ω = 9 Ω").
     - If resistance is omitted, or if multiple resistances are indicated (or bulb resistance is explicitly labelled) and any value is missing/unreadable, return null with "missing" or "unclear". Never return a partial sum.
-  * Set branch_resistances_ohm to [] in both parameters and field_sources.
+  * Set branch_resistances_ohm to [] in both parameters and field_sources, and set branch_kinds to [].
 - For "parallel" (2 to ${MAX_PARALLEL_BRANCHES} branches):
   * Populate parameters.branch_resistances_ohm with an array of length 2 to ${MAX_PARALLEL_BRANCHES} ordered Branch 1..N left-to-right: numeric value in Ω if explicitly written, or null if omitted/unreadable (NEVER invent a value).
   * Populate field_sources.branch_resistances_ohm with a matching-length array of "read_from_diagram" | "missing" | "unclear".
+  * Populate parameters.branch_kinds with a matching-length array ("resistor" | "bulb_only" | "resistor_and_bulb") ordered Branch 1..N left-to-right:
+    - Use "bulb_only" when a parallel branch contains ONLY a bulb (no separate resistor symbol). If no resistance is written on the bulb, set branch_resistances_ohm[i] = null and field_sources.branch_resistances_ohm[i] = "missing" (never invent a value).
+    - Use "resistor" when a parallel branch contains ONLY a resistor (no bulb).
+    - Use "resistor_and_bulb" when a parallel branch contains both a resistor and a bulb.
   * Leave total_resistance_ohm null ("missing").
+- For non-circuit diagrams, set branch_kinds to [].
 - switch_closed: clearly drawn closed switch symbol (or written closed/on) -> true ("read_from_diagram"); clearly drawn open switch symbol (open gap/raised lever, or written open/off) -> false ("read_from_diagram"); absent or ambiguous -> null ("missing" or "unclear").
 - For "electric_circuit" with circuit_topology "series", rubric_principles must state these 3 principles in ${language}:
   1. Current requires a complete closed loop to flow; an open switch stops current everywhere (I = 0).
@@ -359,7 +372,8 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
     "total_resistance_ohm": null,
     "switch_closed": null,
     "circuit_topology": null,
-    "branch_resistances_ohm": []
+    "branch_resistances_ohm": [],
+    "branch_kinds": []
   },
   "field_sources": {
     "angle_degrees": "read_from_diagram | missing | unclear",
@@ -439,6 +453,7 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
 
       const branchResistancesOhm: Array<number | null> = [];
       const branchResistanceSources: FieldSource[] = [];
+      const branchKinds: ParallelBranchKind[] = [];
       if (diagramType === 'electric_circuit' && circuitTopology === 'parallel') {
         const rawBranchVals = Array.isArray(rawParams.branch_resistances_ohm)
           ? rawParams.branch_resistances_ohm
@@ -446,7 +461,10 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
         const rawBranchSrcs = Array.isArray(rawSources.branch_resistances_ohm)
           ? rawSources.branch_resistances_ohm
           : [];
-        const rawCount = Math.max(rawBranchVals.length, rawBranchSrcs.length);
+        const rawBranchKinds = Array.isArray(rawParams.branch_kinds)
+          ? rawParams.branch_kinds
+          : [];
+        const rawCount = Math.max(rawBranchVals.length, rawBranchSrcs.length, rawBranchKinds.length);
         if (rawCount > MAX_PARALLEL_BRANCHES) {
           diagramType = 'unsupported';
         } else {
@@ -455,6 +473,7 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
             const val = sanitizeStrictNumber(rawBranchVals[i], 0.1, 1000, false);
             branchResistancesOhm.push(val);
             branchResistanceSources.push(resolveSource(val, rawBranchSrcs[i]));
+            branchKinds.push(sanitizeBranchKind(rawBranchKinds[i]));
           }
         }
       }
@@ -490,6 +509,7 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
           switch_closed: switchClosed,
           circuit_topology: circuitTopology,
           branch_resistances_ohm: branchResistancesOhm,
+          branch_kinds: branchKinds,
         },
         field_sources: {
           angle_degrees: resolveSource(angleDegrees, rawSources.angle_degrees),

@@ -51,6 +51,7 @@ import type {
   ConfirmedParameters,
   ExtractionResponse,
   LanguageOption,
+  ParallelBranchKind,
   SupportedArchetype,
   TeachBackResponse,
   WorkspaceScreen,
@@ -110,10 +111,56 @@ function sliderStep(value: number, defaultStep: number, fineStep: number): numbe
 }
 
 function sourceToneClass(tone: 'vector' | 'copper' | 'ink'): string {
-  if (tone === 'vector') return 'text-vector';
-  if (tone === 'copper') return 'font-medium text-copper-dark';
+  if (tone === 'vector') return 'text-accent-green font-medium';
+  if (tone === 'copper') return 'font-medium text-accent-orange-deep';
   return 'font-medium text-ink';
 }
+
+function sampleStickerStyle(spec: SampleDiagramSpec): { pill: string; dot: string } {
+  if (spec.archetype === 'inclined_plane') {
+    return {
+      pill: 'border-accent-teal/25 bg-tint-teal text-accent-teal',
+      dot: 'bg-accent-teal',
+    };
+  }
+  if (spec.archetype === 'simple_pendulum') {
+    return {
+      pill: 'border-accent-purple/45 bg-tint-purple text-accent-purple-deep',
+      dot: 'bg-accent-purple',
+    };
+  }
+  if (spec.archetype === 'projectile') {
+    return {
+      pill: 'border-accent-orange/25 bg-tint-orange text-accent-orange-deep',
+      dot: 'bg-accent-orange',
+    };
+  }
+  if (spec.circuitTopology === 'parallel') {
+    return {
+      pill: 'border-accent-pink/35 bg-tint-pink text-accent-purple-deep',
+      dot: 'bg-accent-pink',
+    };
+  }
+  return {
+    pill: 'border-accent-sky/35 bg-tint-sky text-primary',
+    dot: 'bg-accent-sky',
+  };
+}
+
+function archetypeDotClass(type: SupportedArchetype, topology?: CircuitTopology | null): string {
+  if (type === 'inclined_plane') return 'bg-accent-teal';
+  if (type === 'simple_pendulum') return 'bg-accent-purple';
+  if (type === 'projectile') return 'bg-accent-orange';
+  return topology === 'parallel' ? 'bg-accent-pink' : 'bg-accent-sky';
+}
+
+const SESSION_LOOP_DOT_COLORS = [
+  'bg-accent-sky',
+  'bg-accent-teal',
+  'bg-accent-purple',
+  'bg-accent-orange',
+  'bg-accent-green',
+] as const;
 
 function svgToDataUri(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -179,7 +226,10 @@ export function KalaKritiWorkspace({
   const [simHeight, setSimHeight] = useState(4);
   const [simVoltage, setSimVoltage] = useState(9);
   const [simResistance, setSimResistance] = useState(9);
-  const [simBranchResistances, setSimBranchResistances] = useState<number[]>([6, 12]);
+  const [simBranchResistances, setSimBranchResistances] = useState<Array<number | null>>([6, 12]);
+  const [simBranchKinds, setSimBranchKinds] = useState<ParallelBranchKind[]>([]);
+  const [simStudentEnteredBulbBranches, setSimStudentEnteredBulbBranches] = useState<boolean[]>([]);
+  const [optionalBulbDrafts, setOptionalBulbDrafts] = useState<string[]>([]);
   const [simSwitchClosed, setSimSwitchClosed] = useState(false);
 
   const [prediction, setPrediction] = useState<string | null>(null);
@@ -367,10 +417,18 @@ export function KalaKritiWorkspace({
         voltageV: simVoltage,
         resistanceOhm: simResistance,
         branchResistancesOhm: isParallelCircuit ? simBranchResistances : undefined,
+        branchKinds: isParallelCircuit ? simBranchKinds : undefined,
         switchClosed: simSwitchClosed,
         topology: isParallelCircuit ? 'parallel' : 'series',
       }),
-    [simVoltage, simResistance, simBranchResistances, simSwitchClosed, isParallelCircuit]
+    [
+      simVoltage,
+      simResistance,
+      simBranchResistances,
+      simBranchKinds,
+      simSwitchClosed,
+      isParallelCircuit,
+    ]
   );
 
   const resetPredictionState = () => {
@@ -391,6 +449,9 @@ export function KalaKritiWorkspace({
     setSimAssumedFrictionless(false);
     setSimAssumedUnitMass(false);
     setSimAssumedGroundLevel(false);
+    setSimBranchKinds([]);
+    setSimStudentEnteredBulbBranches([]);
+    setOptionalBulbDrafts([]);
     setTeachBackResult(null);
     setExplanationText('');
     setTeachBackMode('type');
@@ -545,6 +606,9 @@ export function KalaKritiWorkspace({
       setSimAssumedFrictionless(assumedFrictionless);
       setSimAssumedUnitMass(assumedUnitMass);
       setSimAssumedGroundLevel(false);
+      setSimBranchKinds([]);
+      setSimStudentEnteredBulbBranches([]);
+      setOptionalBulbDrafts([]);
     } else if (extraction.diagram_type === 'simple_pendulum') {
       setConfirmedParams({
         diagram_type: 'simple_pendulum',
@@ -560,23 +624,48 @@ export function KalaKritiWorkspace({
       setSimAssumedFrictionless(false);
       setSimAssumedUnitMass(assumedUnitMass);
       setSimAssumedGroundLevel(false);
+      setSimBranchKinds([]);
+      setSimStudentEnteredBulbBranches([]);
+      setOptionalBulbDrafts([]);
     } else if (extraction.diagram_type === 'electric_circuit') {
       const resolvedSwitch = verificationStatus.parsedSwitchClosed === true;
       if (extraction.parameters.circuit_topology === 'parallel') {
         const branches = verificationStatus.parsedBranchResistances;
-        const invReq = branches.reduce((sum, r) => sum + 1 / r, 0);
-        const rEq = Number((1 / invReq).toFixed(4));
+        const kinds: ParallelBranchKind[] =
+          extraction.parameters.branch_kinds?.length === branches.length
+            ? [...extraction.parameters.branch_kinds]
+            : branches.map(() => 'resistor_and_bulb');
+        const hasUnknown = branches.some((r) => r === null);
+        const rEq = hasUnknown
+          ? null
+          : Number(
+              (1 / branches.reduce<number>((sum, r) => sum + 1 / (r as number), 0)).toFixed(4)
+            );
+        const studentEnteredBulbs = branches.map(
+          (r, i) =>
+            kinds[i] === 'bulb_only' &&
+            r !== null &&
+            !(
+              extraction.field_sources.branch_resistances_ohm[i] === 'read_from_diagram' &&
+              extraction.parameters.branch_resistances_ohm[i] === r
+            )
+        );
         setConfirmedParams({
           diagram_type: 'electric_circuit',
           circuit_topology: 'parallel',
           battery_voltage_v: verificationStatus.parsedVoltage,
           total_resistance_ohm: rEq,
           branch_resistances_ohm: branches,
+          branch_kinds: kinds,
+          student_entered_bulb_branches: studentEnteredBulbs,
           switch_closed: resolvedSwitch,
         });
         setSimVoltage(verificationStatus.parsedVoltage);
-        setSimResistance(branches[0] ?? 6);
+        setSimResistance(branches.find((r): r is number => r !== null) ?? 9);
         setSimBranchResistances(branches);
+        setSimBranchKinds(kinds);
+        setSimStudentEnteredBulbBranches(studentEnteredBulbs);
+        setOptionalBulbDrafts(branches.map((r) => (r === null ? '' : String(r))));
         setSimSwitchClosed(resolvedSwitch);
       } else {
         setConfirmedParams({
@@ -589,6 +678,9 @@ export function KalaKritiWorkspace({
         setSimVoltage(verificationStatus.parsedVoltage);
         setSimResistance(verificationStatus.parsedResistance);
         setSimSwitchClosed(resolvedSwitch);
+        setSimBranchKinds([]);
+        setSimStudentEnteredBulbBranches([]);
+        setOptionalBulbDrafts([]);
       }
       setSimAssumedFrictionless(false);
       setSimAssumedUnitMass(false);
@@ -608,6 +700,9 @@ export function KalaKritiWorkspace({
       setSimAssumedFrictionless(false);
       setSimAssumedUnitMass(false);
       setSimAssumedGroundLevel(assumedGroundLevel);
+      setSimBranchKinds([]);
+      setSimStudentEnteredBulbBranches([]);
+      setOptionalBulbDrafts([]);
     }
 
     resetPredictionState();
@@ -886,10 +981,19 @@ export function KalaKritiWorkspace({
           circuit_topology: 'parallel',
           battery_voltage_v: simVoltage,
           branch_resistances_ohm: simBranchResistances,
-          equivalentResistanceOhm: Number(circuitMetrics.equivalentResistanceOhm.toFixed(2)),
-          branchCurrentsA: circuitMetrics.branches.map((b) => Number(b.currentA.toFixed(2))),
-          totalCurrentA: Number(circuitMetrics.currentA.toFixed(2)),
-          totalPowerW: Number(circuitMetrics.powerW.toFixed(2)),
+          branch_kinds: simBranchKinds,
+          student_entered_bulb_branches: simStudentEnteredBulbBranches,
+          equivalentResistanceOhm:
+            circuitMetrics.equivalentResistanceOhm === null
+              ? null
+              : Number(circuitMetrics.equivalentResistanceOhm.toFixed(2)),
+          branchCurrentsA: circuitMetrics.branches.map((b) =>
+            b.currentA === null ? null : Number(b.currentA.toFixed(2))
+          ),
+          totalCurrentA:
+            circuitMetrics.currentA === null ? null : Number(circuitMetrics.currentA.toFixed(2)),
+          totalPowerW:
+            circuitMetrics.powerW === null ? null : Number(circuitMetrics.powerW.toFixed(2)),
           switch_closed: simSwitchClosed,
           bulbOn: circuitMetrics.bulbOn,
         };
@@ -900,8 +1004,8 @@ export function KalaKritiWorkspace({
         battery_voltage_v: simVoltage,
         total_resistance_ohm: simResistance,
         switch_closed: simSwitchClosed,
-        currentA: Number(circuitMetrics.currentA.toFixed(2)),
-        powerW: Number(circuitMetrics.powerW.toFixed(2)),
+        currentA: Number((circuitMetrics.currentA ?? 0).toFixed(2)),
+        powerW: Number((circuitMetrics.powerW ?? 0).toFixed(2)),
         bulbOn: circuitMetrics.bulbOn,
       };
     }
@@ -927,6 +1031,8 @@ export function KalaKritiWorkspace({
     simVoltage,
     simResistance,
     simBranchResistances,
+    simBranchKinds,
+    simStudentEnteredBulbBranches,
     simSwitchClosed,
     isParallelCircuit,
     inclineMetrics,
@@ -992,6 +1098,9 @@ export function KalaKritiWorkspace({
     setSimAssumedFrictionless(false);
     setSimAssumedUnitMass(false);
     setSimAssumedGroundLevel(false);
+    setSimBranchKinds([]);
+    setSimStudentEnteredBulbBranches([]);
+    setOptionalBulbDrafts([]);
     setTeachBackResult(null);
     setExplanationText('');
     setTeachBackMode('type');
@@ -1012,8 +1121,8 @@ export function KalaKritiWorkspace({
         ? `Oscillating with period T = ${pendulumMetrics.periodS.toFixed(2)} s · peak speed ${pendulumMetrics.maxSpeedMs.toFixed(2)} m/s`
         : activeArchetype === 'electric_circuit'
           ? isParallelCircuit
-            ? `I = ${circuitMetrics.currentA.toFixed(2)} A (${circuitMetrics.branches.map((b, i) => `I${['₁', '₂', '₃', '₄', '₅'][i] ?? (i + 1)} = ${b.currentA.toFixed(2)} A`).join(', ')}) · R_eq = ${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω · P = ${circuitMetrics.powerW.toFixed(2)} W`
-            : `I = ${circuitMetrics.currentA.toFixed(2)} A · P = ${circuitMetrics.powerW.toFixed(2)} W · ${circuitCopy.bulbStateLabel} ${circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff} · ${circuitCopy.switchStateLabel} ${simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen}`
+            ? `I = ${circuitMetrics.currentA === null ? circuitCopy.unknownValue : `${circuitMetrics.currentA.toFixed(2)} A`} (${circuitMetrics.branches.map((b, i) => `I${['₁', '₂', '₃', '₄', '₅'][i] ?? (i + 1)} = ${b.currentA === null ? circuitCopy.unknownValue : `${b.currentA.toFixed(2)} A`}`).join(', ')}) · R_eq = ${circuitMetrics.equivalentResistanceOhm === null ? circuitCopy.unknownValue : `${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω`} · P = ${circuitMetrics.powerW === null ? circuitCopy.unknownValue : `${circuitMetrics.powerW.toFixed(2)} W`}`
+            : `I = ${(circuitMetrics.currentA ?? 0).toFixed(2)} A · P = ${(circuitMetrics.powerW ?? 0).toFixed(2)} W · ${circuitCopy.bulbStateLabel} ${circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff} · ${circuitCopy.switchStateLabel} ${simSwitchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen}`
           : `Flight time ${projectileMetrics.timeOfFlightS.toFixed(2)} s · peak ${projectileMetrics.maxHeightM.toFixed(1)} m · range ${projectileMetrics.rangeM.toFixed(1)} m`;
 
   const isOutcomeRevealed = Boolean(prediction && hasPlayedOnce);
@@ -1086,24 +1195,43 @@ export function KalaKritiWorkspace({
             ? [
                 {
                   label: circuitCopy.totalCurrentLabel,
-                  value: `${circuitMetrics.currentA.toFixed(2)} A`,
+                  value:
+                    circuitMetrics.currentA === null
+                      ? circuitCopy.unknownValue
+                      : `${circuitMetrics.currentA.toFixed(2)} A`,
                 },
                 {
                   label: circuitCopy.branchCurrentsLabel,
-                  value: `${circuitMetrics.branches.map((b) => b.currentA.toFixed(2)).join(' / ')} A`,
+                  value: circuitMetrics.branches
+                    .map((b) =>
+                      b.currentA === null ? circuitCopy.unknownValue : `${b.currentA.toFixed(2)} A`
+                    )
+                    .join(' / '),
                 },
                 {
                   label: circuitCopy.eqResistanceLabel,
-                  value: `${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω`,
+                  value:
+                    circuitMetrics.equivalentResistanceOhm === null
+                      ? circuitCopy.unknownValue
+                      : `${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω`,
                 },
                 {
                   label: circuitCopy.powerLabel,
-                  value: `${circuitMetrics.powerW.toFixed(2)} W`,
+                  value:
+                    circuitMetrics.powerW === null
+                      ? circuitCopy.unknownValue
+                      : `${circuitMetrics.powerW.toFixed(2)} W`,
                 },
               ]
             : [
-                { label: circuitCopy.currentLabel, value: `${circuitMetrics.currentA.toFixed(2)} A` },
-                { label: circuitCopy.powerLabel, value: `${circuitMetrics.powerW.toFixed(2)} W` },
+                {
+                  label: circuitCopy.currentLabel,
+                  value: `${(circuitMetrics.currentA ?? 0).toFixed(2)} A`,
+                },
+                {
+                  label: circuitCopy.powerLabel,
+                  value: `${(circuitMetrics.powerW ?? 0).toFixed(2)} W`,
+                },
                 {
                   label: circuitCopy.bulbStateLabel,
                   value: circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff,
@@ -1121,20 +1249,40 @@ export function KalaKritiWorkspace({
             ];
 
   return (
-    <div className="min-h-screen text-ink">
-      {/* Top Bar Contract: 3 clean zones */}
-      <header className="sticky top-0 z-40 border-b border-rule/80 bg-paper/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-8 px-5 sm:px-8">
+    <div className="min-h-screen bg-canvas-soft text-ink">
+      {/* Top Bar Contract: 3 clean zones (Notion nav-bar) */}
+      <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8">
           <button
             type="button"
             onClick={onBackToLanding}
-            className="font-display text-xl font-bold tracking-tight text-ink whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+            className="inline-flex items-center gap-2.5 rounded-xs text-[17px] font-bold tracking-[-0.025em] text-ink whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           >
-            KalaKriti
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <rect
+                x="2.25"
+                y="2.25"
+                width="15.5"
+                height="15.5"
+                rx="3.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+              <path d="M6.5 2.5V17.5" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M9.5 13L12.75 7.25L15 13H9.5Z" fill="#0075de" />
+            </svg>
+            <span>KalaKriti</span>
           </button>
 
-          {/* 5-step progress breadcrumb (clean unboxed text) */}
-          <nav className="hidden items-center gap-5 text-xs font-medium md:flex" aria-label="Session steps">
+          {/* 5-step progress breadcrumb */}
+          <nav className="hidden items-center gap-5 text-[14px] md:flex" aria-label="Session steps">
             {STEP_LIST.map((step, idx) => {
               const isCurrent = idx === currentStepIndex;
               const isPast = idx < currentStepIndex;
@@ -1151,17 +1299,24 @@ export function KalaKritiWorkspace({
                   type="button"
                   disabled={!canJump}
                   onClick={() => canJump && setScreen(step.id)}
-                  className={`whitespace-nowrap shrink-0 transition-colors ${
+                  className={`inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-xs ${
                     isCurrent
-                      ? 'font-semibold text-copper underline decoration-copper underline-offset-4'
+                      ? 'border-b-2 border-primary font-semibold text-primary'
                       : isPast
-                        ? 'text-vector hover:text-ink cursor-pointer'
+                        ? 'font-medium text-ink-secondary hover:text-ink cursor-pointer'
                         : canJump
-                          ? 'text-ink-soft hover:text-ink cursor-pointer'
-                          : 'text-ink-muted/60 cursor-default'
+                          ? 'font-medium text-ink-muted hover:text-ink cursor-pointer'
+                          : 'font-normal text-ink-faint cursor-default'
                   }`}
                 >
-                  {step.num}. {step.label}
+                  {isCurrent ? (
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                  ) : isPast ? (
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent-green shrink-0" aria-hidden="true" />
+                  ) : null}
+                  <span>
+                    {step.num}. {step.label}
+                  </span>
                 </button>
               );
             })}
@@ -1170,42 +1325,45 @@ export function KalaKritiWorkspace({
           <button
             type="button"
             onClick={onBackToLanding}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-rule bg-paper-card px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-rule-strong whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+            className="btn-utility min-h-10 text-xs sm:text-sm whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to overview
+            <ArrowLeft className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+            <span>Back to overview</span>
           </button>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1200px] px-5 py-8 sm:px-8 sm:py-12">
         {/* Mobile step indicator */}
-        <p className="mb-4 text-xs font-medium text-ink-muted md:hidden">
-          Step {currentStepIndex + 1} of 5 · {STEP_LIST[currentStepIndex]?.label}
+        <p className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted md:hidden">
+          <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+          <span>
+            Step {currentStepIndex + 1} of 5 · {STEP_LIST[currentStepIndex]?.label}
+          </span>
         </p>
 
         {/* STEP 1 — START: UPLOAD OR CHOOSE SAMPLE */}
         {screen === 'start' && (
-          <section className="space-y-10">
+          <section className="space-y-12">
             <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
               <div className="lg:col-span-7">
-                <p className="text-xs font-medium text-copper">Step 1 of 5 · Upload Diagram</p>
-                <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl [text-wrap:balance]">
+                <span className="badge-pill">Step 1 of 5 · Upload Diagram</span>
+                <h1 className="type-heading-1 mt-4 text-ink [text-wrap:balance]">
                   Upload a hand-drawn physics diagram
                 </h1>
-                <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-soft">
+                <p className="type-body-md mt-4 max-w-xl text-ink-secondary">
                   Gemini reads your labeled values from mechanics and series electric circuit sketches without guessing
                   missing numbers. Then you verify, predict, run a live simulation, and teach the physics back in your
                   language.
                 </p>
 
                 {/* Language selector */}
-                <div className="mt-6">
+                <div className="mt-7">
                   <span className="mb-2 block text-xs font-semibold text-ink">
                     Explanation &amp; feedback language
                   </span>
                   <div
-                    className="inline-grid grid-cols-3 gap-1 rounded-lg border border-rule bg-paper-card p-1"
+                    className="inline-grid grid-cols-3 gap-1 rounded-md border border-hairline bg-surface p-1"
                     role="group"
                     aria-label="Explanation language"
                   >
@@ -1215,8 +1373,10 @@ export function KalaKritiWorkspace({
                         type="button"
                         onClick={() => onLangChange(OPTION_TO_LANG[opt])}
                         aria-pressed={language === opt}
-                        className={`min-h-10 rounded-md px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
-                          language === opt ? 'bg-vector text-paper-card' : 'text-ink-soft hover:text-ink'
+                        className={`min-h-10 rounded-sm px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          language === opt
+                            ? 'bg-primary text-on-primary'
+                            : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
                         }`}
                       >
                         {opt === 'English' ? 'English' : opt === 'Hindi' ? 'हिंदी' : 'मराठी'}
@@ -1226,7 +1386,7 @@ export function KalaKritiWorkspace({
                 </div>
 
                 {/* Upload & Camera buttons */}
-                <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1246,7 +1406,7 @@ export function KalaKritiWorkspace({
                     type="button"
                     disabled={extracting}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-5 py-3 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    className="btn-primary min-h-12 px-6 py-3 text-sm shrink-0"
                   >
                     {extracting ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1260,16 +1420,16 @@ export function KalaKritiWorkspace({
                     type="button"
                     disabled={extracting}
                     onClick={() => cameraInputRef.current?.click()}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-rule bg-paper-card px-5 py-3 text-sm font-semibold text-ink transition-colors hover:border-vector disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    className="btn-secondary min-h-12 px-6 py-3 text-sm shrink-0"
                   >
-                    <Camera className="h-4 w-4 text-vector" aria-hidden="true" />
+                    <Camera className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
                     <span>Capture with Camera</span>
                   </button>
                 </div>
 
                 {/* Privacy note */}
-                <p className="mt-4 flex items-start gap-2 text-xs text-ink-muted">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-vector" aria-hidden="true" />
+                <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
                   <span>
                     The image is sent to Google Gemini for structured extraction and is not stored by KalaKriti.
                   </span>
@@ -1278,7 +1438,7 @@ export function KalaKritiWorkspace({
                 {extractError ? (
                   <div
                     role="alert"
-                    className="mt-4 rounded-xl border border-copper bg-copper-tint px-4 py-3 text-xs font-medium text-copper-dark"
+                    className="mt-4 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs font-medium text-accent-orange-deep"
                   >
                     {extractError}
                   </div>
@@ -1286,6 +1446,7 @@ export function KalaKritiWorkspace({
               </div>
 
               {/* Right 5-step session loop summary */}
+<<<<<<< HEAD
               <div className="rounded-xl border border-rule bg-paper-card p-6 lg:col-span-5">
                 <p className="font-mono text-xs font-medium text-vector">How your session works · 5 quick steps</p>
                 <ol className="mt-4 space-y-3 text-sm leading-relaxed text-ink-soft">
@@ -1293,71 +1454,130 @@ export function KalaKritiWorkspace({
                     <span className="font-semibold text-ink">1. Read:</span> KalaKriti reads mechanics values (angles,
                     mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
                     without inventing missing numbers.
+=======
+              <div className="feature-card p-6 lg:col-span-5">
+                <p className="type-eyebrow text-ink-muted">Session loop · 2 AI calls total</p>
+                <ol className="mt-4 space-y-3.5 text-sm leading-relaxed text-ink-secondary">
+                  <li className="flex items-start gap-3">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[0]}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <span className="font-semibold text-ink">1. Extract:</span> Gemini reads mechanics values (angles,
+                      mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
+                      without inventing missing numbers.
+                    </span>
+>>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
                   </li>
-                  <li>
-                    <span className="font-semibold text-ink">2. Verify:</span> You edit extracted numbers or explicitly
-                    choose “Assume frictionless”.
+                  <li className="flex items-start gap-3">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[1]}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <span className="font-semibold text-ink">2. Verify:</span> You edit extracted numbers or explicitly
+                      choose “Assume frictionless”.
+                    </span>
                   </li>
+<<<<<<< HEAD
                   <li>
                     <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction, then
                     press play to see the physics react live.
+=======
+                  <li className="flex items-start gap-3">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[2]}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction before
+                      running live Matter.js physics (0 AI calls).
+                    </span>
+>>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
                   </li>
-                  <li>
-                    <span className="font-semibold text-ink">4. Teach Back:</span> Type or speak your reasoning in
-                    English, हिंदी, or मराठी.
+                  <li className="flex items-start gap-3">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[3]}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <span className="font-semibold text-ink">4. Teach Back:</span> Type or speak your reasoning in
+                      English, हिंदी, or मराठी.
+                    </span>
                   </li>
-                  <li>
-                    <span className="font-semibold text-ink">5. Understanding Check:</span> See 3-principle rubric
-                    coverage, one misconception to fix, and a follow-up experiment.
+                  <li className="flex items-start gap-3">
+                    <span
+                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[4]}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <span className="font-semibold text-ink">5. Understanding Check:</span> See 3-principle rubric
+                      coverage, one misconception to fix, and a follow-up experiment.
+                    </span>
                   </li>
                 </ol>
               </div>
             </div>
 
             {/* Sample Diagrams */}
-            <div className="border-t border-rule pt-8">
-              <div className="mb-5">
-                <h2 className="font-display text-xl font-bold text-ink">
+            <div className="border-t border-hairline pt-10">
+              <div className="mb-6">
+                <h2 className="type-heading-2 text-ink">
                   Or start with a sample notebook diagram
                 </h2>
-                <p className="mt-1 text-sm text-ink-soft">
+                <p className="type-body-sm mt-1.5 text-ink-muted">
                   Each sample runs through the real Gemini vision extraction step so you can inspect how missing or
                   labeled values behave.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {SAMPLE_DIAGRAMS.map((spec) => (
-                  <button
-                    key={spec.id}
-                    type="button"
-                    disabled={extracting}
-                    onClick={() => void handleSampleClick(spec)}
-                    className="group flex flex-col overflow-hidden rounded-xl border border-rule bg-paper-card text-left transition-colors hover:border-vector disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
-                  >
-                    <div className="aspect-[16/10] w-full overflow-hidden border-b border-rule bg-[#fbf8f0]">
-                      <img
-                        src={svgToDataUri(buildSampleDiagramSvg(spec))}
-                        alt={spec.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="flex flex-1 flex-col justify-between p-4">
-                      <div>
-                        <p className="font-mono text-[11px] text-copper">{spec.tag}</p>
-                        <h3 className="mt-1 font-display text-base font-bold text-ink group-hover:text-vector">
-                          {spec.title}
-                        </h3>
-                        <p className="mt-1 font-mono text-xs text-ink-soft">{spec.subtitle}</p>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {SAMPLE_DIAGRAMS.map((spec) => {
+                  const sticker = sampleStickerStyle(spec);
+                  return (
+                    <button
+                      key={spec.id}
+                      type="button"
+                      disabled={extracting}
+                      onClick={() => void handleSampleClick(spec)}
+                      className="feature-card group flex flex-col overflow-hidden text-left transition-all duration-150 hover:border-hairline-strong hover:shadow-soft disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <div className="aspect-[16/10] w-full overflow-hidden border-b border-hairline bg-canvas-soft">
+                        <img
+                          src={svgToDataUri(buildSampleDiagramSvg(spec))}
+                          alt={spec.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
                       </div>
-                      <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-vector">
-                        <span>Analyze this sample</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </button>
-                ))}
+                      <div className="flex flex-1 flex-col justify-between p-5">
+                        <div>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${sticker.pill}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full shrink-0 ${sticker.dot}`}
+                              aria-hidden="true"
+                            />
+                            <span>{spec.tag}</span>
+                          </span>
+                          <h3 className="mt-2.5 font-display text-base font-bold tracking-[-0.01em] text-ink transition-colors group-hover:text-primary">
+                            {spec.title}
+                          </h3>
+                          <p className="mt-1 font-mono text-xs text-ink-muted">{spec.subtitle}</p>
+                        </div>
+                        <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                          <span>Analyze this sample</span>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </section>
@@ -1368,42 +1588,48 @@ export function KalaKritiWorkspace({
           <section className="space-y-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
               <div>
-                <p className="text-xs font-medium text-copper">{verifyCopy.stepKicker}</p>
-                <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                <span className="badge-pill">{verifyCopy.stepKicker}</span>
+                <h1
+                  className={`type-heading-1 mt-3 text-ink ${
+                    lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
+                  }`}
+                >
                   {verifyCopy.heading}
                 </h1>
               </div>
               <button
                 type="button"
                 onClick={handleTryAnotherDiagram}
-                className="min-h-10 self-start text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
+                className="min-h-10 self-start rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {verifyCopy.uploadDifferent}
               </button>
             </div>
 
             {!verificationStatus.supported ? (
-              <div className="rounded-xl border border-copper bg-copper-tint p-6">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-copper-dark" aria-hidden="true" />
-                  <div className="space-y-2">
-                    <h2 className="font-display text-lg font-bold text-ink">
+              <div className="feature-card p-6">
+                <div className="flex items-start gap-3 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3.5">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-accent-orange" aria-hidden="true" />
+                  <div className="space-y-1.5">
+                    <h2 className="type-heading-3 text-ink">
                       {extraction.diagram_type === 'ambiguous'
                         ? verifyCopy.ambiguousTitle
                         : verifyCopy.unsupportedTitle}
                     </h2>
-                    <p className="text-sm leading-relaxed text-ink-soft">
+                    <p className="text-sm leading-relaxed text-ink-secondary">
                       {extraction.explanation || verifyCopy.unsupportedFallback}
                     </p>
-                    <button
-                      type="button"
-                      onClick={handleTryAnotherDiagram}
-                      className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-paper-card hover:bg-copper cursor-pointer"
-                    >
-                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                      {verifyCopy.chooseAnother}
-                    </button>
                   </div>
+                </div>
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    onClick={handleTryAnotherDiagram}
+                    className="btn-primary min-h-11 px-5 py-2.5 text-sm"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>{verifyCopy.chooseAnother}</span>
+                  </button>
                 </div>
               </div>
             ) : (
@@ -1411,26 +1637,33 @@ export function KalaKritiWorkspace({
                 {/* Left: Student diagram + Gemini explanation */}
                 <div className="space-y-4 lg:col-span-5">
                   {imageDataUrl ? (
-                    <div className="overflow-hidden rounded-xl border border-rule bg-paper-card">
+                    <div className="overflow-hidden rounded-lg border border-hairline bg-surface p-2">
                       <img
                         src={imageDataUrl}
                         alt="Uploaded physics diagram"
                         referrerPolicy="no-referrer"
-                        className="block w-full object-contain max-h-72 bg-[#fbf8f0]"
+                        className="block max-h-72 w-full rounded-md bg-canvas-soft object-contain"
                       />
                     </div>
                   ) : null}
 
-                  <div className="rounded-xl border border-rule bg-paper-card p-5">
-                    <p className="text-xs font-semibold text-vector">
-                      {verifyCopy.geminiReadingPrefix} · {language} · {verifyCopy.confidenceLabel}{' '}
-                      {Math.round(extraction.confidence * 100)}%
-                    </p>
-                    <p className="mt-2 text-sm leading-relaxed text-ink">
+                  <div className="feature-card p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="type-eyebrow text-ink-muted">
+                        {verifyCopy.geminiReadingPrefix} · {language}
+                      </p>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-green/30 bg-tint-green px-2.5 py-0.5 text-xs font-semibold tabular-nums text-accent-green">
+                        <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
+                        <span>
+                          {verifyCopy.confidenceLabel} {Math.round(extraction.confidence * 100)}%
+                        </span>
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm leading-relaxed text-ink">
                       {extraction.explanation || extraction.confirmation_note}
                     </p>
                     {extraction.confirmation_note && extraction.explanation ? (
-                      <p className="mt-3 border-t border-rule pt-3 text-xs text-ink-soft">
+                      <p className="mt-3 border-t border-hairline pt-3 text-xs leading-relaxed text-ink-muted">
                         {extraction.confirmation_note}
                       </p>
                     ) : null}
@@ -1438,26 +1671,37 @@ export function KalaKritiWorkspace({
                 </div>
 
                 {/* Right: Editable verification table */}
-                <div className="rounded-xl border border-rule bg-paper-card p-5 sm:p-6 lg:col-span-7">
+                <div className="feature-card p-5 sm:p-6 lg:col-span-7">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-rule text-xs text-ink-muted">
-                          <th className="pb-3 pr-3 font-medium">{verifyCopy.paramCol}</th>
-                          <th className="pb-3 px-3 font-medium">{verifyCopy.valueCol}</th>
-                          <th className="pb-3 pl-3 font-medium">{verifyCopy.sourceCol}</th>
+                        <tr className="border-b border-hairline">
+                          <th className="type-eyebrow pb-3 pr-3 text-ink-muted">{verifyCopy.paramCol}</th>
+                          <th className="type-eyebrow pb-3 px-3 text-ink-muted">{verifyCopy.valueCol}</th>
+                          <th className="type-eyebrow pb-3 pl-3 text-ink-muted">{verifyCopy.sourceCol}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-rule/70">
+                      <tbody className="divide-y divide-hairline">
                         <tr>
                           <td className="py-3.5 pr-3 font-medium text-ink">{verifyCopy.diagramTypeRow}</td>
-                          <td className="py-3.5 px-3 font-mono text-sm text-vector">
-                            {getArchetypeLabel(
-                              extraction.diagram_type as SupportedArchetype,
-                              extraction.parameters.circuit_topology
-                            )}
+                          <td className="py-3.5 px-3">
+                            <span className="inline-flex items-center gap-2 font-mono text-sm font-medium text-ink">
+                              <span
+                                className={`h-2 w-2 rounded-full shrink-0 ${archetypeDotClass(
+                                  extraction.diagram_type as SupportedArchetype,
+                                  extraction.parameters.circuit_topology
+                                )}`}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {getArchetypeLabel(
+                                  extraction.diagram_type as SupportedArchetype,
+                                  extraction.parameters.circuit_topology
+                                )}
+                              </span>
+                            </span>
                           </td>
-                          <td className="py-3.5 pl-3 text-xs text-ink-soft">
+                          <td className="py-3.5 pl-3 text-xs text-ink-muted">
                             {verifyCopy.provenance.readFromDiagram}
                           </td>
                         </tr>
@@ -1493,7 +1737,7 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={angleSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-angle">Angle (θ)</label>
                                 </td>
@@ -1508,7 +1752,7 @@ export function KalaKritiWorkspace({
                                       value={angleInput}
                                       onChange={(e) => setAngleInput(e.target.value)}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
                                     <span className="font-mono text-xs text-ink-muted">°</span>
                                   </div>
@@ -1518,7 +1762,7 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={massSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={massSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-mass">Mass (m)</label>
                                 </td>
@@ -1538,16 +1782,16 @@ export function KalaKritiWorkspace({
                                           setMassInput(e.target.value);
                                         }}
                                         placeholder={verifyCopy.placeholderNotWritten}
-                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                       <span className="font-mono text-xs text-ink-muted">kg</span>
                                     </div>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedUnitMass}
                                         onChange={(e) => setAssumedUnitMass(e.target.checked)}
-                                        className="h-4 w-4 accent-vector"
+                                        className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
                                       <span>Assume unit mass (m = 1 kg)</span>
                                     </label>
@@ -1558,7 +1802,7 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={frictionSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={frictionSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-friction">Friction coefficient (μ)</label>
                                 </td>
@@ -1577,14 +1821,14 @@ export function KalaKritiWorkspace({
                                         setFrictionInput(e.target.value);
                                       }}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedFrictionless}
                                         onChange={(e) => setAssumedFrictionless(e.target.checked)}
-                                        className="h-4 w-4 accent-vector"
+                                        className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
                                       <span>Assume frictionless (μ = 0)</span>
                                     </label>
@@ -1628,7 +1872,7 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={lengthSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={lengthSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-length">String length (L)</label>
                                 </td>
@@ -1643,7 +1887,7 @@ export function KalaKritiWorkspace({
                                       value={lengthInput}
                                       onChange={(e) => setLengthInput(e.target.value)}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
                                     <span className="font-mono text-xs text-ink-muted">m</span>
                                   </div>
@@ -1653,7 +1897,7 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={angleSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-pend-angle">Release angle (θ₀)</label>
                                 </td>
@@ -1668,7 +1912,7 @@ export function KalaKritiWorkspace({
                                       value={angleInput}
                                       onChange={(e) => setAngleInput(e.target.value)}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
                                     <span className="font-mono text-xs text-ink-muted">°</span>
                                   </div>
@@ -1678,7 +1922,7 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={massSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={massSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-pend-mass">Bob mass (m)</label>
                                 </td>
@@ -1698,16 +1942,16 @@ export function KalaKritiWorkspace({
                                           setMassInput(e.target.value);
                                         }}
                                         placeholder={verifyCopy.placeholderNotWritten}
-                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                       <span className="font-mono text-xs text-ink-muted">kg</span>
                                     </div>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedUnitMass}
                                         onChange={(e) => setAssumedUnitMass(e.target.checked)}
-                                        className="h-4 w-4 accent-vector"
+                                        className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
                                       <span>Assume unit mass (m = 1 kg)</span>
                                     </label>
@@ -1751,7 +1995,7 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={velocitySrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={velocitySrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-vel">Launch speed (v₀)</label>
                                 </td>
@@ -1766,7 +2010,7 @@ export function KalaKritiWorkspace({
                                       value={velocityInput}
                                       onChange={(e) => setVelocityInput(e.target.value)}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
                                     <span className="font-mono text-xs text-ink-muted">m/s</span>
                                   </div>
@@ -1776,7 +2020,7 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={angleSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-proj-angle">Launch angle (θ)</label>
                                 </td>
@@ -1791,7 +2035,7 @@ export function KalaKritiWorkspace({
                                       value={angleInput}
                                       onChange={(e) => setAngleInput(e.target.value)}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
                                     <span className="font-mono text-xs text-ink-muted">°</span>
                                   </div>
@@ -1801,7 +2045,7 @@ export function KalaKritiWorkspace({
                                 </td>
                               </tr>
 
-                              <tr className={heightSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={heightSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-height">Release height (h)</label>
                                 </td>
@@ -1821,16 +2065,16 @@ export function KalaKritiWorkspace({
                                           setHeightInput(e.target.value);
                                         }}
                                         placeholder={verifyCopy.placeholderNotWritten}
-                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector disabled:bg-paper disabled:text-ink-muted"
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                       <span className="font-mono text-xs text-ink-muted">m</span>
                                     </div>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedGroundLevel}
                                         onChange={(e) => setAssumedGroundLevel(e.target.checked)}
-                                        className="h-4 w-4 accent-vector"
+                                        className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
                                       <span>Assume ground level (h = 0)</span>
                                     </label>
@@ -1873,7 +2117,7 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={voltageSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={voltageSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-voltage">{verifyCopy.voltageLabel}</label>
                                 </td>
@@ -1888,7 +2132,7 @@ export function KalaKritiWorkspace({
                                       value={voltageInput}
                                       onChange={(e) => setVoltageInput(e.target.value)}
                                       placeholder={verifyCopy.placeholderNotWritten}
-                                      className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                     />
                                     <span className="font-mono text-xs text-ink-muted">V</span>
                                   </div>
@@ -1901,6 +2145,8 @@ export function KalaKritiWorkspace({
                               {isParallelExtraction ? (
                                 <>
                                   {branchResistanceInputs.map((inputVal, idx) => {
+                                    const isOptionalBulb =
+                                      verificationStatus.branchIsOptionalIndicator[idx] ?? false;
                                     const branchSrc = getFieldSourceDisplay({
                                       rawSource:
                                         extraction.field_sources.branch_resistances_ohm[idx] ?? 'missing',
@@ -1909,17 +2155,20 @@ export function KalaKritiWorkspace({
                                       inputValue: inputVal,
                                       isValid: verificationStatus.branchResistancesValid[idx] ?? false,
                                       invalidMessage: verifyCopy.invalidResistance,
+                                      optionalIndicator: isOptionalBulb,
                                       lang,
                                     });
                                     const inputId = `verify-branch-resistance-${idx + 1}`;
                                     return (
                                       <tr
                                         key={inputId}
-                                        className={branchSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}
+                                        className={branchSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}
                                       >
                                         <td className="py-3.5 pr-3 font-medium text-ink">
                                           <label htmlFor={inputId}>
-                                            {verifyCopy.branchResistanceLabel(idx + 1)}
+                                            {isOptionalBulb
+                                              ? verifyCopy.bulbBranchLabel(idx + 1)
+                                              : verifyCopy.branchResistanceLabel(idx + 1)}
                                           </label>
                                         </td>
                                         <td className="py-3.5 px-3">
@@ -1937,8 +2186,12 @@ export function KalaKritiWorkspace({
                                                   prev.map((v, i) => (i === idx ? nextVal : v))
                                                 );
                                               }}
-                                              placeholder={verifyCopy.placeholderNotWritten}
-                                              className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                              placeholder={
+                                                isOptionalBulb
+                                                  ? verifyCopy.placeholderOptionalUnknown
+                                                  : verifyCopy.placeholderNotWritten
+                                              }
+                                              className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                             />
                                             <span className="font-mono text-xs text-ink-muted">Ω</span>
                                           </div>
@@ -1953,7 +2206,7 @@ export function KalaKritiWorkspace({
                                   })}
                                 </>
                               ) : (
-                                <tr className={resistanceSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                                <tr className={resistanceSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                   <td className="py-3.5 pr-3 font-medium text-ink">
                                     <label htmlFor="verify-resistance">{verifyCopy.resistanceLabel}</label>
                                   </td>
@@ -1968,7 +2221,7 @@ export function KalaKritiWorkspace({
                                         value={resistanceInput}
                                         onChange={(e) => setResistanceInput(e.target.value)}
                                         placeholder={verifyCopy.placeholderNotWritten}
-                                        className="min-h-10 w-28 rounded-md border border-rule bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-vector"
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                       <span className="font-mono text-xs text-ink-muted">Ω</span>
                                     </div>
@@ -1979,13 +2232,13 @@ export function KalaKritiWorkspace({
                                 </tr>
                               )}
 
-                              <tr className={switchSrc.rowHighlighted ? 'bg-copper-tint/55' : ''}>
+                              <tr className={switchSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <span>{verifyCopy.switchLabel}</span>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div
-                                    className="inline-grid grid-cols-2 gap-1 rounded-lg border border-rule bg-paper p-1"
+                                    className="inline-grid grid-cols-2 gap-1 rounded-md border border-hairline bg-surface p-1"
                                     role="group"
                                     aria-label={verifyCopy.switchLabel}
                                   >
@@ -1993,10 +2246,10 @@ export function KalaKritiWorkspace({
                                       type="button"
                                       onClick={() => setSwitchClosedInput(false)}
                                       aria-pressed={switchClosedInput === false}
-                                      className={`min-h-9 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                                      className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                                         switchClosedInput === false
-                                          ? 'bg-vector text-paper-card'
-                                          : 'text-ink-soft hover:text-ink'
+                                          ? 'bg-primary text-on-primary'
+                                          : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
                                       }`}
                                     >
                                       {verifyCopy.switchOpen}
@@ -2005,10 +2258,10 @@ export function KalaKritiWorkspace({
                                       type="button"
                                       onClick={() => setSwitchClosedInput(true)}
                                       aria-pressed={switchClosedInput === true}
-                                      className={`min-h-9 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                                      className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                                         switchClosedInput === true
-                                          ? 'bg-vector text-paper-card'
-                                          : 'text-ink-soft hover:text-ink'
+                                          ? 'bg-primary text-on-primary'
+                                          : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
                                       }`}
                                     >
                                       {verifyCopy.switchClosed}
@@ -2026,8 +2279,8 @@ export function KalaKritiWorkspace({
                     </table>
                   </div>
 
-                  <div className="mt-6 flex flex-col items-stretch justify-between gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center">
-                    <p className="text-xs text-ink-soft">
+                  <div className="mt-6 flex flex-col items-stretch justify-between gap-3 border-t border-hairline pt-5 sm:flex-row sm:items-center">
+                    <p className="text-xs text-ink-muted">
                       {verificationStatus.canProceed
                         ? verifyCopy.footerReady
                         : verifyCopy.footerBlocked}
@@ -2036,7 +2289,7 @@ export function KalaKritiWorkspace({
                       type="button"
                       disabled={!verificationStatus.canProceed}
                       onClick={handleConfirmValues}
-                      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:cursor-not-allowed disabled:bg-ink-muted/50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                      className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
                     >
                       <span>{verifyCopy.confirmButton}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -2053,38 +2306,49 @@ export function KalaKritiWorkspace({
           <section className="space-y-6">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
               <div>
-                <p className="text-xs font-medium text-vector">
+                <span className="badge-pill">
                   Step 3 of 5 · Predict &amp; Simulate · {activeArchetypeLabel}
-                </p>
-                <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                </span>
+                <h1 className="type-heading-1 mt-3 text-ink">
                   Predict first, then explore the forces
                 </h1>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
                 {activeArchetype === 'inclined_plane' && simAssumedFrictionless ? (
-                  <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
-                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                     <span>Friction assumed to be 0</span>
                   </div>
                 ) : null}
                 {(activeArchetype === 'inclined_plane' || activeArchetype === 'simple_pendulum') &&
                 simAssumedUnitMass ? (
-                  <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
-                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                     <span>Mass assumed to be 1 kg</span>
                   </div>
                 ) : null}
                 {activeArchetype === 'projectile' && simAssumedGroundLevel ? (
-                  <div className="inline-flex items-center gap-2 rounded-lg border border-copper bg-copper-tint px-3.5 py-2 text-xs font-semibold text-copper-dark">
-                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                     <span>Height assumed to be 0 m</span>
                   </div>
                 ) : null}
+                {activeArchetype === 'electric_circuit' && isParallelCircuit && (() => {
+                  const enteredNums = simStudentEnteredBulbBranches
+                    .map((v, i) => (v && simBranchResistances[i] !== null ? i + 1 : 0))
+                    .filter((n) => n > 0);
+                  return enteredNums.length > 0 ? (
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
+                      <span>{circuitCopy.studentAssumedBulbBadge(enteredNums)}</span>
+                    </div>
+                  ) : null;
+                })()}
                 <button
                   type="button"
                   onClick={handleTryAnotherDiagram}
-                  className="min-h-10 text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-10 rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Try another diagram
                 </button>
@@ -2092,15 +2356,18 @@ export function KalaKritiWorkspace({
             </div>
 
             {/* Mandatory Prediction Gate before Play */}
-            <div className="rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
+            <div className="feature-card-elevated p-5 sm:p-6">
               <div>
-                <p className="font-mono text-xs font-medium text-copper">{predictionCopy.gateKicker}</p>
-                <h2 className="mt-1 font-display text-lg font-bold text-ink">
+                <p className="type-eyebrow inline-flex items-center gap-1.5 text-accent-orange-deep">
+                  <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
+                  <span>{predictionCopy.gateKicker}</span>
+                </p>
+                <h2 className="type-heading-3 mt-1.5 text-ink">
                   {activePredictionBundle.question}
                 </h2>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {activePredictionBundle.options.map((opt) => (
                   <button
                     key={opt.id}
@@ -2108,12 +2375,12 @@ export function KalaKritiWorkspace({
                     disabled={hasPlayedOnce}
                     onClick={() => setPrediction(opt.id)}
                     aria-pressed={prediction === opt.id}
-                    className={`min-h-12 rounded-lg border px-4 py-2.5 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-copper ${
+                    className={`min-h-12 rounded-md border px-4 py-3 text-left text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       prediction === opt.id
-                        ? 'border-vector bg-vector-tint text-ink'
+                        ? 'border-primary bg-primary-tint text-ink shadow-soft'
                         : hasPlayedOnce
-                          ? 'border-rule bg-paper text-ink-muted opacity-65'
-                          : 'border-rule bg-paper text-ink-soft hover:border-vector hover:text-ink'
+                          ? 'border-hairline bg-canvas-soft text-ink-faint opacity-75'
+                          : 'border-hairline bg-surface text-ink-secondary hover:border-primary/50 hover:text-ink'
                     } ${hasPlayedOnce ? 'cursor-default' : 'cursor-pointer'}`}
                   >
                     {opt.label}
@@ -2122,12 +2389,15 @@ export function KalaKritiWorkspace({
               </div>
 
               {isOutcomeRevealed && predictionVerdict ? (
-                <div className="mt-4 border-t border-rule pt-3.5">
-                  <p className="text-xs font-semibold leading-relaxed text-vector-dark">
-                    {predictionVerdict}
-                  </p>
+                <div className="mt-4 border-t border-hairline pt-4">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" aria-hidden="true" />
+                    <p className="text-xs font-semibold leading-relaxed text-ink">
+                      {predictionVerdict}
+                    </p>
+                  </div>
                   {paramsChanged ? (
-                    <p className="mt-1 text-xs font-medium text-copper-dark">
+                    <p className="mt-1.5 pl-6 text-xs font-medium text-accent-orange-deep">
                       {predictionCopy.paramsChangedNote}
                     </p>
                   ) : null}
@@ -2138,7 +2408,7 @@ export function KalaKritiWorkspace({
             {/* Live Simulation Stage + Controls */}
             <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
               <div className="lg:col-span-8">
-                <div className="overflow-hidden rounded-xl border border-rule bg-paper-card">
+                <div className="feature-card-elevated overflow-hidden">
                   {activeArchetype === 'electric_circuit' ? (
                     <CircuitCanvas
                       voltageV={simVoltage}
@@ -2150,6 +2420,7 @@ export function KalaKritiWorkspace({
                       lang={lang}
                       topology={isParallelCircuit ? 'parallel' : 'series'}
                       branchResistancesOhm={isParallelCircuit ? simBranchResistances : undefined}
+                      branchKinds={isParallelCircuit ? simBranchKinds : undefined}
                     />
                   ) : (
                     <MatterCanvas
@@ -2177,13 +2448,21 @@ export function KalaKritiWorkspace({
                     />
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-paper-card px-5 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface px-5 py-3.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={!prediction}
                         onClick={handleTogglePlay}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-vector px-4 py-2 text-xs font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:cursor-not-allowed disabled:bg-ink-muted/50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                        className={
+                          isOutcomeRevealed
+                            ? `btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0 ${
+                                isPlaying
+                                  ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
+                                  : ''
+                              }`
+                            : 'btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100'
+                        }
                       >
                         {isPlaying ? (
                           <>
@@ -2203,9 +2482,9 @@ export function KalaKritiWorkspace({
                       <button
                         type="button"
                         onClick={handleResetSim}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rule bg-paper px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-rule-strong whitespace-nowrap shrink-0 cursor-pointer"
+                        className="btn-utility min-h-11 px-3.5 py-2 text-xs shrink-0"
                       >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <RotateCcw className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                         <span>{predictionCopy.resetLabel}</span>
                       </button>
 
@@ -2213,10 +2492,10 @@ export function KalaKritiWorkspace({
                         type="button"
                         onClick={() => setSketchMode((v) => !v)}
                         aria-pressed={sketchMode}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`btn-utility min-h-11 px-3.5 py-2 text-xs shrink-0 ${
                           sketchMode
-                            ? 'border-copper bg-copper-tint text-copper-dark'
-                            : 'border-rule bg-paper text-ink-soft hover:text-ink'
+                            ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
+                            : 'text-ink-secondary hover:text-ink'
                         }`}
                       >
                         <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2229,10 +2508,10 @@ export function KalaKritiWorkspace({
                           disabled={!isOutcomeRevealed}
                           onClick={() => setShowVectors((v) => !v)}
                           aria-pressed={isOutcomeRevealed && showVectors}
-                          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`btn-utility min-h-11 px-3.5 py-2 text-xs shrink-0 ${
                             isOutcomeRevealed && showVectors
-                              ? 'border-vector bg-vector-tint text-vector-dark'
-                              : 'border-rule bg-paper text-ink-soft hover:text-ink'
+                              ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
+                              : 'text-ink-secondary hover:text-ink'
                           }`}
                         >
                           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2241,34 +2520,54 @@ export function KalaKritiWorkspace({
                       ) : null}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       {isOutcomeRevealed && activeArchetype === 'inclined_plane' ? (
                         <span
-                          className={`inline-flex items-center rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
                             inclineMetrics.isSliding
-                              ? 'border-copper/60 bg-copper-tint text-copper-dark'
-                              : 'border-vector/60 bg-vector-tint text-vector-dark'
+                              ? 'border-accent-orange/35 bg-tint-orange text-accent-orange-deep'
+                              : 'border-accent-green/35 bg-tint-green text-accent-green'
                           }`}
                         >
-                          {inclineMetrics.isSliding ? 'SLIDING' : 'STATIC'}
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              inclineMetrics.isSliding ? 'bg-accent-orange' : 'bg-accent-green'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{inclineMetrics.isSliding ? 'SLIDING' : 'STATIC'}</span>
                         </span>
                       ) : null}
 
                       {isOutcomeRevealed && activeArchetype === 'electric_circuit' ? (
                         <span
-                          className={`inline-flex items-center rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
                             !simSwitchClosed
-                              ? 'border-copper/60 bg-copper-tint text-copper-dark'
+                              ? 'border-accent-orange/35 bg-tint-orange text-accent-orange-deep'
                               : !isPlaying
-                                ? 'border-rule-strong bg-paper text-ink-soft'
-                                : 'border-vector/60 bg-vector-tint text-vector-dark'
+                                ? 'border-hairline bg-canvas-soft text-ink-secondary'
+                                : 'border-accent-green/35 bg-tint-green text-accent-green'
                           }`}
                         >
-                          {!simSwitchClosed
-                            ? circuitCopy.statusSwitchOpen
-                            : !isPlaying
-                              ? circuitCopy.statusPaused
-                              : circuitCopy.statusCurrentFlowing}
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              !simSwitchClosed
+                                ? 'bg-accent-orange'
+                                : !isPlaying
+                                  ? 'bg-ink-faint'
+                                  : 'bg-accent-green'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {!simSwitchClosed
+                              ? circuitCopy.statusSwitchOpen
+                              : !isPlaying
+                                ? circuitCopy.statusPaused
+                                : circuitMetrics.currentA === null
+                                  ? circuitCopy.statusFlowingUnknownTotals
+                                  : circuitCopy.statusCurrentFlowing}
+                          </span>
                         </span>
                       ) : null}
 
@@ -2279,7 +2578,11 @@ export function KalaKritiWorkspace({
                           setScreen('teachBack');
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                        className={
+                          isOutcomeRevealed
+                            ? 'btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0'
+                            : 'btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0'
+                        }
                       >
                         <span>Teach It Back</span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -2288,24 +2591,38 @@ export function KalaKritiWorkspace({
                   </div>
 
                   {/* Deterministic tabular readouts: confirmed params before Play, live outcomes after Play */}
-                  <div className="grid grid-cols-2 divide-x divide-y divide-rule border-t border-rule bg-paper sm:grid-cols-4 sm:divide-y-0">
-                    {(isOutcomeRevealed ? liveReadouts : confirmedParamReadouts).map((r) => (
-                      <div key={r.label} className="px-4 py-3">
-                        <p className="text-[11px] font-medium text-ink-muted">{r.label}</p>
-                        <p className="mt-0.5 font-mono text-sm font-medium tabular-nums text-ink">{r.value}</p>
-                      </div>
-                    ))}
+                  <div className="grid grid-cols-2 divide-x divide-y divide-hairline border-t border-hairline bg-canvas-soft sm:grid-cols-4 sm:divide-y-0">
+                    {(isOutcomeRevealed ? liveReadouts : confirmedParamReadouts).map((r) => {
+                      const isDenseParallelBranches =
+                        isOutcomeRevealed &&
+                        activeArchetype === 'electric_circuit' &&
+                        isParallelCircuit &&
+                        r.label === circuitCopy.branchCurrentsLabel &&
+                        circuitMetrics.branches.length >= 3;
+                      return (
+                        <div key={r.label} className="px-4 py-3">
+                          <p className="text-[11px] font-medium text-ink-muted">{r.label}</p>
+                          <p
+                            className={`mt-0.5 font-mono font-medium tabular-nums text-ink ${
+                              isDenseParallelBranches ? 'text-xs leading-snug' : 'text-sm'
+                            }`}
+                          >
+                            {r.value}
+                          </p>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
 
               {/* Right: Confirmed parameters (locked before Play) / Live parameter sliders (after Play) */}
-              <div className="rounded-xl border border-rule bg-paper-card p-5 space-y-5 lg:col-span-4">
+              <div className="feature-card p-6 space-y-5 lg:col-span-4">
                 <div>
-                  <h3 className="font-display text-base font-bold text-ink">
+                  <h3 className="type-title text-ink">
                     {isOutcomeRevealed ? 'Live parameters' : predictionCopy.confirmedParamsTitle}
                   </h3>
-                  <p className="mt-1 text-xs text-ink-muted">
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                     {isOutcomeRevealed
                       ? 'Adjust any slider to test your intuition — updates happen instantaneously as you explore.'
                       : predictionCopy.confirmedParamsHint}
@@ -2323,7 +2640,7 @@ export function KalaKritiWorkspace({
                           <label htmlFor="ws-angle" className="font-medium text-ink">
                             Slope angle (θ)
                           </label>
-                          <span className="font-mono tabular-nums text-copper">{simAngle}°</span>
+                          <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                         </div>
                         <input
                           id="ws-angle"
@@ -2343,7 +2660,7 @@ export function KalaKritiWorkspace({
                           <label htmlFor="ws-mass" className="font-medium text-ink">
                             Block mass (m)
                           </label>
-                          <span className="font-mono tabular-nums text-copper">{simMass.toFixed(1)} kg</span>
+                          <span className="font-mono font-medium tabular-nums text-primary">{simMass.toFixed(1)} kg</span>
                         </div>
                         <input
                           id="ws-mass"
@@ -2369,7 +2686,7 @@ export function KalaKritiWorkspace({
                           <label htmlFor="ws-mu" className="font-medium text-ink">
                             Kinetic friction (μₖ)
                           </label>
-                          <span className="font-mono tabular-nums text-copper">
+                          <span className="font-mono font-medium tabular-nums text-primary">
                             {(simAssumedFrictionless ? 0 : simFriction).toFixed(2)}
                           </span>
                         </div>
@@ -2402,7 +2719,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-len" className="font-medium text-ink">
                           String length (L)
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simLength.toFixed(1)} m</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simLength.toFixed(1)} m</span>
                       </div>
                       <input
                         id="ws-len"
@@ -2422,7 +2739,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-pangle" className="font-medium text-ink">
                           Release angle (θ₀)
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simAngle}°</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                       </div>
                       <input
                         id="ws-pangle"
@@ -2442,7 +2759,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-pmass" className="font-medium text-ink">
                           Bob mass (m)
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simMass.toFixed(1)} kg</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simMass.toFixed(1)} kg</span>
                       </div>
                       <input
                         id="ws-pmass"
@@ -2472,7 +2789,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-vel" className="font-medium text-ink">
                           Launch speed (v₀)
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simVelocity} m/s</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simVelocity} m/s</span>
                       </div>
                       <input
                         id="ws-vel"
@@ -2492,7 +2809,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-proj-angle" className="font-medium text-ink">
                           Launch angle (θ)
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simAngle}°</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                       </div>
                       <input
                         id="ws-proj-angle"
@@ -2512,7 +2829,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-height" className="font-medium text-ink">
                           Release height (h)
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simHeight} m</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simHeight} m</span>
                       </div>
                       <input
                         id="ws-height"
@@ -2542,7 +2859,7 @@ export function KalaKritiWorkspace({
                         <label htmlFor="ws-voltage" className="font-medium text-ink">
                           {circuitCopy.voltageSliderLabel}
                         </label>
-                        <span className="font-mono tabular-nums text-copper">{simVoltage} V</span>
+                        <span className="font-mono font-medium tabular-nums text-primary">{simVoltage} V</span>
                       </div>
                       <input
                         id="ws-voltage"
@@ -2560,16 +2877,103 @@ export function KalaKritiWorkspace({
                     {isParallelCircuit ? (
                       <>
                         {simBranchResistances.map((val, idx) => {
+                          const isBulbOnly = simBranchKinds[idx] === 'bulb_only';
+                          if (val === null) {
+                            const inputId = `ws-branch-optional-${idx + 1}`;
+                            const draft = optionalBulbDrafts[idx] ?? '';
+                            const parsedDraft = draft.trim() === '' ? NaN : Number(draft.trim());
+                            const draftValid =
+                              Number.isFinite(parsedDraft) &&
+                              parsedDraft >= 0.1 &&
+                              parsedDraft <= 1000;
+                            const applyDraft = () => {
+                              if (!draftValid) return;
+                              setSimBranchResistances((prev) =>
+                                prev.map((r, i) => (i === idx ? parsedDraft : r))
+                              );
+                              if (idx === 0) {
+                                setSimResistance(parsedDraft);
+                              }
+                              const matchesDiagramRead =
+                                extraction?.field_sources.branch_resistances_ohm[idx] ===
+                                  'read_from_diagram' &&
+                                extraction?.parameters.branch_resistances_ohm[idx] === parsedDraft;
+                              setSimStudentEnteredBulbBranches((prev) =>
+                                simBranchResistances.map((_, i) =>
+                                  i === idx ? !matchesDiagramRead : Boolean(prev[i])
+                                )
+                              );
+                              setOptionalBulbDrafts((prev) =>
+                                simBranchResistances.map((_, i) =>
+                                  i === idx ? String(parsedDraft) : (prev[i] ?? '')
+                                )
+                              );
+                            };
+                            return (
+                              <div key={`ws-branch-${idx + 1}`}>
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <label htmlFor={inputId} className="font-medium text-ink">
+                                    {verifyCopy.bulbBranchLabel(idx + 1)}
+                                  </label>
+                                  <span className="font-mono font-medium text-accent-orange-deep">
+                                    {circuitCopy.unknownValue}
+                                  </span>
+                                </div>
+                                <div className="mt-1.5 flex items-center gap-1.5">
+                                  <input
+                                    id={inputId}
+                                    type="number"
+                                    min={0.1}
+                                    max={1000}
+                                    step="any"
+                                    disabled={!isOutcomeRevealed}
+                                    value={draft}
+                                    onChange={(e) => {
+                                      const nextDraft = e.target.value;
+                                      setOptionalBulbDrafts((prev) =>
+                                        simBranchResistances.map((_, i) =>
+                                          i === idx ? nextDraft : (prev[i] ?? '')
+                                        )
+                                      );
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' && isOutcomeRevealed && draftValid) {
+                                        e.preventDefault();
+                                        applyDraft();
+                                      }
+                                    }}
+                                    placeholder={verifyCopy.placeholderOptionalUnknown}
+                                    className="notion-input min-h-9 min-w-0 flex-1 font-mono text-xs tabular-nums"
+                                  />
+                                  <span className="font-mono text-xs text-ink-muted shrink-0">Ω</span>
+                                  <button
+                                    type="button"
+                                    disabled={!isOutcomeRevealed || !draftValid}
+                                    onClick={applyDraft}
+                                    className="btn-utility min-h-9 px-3 py-1 text-xs shrink-0"
+                                  >
+                                    {circuitCopy.optionalBulbApply}
+                                  </button>
+                                </div>
+                                <p className="mt-1 text-[11px] leading-snug text-ink-muted">
+                                  {circuitCopy.optionalBulbInputHint}
+                                </p>
+                              </div>
+                            );
+                          }
+
                           const confirmedVal =
                             confirmedParams.branch_resistances_ohm?.[idx] ?? val;
                           const sliderId = `ws-branch-resistance-${idx + 1}`;
                           return (
-                            <div key={sliderId}>
+                            <div key={`ws-branch-${idx + 1}`}>
                               <div className="flex items-center justify-between text-xs">
                                 <label htmlFor={sliderId} className="font-medium text-ink">
                                   {circuitCopy.branchSliderLabel(idx + 1)}
                                 </label>
-                                <span className="font-mono tabular-nums text-copper">{val} Ω</span>
+                                <span className="font-mono font-medium tabular-nums text-primary">
+                                  {val} Ω
+                                </span>
                               </div>
                               <input
                                 id={sliderId}
@@ -2587,41 +2991,86 @@ export function KalaKritiWorkspace({
                                   if (idx === 0) {
                                     setSimResistance(next);
                                   }
+                                  if (isBulbOnly) {
+                                    const matchesDiagramRead =
+                                      extraction?.field_sources.branch_resistances_ohm[idx] ===
+                                        'read_from_diagram' &&
+                                      extraction?.parameters.branch_resistances_ohm[idx] === next;
+                                    setSimStudentEnteredBulbBranches((prev) =>
+                                      simBranchResistances.map((_, i) =>
+                                        i === idx ? !matchesDiagramRead : Boolean(prev[i])
+                                      )
+                                    );
+                                    setOptionalBulbDrafts((prev) =>
+                                      simBranchResistances.map((_, i) =>
+                                        i === idx ? String(next) : (prev[i] ?? '')
+                                      )
+                                    );
+                                  }
                                 }}
                                 className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
                               />
+                              {isBulbOnly ? (
+                                <div className="mt-0.5 flex justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={!isOutcomeRevealed}
+                                    onClick={() => {
+                                      setSimBranchResistances((prev) =>
+                                        prev.map((r, i) => (i === idx ? null : r))
+                                      );
+                                      setSimStudentEnteredBulbBranches((prev) =>
+                                        simBranchResistances.map((_, i) =>
+                                          i === idx ? false : Boolean(prev[i])
+                                        )
+                                      );
+                                      setOptionalBulbDrafts((prev) =>
+                                        simBranchResistances.map((_, i) =>
+                                          i === idx ? '' : (prev[i] ?? '')
+                                        )
+                                      );
+                                    }}
+                                    className="rounded-xs text-[11px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                  >
+                                    {circuitCopy.optionalBulbClear}
+                                  </button>
+                                </div>
+                              ) : null}
                             </div>
                           );
                         })}
                       </>
-                    ) : (
-                      <div>
-                        <div className="flex items-center justify-between text-xs">
-                          <label htmlFor="ws-resistance" className="font-medium text-ink">
-                            {circuitCopy.resistanceSliderLabel}
-                          </label>
-                          <span className="font-mono tabular-nums text-copper">{simResistance} Ω</span>
+                    ) : (() => {
+                      const confirmedR = confirmedParams.total_resistance_ohm ?? simResistance;
+                      return (
+                        <div>
+                          <div className="flex items-center justify-between text-xs">
+                            <label htmlFor="ws-resistance" className="font-medium text-ink">
+                              {circuitCopy.resistanceSliderLabel}
+                            </label>
+                            <span className="font-mono font-medium tabular-nums text-primary">{simResistance} Ω</span>
+                          </div>
+                          <input
+                            id="ws-resistance"
+                            type="range"
+                            disabled={!isOutcomeRevealed}
+                            min={Math.min(1, confirmedR)}
+                            max={Math.max(100, confirmedR)}
+                            step={sliderStep(confirmedR, 1, 0.1)}
+                            value={simResistance}
+                            onChange={(e) => setSimResistance(Number(e.target.value))}
+                            className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                          />
                         </div>
-                        <input
-                          id="ws-resistance"
-                          type="range"
-                          disabled={!isOutcomeRevealed}
-                          min={Math.min(1, confirmedParams.total_resistance_ohm)}
-                          max={Math.max(100, confirmedParams.total_resistance_ohm)}
-                          step={sliderStep(confirmedParams.total_resistance_ohm, 1, 0.1)}
-                          value={simResistance}
-                          onChange={(e) => setSimResistance(Number(e.target.value))}
-                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
-                        />
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     <div className="space-y-2 pt-1">
                       <span className="block text-xs font-medium text-ink">
                         {circuitCopy.circuitSwitchLabel}
                       </span>
                       <div
-                        className="grid grid-cols-2 gap-1 rounded-lg border border-rule bg-paper p-1"
+                        className="grid grid-cols-2 gap-1 rounded-md border border-hairline bg-canvas-soft p-1"
                         role="group"
                         aria-label={circuitCopy.circuitSwitchLabel}
                       >
@@ -2630,10 +3079,10 @@ export function KalaKritiWorkspace({
                           disabled={!isOutcomeRevealed}
                           onClick={() => setSimSwitchClosed(false)}
                           aria-pressed={!simSwitchClosed}
-                          className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                          className={`min-h-10 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             !simSwitchClosed
-                              ? 'bg-copper text-paper-card'
-                              : 'text-ink-soft hover:text-ink'
+                              ? 'bg-primary text-on-primary'
+                              : 'text-ink-secondary hover:bg-surface hover:text-ink'
                           }`}
                         >
                           {circuitCopy.switchOpen}
@@ -2643,10 +3092,10 @@ export function KalaKritiWorkspace({
                           disabled={!isOutcomeRevealed}
                           onClick={() => setSimSwitchClosed(true)}
                           aria-pressed={simSwitchClosed}
-                          className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                          className={`min-h-10 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             simSwitchClosed
-                              ? 'bg-vector text-paper-card'
-                              : 'text-ink-soft hover:text-ink'
+                              ? 'bg-primary text-on-primary'
+                              : 'text-ink-secondary hover:bg-surface hover:text-ink'
                           }`}
                         >
                           {circuitCopy.switchClosed}
@@ -2659,7 +3108,7 @@ export function KalaKritiWorkspace({
                   </div>
                 )}
 
-                <div className="border-t border-rule pt-4 text-xs leading-relaxed text-ink-soft">
+                <div className="border-t border-hairline pt-4 text-xs leading-relaxed text-ink-muted">
                   <p className="font-semibold text-ink">Ready to check your understanding?</p>
                   <p className="mt-1">
                     Click <span className="font-semibold text-ink">Teach It Back</span> to explain in your own words why
@@ -2702,7 +3151,7 @@ export function KalaKritiWorkspace({
                 : '';
 
           const renderTypedForm = (heading?: string) => (
-            <div className={heading ? 'mt-5 border-t border-rule pt-5' : ''}>
+            <div className={heading ? 'mt-5 border-t border-hairline pt-5' : ''}>
               {heading ? (
                 <p className="mb-2 text-xs font-semibold text-ink">{heading}</p>
               ) : null}
@@ -2713,11 +3162,11 @@ export function KalaKritiWorkspace({
                 value={explanationText}
                 onChange={(e) => setExplanationText(e.target.value)}
                 placeholder={teachBackPlaceholder}
-                className="w-full rounded-lg border border-rule bg-white p-3.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-vector"
+                className="notion-input w-full p-3.5 text-sm leading-relaxed"
               />
 
               {gradeError ? (
-                <p role="alert" className="mt-3 text-xs font-medium text-copper-dark">
+                <p role="alert" className="mt-3 text-xs font-medium text-accent-orange-deep">
                   {gradeError}
                 </p>
               ) : null}
@@ -2726,7 +3175,7 @@ export function KalaKritiWorkspace({
                 <button
                   type="button"
                   onClick={() => setScreen('simulate')}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 text-xs font-semibold text-ink-soft hover:text-ink cursor-pointer"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xs text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Back to Simulation</span>
@@ -2736,7 +3185,7 @@ export function KalaKritiWorkspace({
                   type="button"
                   disabled={grading}
                   onClick={() => void handleSubmitTeachBack()}
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-6 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                  className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
                 >
                   {grading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
                   <span>{grading ? 'Checking understanding…' : 'Submit Explanation'}</span>
@@ -2748,24 +3197,26 @@ export function KalaKritiWorkspace({
           return (
             <section className="mx-auto max-w-3xl space-y-6">
               <div>
-                <p className="text-xs font-medium text-copper">Step 4 of 5 · Teach It Back</p>
-                <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                <span className="badge-pill">Step 4 of 5 · Teach It Back</span>
+                <h1 className="type-heading-1 mt-3 text-ink">
                   Explain what happened in your own words
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+                <p className="type-body-sm mt-2.5 leading-relaxed text-ink-secondary">
                   Write or speak a short explanation in <span className="font-semibold text-ink">{language}</span>.
                   Grammar and accent are never graded — Gemini checks the physics ideas against your live simulation.
                 </p>
               </div>
 
               {/* Current simulation snapshot */}
-              <div className="rounded-xl border border-rule bg-paper-card px-5 py-4 text-xs text-ink-soft">
-                <span className="font-semibold text-ink">{activeArchetypeLabel}</span>
-                <span className="mx-2" aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums text-vector">{observedSummary}</span>
+              <div className="feature-card flex flex-col gap-1 px-5 py-3.5 text-xs text-ink-secondary">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-accent-teal shrink-0" aria-hidden="true" />
+                  <span className="font-semibold text-ink">{activeArchetypeLabel}</span>
+                </div>
+                <p className="font-mono leading-relaxed tabular-nums text-ink-secondary">{observedSummary}</p>
               </div>
 
-              <div className="rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
+              <div className="feature-card-elevated p-5 sm:p-6">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <label htmlFor="teach-back-input" className="text-xs font-semibold text-ink">
                     Your explanation ({language})
@@ -2774,7 +3225,7 @@ export function KalaKritiWorkspace({
                   <div
                     role="group"
                     aria-label="Teach-back input mode"
-                    className="inline-grid grid-cols-2 gap-1 rounded-lg border border-rule bg-paper p-1"
+                    className="inline-grid grid-cols-2 gap-1 rounded-md border border-hairline bg-canvas-soft p-1"
                   >
                     <button
                       type="button"
@@ -2783,10 +3234,10 @@ export function KalaKritiWorkspace({
                         setTeachBackMode('type');
                         setGradeError('');
                       }}
-                      className={`inline-flex min-h-9 items-center justify-center rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                      className={`inline-flex min-h-9 items-center justify-center rounded-sm px-3.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         teachBackMode === 'type'
-                          ? 'bg-ink text-paper-card'
-                          : 'text-ink-soft hover:text-ink'
+                          ? 'bg-surface font-semibold text-primary shadow-soft'
+                          : 'font-medium text-ink-secondary hover:text-ink'
                       }`}
                     >
                       {voiceCopy.typeTab}
@@ -2798,10 +3249,10 @@ export function KalaKritiWorkspace({
                         setTeachBackMode('speak');
                         setVoiceError('');
                       }}
-                      className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-copper ${
+                      className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         teachBackMode === 'speak'
-                          ? 'bg-ink text-paper-card'
-                          : 'text-ink-soft hover:text-ink'
+                          ? 'bg-surface font-semibold text-primary shadow-soft'
+                          : 'font-medium text-ink-secondary hover:text-ink'
                       }`}
                     >
                       <Mic className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2814,8 +3265,8 @@ export function KalaKritiWorkspace({
                   renderTypedForm()
                 ) : (
                   <div className="space-y-4">
-                    <p className="flex items-start gap-2 rounded-lg border border-rule bg-paper px-3.5 py-2.5 text-xs leading-relaxed text-ink-soft">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-vector" aria-hidden="true" />
+                    <p className="flex items-start gap-2 rounded-md border border-hairline bg-canvas-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink-secondary">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
                       <span>{voiceCopy.privacyLine}</span>
                     </p>
 
@@ -2823,18 +3274,18 @@ export function KalaKritiWorkspace({
                       <div className="space-y-3">
                         <div
                           role="alert"
-                          className="flex items-start gap-2.5 rounded-lg border border-copper/50 bg-copper-tint px-4 py-3 text-xs leading-relaxed text-copper-dark"
+                          className="flex items-start gap-2.5 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs leading-relaxed text-accent-orange-deep"
                         >
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent-orange" aria-hidden="true" />
                           <div className="space-y-2">
                             <p className="font-medium">{voiceBlockMessage}</p>
                             {effectiveVoiceBlock !== 'unsupported' ? (
                               <button
                                 type="button"
                                 onClick={() => void handleStartRecording()}
-                                className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-copper/50 bg-paper-card px-3 py-1 text-xs font-semibold text-copper-dark hover:bg-paper cursor-pointer"
+                                className="btn-utility min-h-9 px-3 py-1 text-xs"
                               >
-                                <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                                <Mic className="h-3.5 w-3.5 text-ink-secondary" aria-hidden="true" />
                                 <span>{voiceCopy.tryMicAgain}</span>
                               </button>
                             ) : null}
@@ -2845,16 +3296,20 @@ export function KalaKritiWorkspace({
                       </div>
                     ) : (
                       <>
-                        <div className="rounded-xl border border-rule bg-paper p-5">
+                        <div className="rounded-lg border border-hairline bg-canvas-soft p-5">
                           <div className="flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3.5">
                               {voiceState === 'recording' ? (
                                 <button
                                   type="button"
                                   onClick={() => handleStopRecording(false)}
-                                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-copper px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-copper-dark whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                                  className="inline-flex min-h-12 items-center gap-2 rounded-full border border-accent-orange bg-surface px-5 py-2.5 text-sm font-semibold text-accent-orange-deep shadow-soft transition-colors hover:bg-tint-orange whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                 >
-                                  <Square className="h-4 w-4 fill-current" aria-hidden="true" />
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full bg-accent-orange animate-pulse shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                                   <span>{voiceCopy.stopRecording}</span>
                                 </button>
                               ) : voiceState === 'recorded' ? (
@@ -2862,9 +3317,9 @@ export function KalaKritiWorkspace({
                                   type="button"
                                   disabled={grading}
                                   onClick={() => void handleStartRecording()}
-                                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-rule-strong bg-paper-card px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-copper hover:text-copper-dark disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                                  className="btn-utility min-h-12 px-4 py-2.5 text-sm shrink-0"
                                 >
-                                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                                  <RotateCcw className="h-4 w-4 text-ink-muted" aria-hidden="true" />
                                   <span>{voiceCopy.reRecord}</span>
                                 </button>
                               ) : (
@@ -2872,7 +3327,7 @@ export function KalaKritiWorkspace({
                                   type="button"
                                   disabled={grading}
                                   onClick={() => void handleStartRecording()}
-                                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-ink px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-copper disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                                  className="btn-primary min-h-12 px-5 py-2.5 text-sm shrink-0"
                                 >
                                   <Mic className="h-4 w-4" aria-hidden="true" />
                                   <span>{voiceCopy.startRecording}</span>
@@ -2891,8 +3346,8 @@ export function KalaKritiWorkspace({
                           </div>
 
                           {voiceState === 'recorded' && audioPreviewUrl ? (
-                            <div className="mt-4 border-t border-rule pt-4">
-                              <p className="mb-2 text-xs font-medium text-ink-soft">
+                            <div className="mt-4 border-t border-hairline pt-4">
+                              <p className="mb-2 text-xs font-medium text-ink-secondary">
                                 {voiceCopy.previewLabel} ({formatRecordingTime(recordedDurationSec)})
                               </p>
                               <audio controls src={audioPreviewUrl} className="w-full" />
@@ -2901,13 +3356,13 @@ export function KalaKritiWorkspace({
                         </div>
 
                         {voiceNoticeMessage ? (
-                          <p className="text-xs font-medium text-ink-soft">{voiceNoticeMessage}</p>
+                          <p className="text-xs font-medium text-ink-secondary">{voiceNoticeMessage}</p>
                         ) : null}
 
                         {voiceError ? (
                           <div
                             role="alert"
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-copper/50 bg-copper-tint px-4 py-3 text-xs font-medium text-copper-dark"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs font-medium text-accent-orange-deep"
                           >
                             <span>{voiceError}</span>
                             <button
@@ -2916,7 +3371,7 @@ export function KalaKritiWorkspace({
                                 setTeachBackMode('type');
                                 setGradeError('');
                               }}
-                              className="underline underline-offset-4 hover:text-ink cursor-pointer"
+                              className="font-semibold text-primary hover:underline underline-offset-4 cursor-pointer"
                             >
                               {voiceCopy.switchToType}
                             </button>
@@ -2927,7 +3382,7 @@ export function KalaKritiWorkspace({
                           <button
                             type="button"
                             onClick={() => setScreen('simulate')}
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 text-xs font-semibold text-ink-soft hover:text-ink cursor-pointer"
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xs text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
                             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Back to Simulation</span>
@@ -2942,7 +3397,7 @@ export function KalaKritiWorkspace({
                               recordedDurationSec < MIN_RECORDING_SECONDS
                             }
                             onClick={() => void handleSubmitVoiceTeachBack()}
-                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-6 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                            className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
                           >
                             {grading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
                             <span>
@@ -2968,16 +3423,20 @@ export function KalaKritiWorkspace({
             return (
               <section className="mx-auto max-w-3xl space-y-6">
                 <div>
-                  <p className="text-xs font-medium text-ink-muted">Step 5 of 5 · Understanding Check</p>
-                  <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                  <span className="badge-pill">Step 5 of 5 · Understanding Check</span>
+                  <h1
+                    className={`type-heading-1 mt-3 text-ink ${
+                      lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
+                    }`}
+                  >
                     {voiceCopy.inconclusiveTitle}
                   </h1>
                 </div>
 
-                <div className="space-y-5 rounded-xl border border-rule-strong bg-paper-card p-6">
+                <div className="feature-card-elevated space-y-5 p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-rule-strong bg-paper px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-soft">
-                      <AlertTriangle className="h-3.5 w-3.5 text-copper" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1 text-xs font-semibold text-accent-orange-deep">
+                      <AlertTriangle className="h-3.5 w-3.5 text-accent-orange" aria-hidden="true" />
                       <span>{voiceCopy.inconclusiveBadge}</span>
                     </span>
                     <span className="text-xs text-ink-muted">
@@ -2985,9 +3444,9 @@ export function KalaKritiWorkspace({
                     </span>
                   </div>
 
-                  <div className="rounded-lg border border-rule bg-paper px-4 py-3">
-                    <p className="font-mono text-xs font-semibold text-ink-muted">{voiceCopy.weHeardLabel}</p>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+                  <div className="rounded-md border border-hairline bg-canvas-soft px-4 py-3.5">
+                    <p className="type-eyebrow text-ink-muted">{voiceCopy.weHeardLabel}</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                       {teachBackResult.transcript?.trim()
                         ? teachBackResult.transcript
                         : voiceCopy.inconclusiveNoSpeech}
@@ -3006,7 +3465,7 @@ export function KalaKritiWorkspace({
                           setScreen('teachBack');
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-ink px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-copper whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                        className="btn-primary min-h-12 px-5 py-2.5 text-sm shrink-0"
                       >
                         <Mic className="h-4 w-4" aria-hidden="true" />
                         <span>{voiceCopy.recordAgain}</span>
@@ -3015,9 +3474,9 @@ export function KalaKritiWorkspace({
                       <button
                         type="button"
                         onClick={handleEditTranscriptAndRecheck}
-                        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-rule-strong bg-paper px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-vector whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                        className="btn-secondary min-h-12 px-5 py-2.5 text-sm shrink-0"
                       >
-                        <PenTool className="h-4 w-4 text-vector" aria-hidden="true" />
+                        <PenTool className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
                         <span>
                           {teachBackResult.transcript?.trim()
                             ? voiceCopy.editTranscriptAndRecheck
@@ -3029,7 +3488,7 @@ export function KalaKritiWorkspace({
                     <button
                       type="button"
                       onClick={handleTryAnotherDiagram}
-                      className="inline-flex min-h-11 items-center justify-center text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
+                      className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       Try another diagram
                     </button>
@@ -3039,29 +3498,31 @@ export function KalaKritiWorkspace({
             );
           }
 
+          const coveredCount = Math.max(0, Math.min(3, teachBackResult.rubric_coverage ?? 0));
+
           return (
             <section className="mx-auto max-w-3xl space-y-6">
               <div>
-                <p className="text-xs font-medium text-vector">Step 5 of 5 · Understanding Check</p>
-                <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">
+                <span className="badge-pill">Step 5 of 5 · Understanding Check</span>
+                <h1 className="type-heading-1 mt-3 text-ink">
                   Understanding Check
                 </h1>
               </div>
 
               {isVoiceResult ? (
-                <div className="space-y-3 rounded-xl border border-rule bg-paper-card p-5">
+                <div className="feature-card space-y-3 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-mono text-xs font-semibold text-ink-muted">
+                    <p className="type-eyebrow text-ink-muted">
                       {voiceCopy.weHeardLabel}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       {teachBackResult.detected_language ? (
-                        <span className="rounded-md border border-rule bg-paper px-2 py-0.5 font-mono text-[11px] text-ink-soft">
+                        <span className="rounded-full border border-hairline bg-canvas-soft px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
                           {voiceCopy.detectedLanguageLabels[teachBackResult.detected_language]}
                         </span>
                       ) : null}
                       {teachBackResult.audio_clarity === 'partial' ? (
-                        <span className="rounded-md border border-copper/50 bg-copper-tint px-2 py-0.5 text-[11px] font-medium text-copper-dark">
+                        <span className="rounded-full border border-accent-orange/35 bg-tint-orange px-2.5 py-0.5 text-[11px] font-semibold text-accent-orange-deep">
                           {voiceCopy.partialClarityBadge}
                         </span>
                       ) : null}
@@ -3072,59 +3533,90 @@ export function KalaKritiWorkspace({
                     <button
                       type="button"
                       onClick={handleEditTranscriptAndRecheck}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-rule-strong bg-paper px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-vector cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                      className="btn-utility min-h-10 text-xs"
                     >
-                      <PenTool className="h-3.5 w-3.5 text-vector" aria-hidden="true" />
+                      <PenTool className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                       <span>{voiceCopy.editTranscriptAndRecheck}</span>
                     </button>
                   </div>
                 </div>
               ) : null}
 
-              {/* Rubric Coverage Summary Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-ink px-6 py-4 text-paper-card">
-                <div>
-                  <p className="font-mono text-xs text-[#e09f74]">Rubric coverage</p>
-                  <p className="mt-1 font-display text-xl font-bold tabular-nums">
-                    {teachBackResult.rubric_coverage ?? 0} of 3 principles
-                  </p>
+              {/* Rubric Coverage Summary Card (Light Notion daylight card) */}
+              <div className="feature-card-elevated px-6 py-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="type-eyebrow text-ink-muted">Rubric coverage</p>
+                    <p className="type-heading-2 mt-1 tabular-nums text-ink">
+                      {teachBackResult.rubric_coverage ?? 0} of 3 principles
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-canvas-soft px-3 py-1 text-xs font-medium text-ink-secondary">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${archetypeDotClass(
+                        activeArchetype,
+                        isParallelCircuit ? 'parallel' : 'series'
+                      )}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {activeArchetypeLabel} · {language}
+                    </span>
+                  </span>
                 </div>
-                <p className="text-xs text-paper-card/80">
-                  {activeArchetypeLabel} · {language}
-                </p>
+                <div
+                  className="mt-4 grid grid-cols-3 gap-2"
+                  role="img"
+                  aria-label={`${coveredCount} of 3 rubric principles covered`}
+                >
+                  {[0, 1, 2].map((seg) => (
+                    <div
+                      key={seg}
+                      className={`h-2 rounded-full transition-colors ${
+                        seg < coveredCount ? 'bg-accent-green' : 'bg-hairline'
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
 
               {/* Two side-by-side outcome cards */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <article className="rounded-xl border border-vector/50 bg-vector-tint p-5">
-                  <p className="font-mono text-xs font-semibold text-vector-dark">One thing you got right</p>
-                  <p className="mt-2 text-sm leading-relaxed text-ink">
+                <article className="feature-card border-t-[3px] border-t-accent-green p-5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
+                    <span>One thing you got right</span>
+                  </span>
+                  <p className="mt-3 text-sm leading-relaxed text-ink">
                     {teachBackResult.correct_point ?? 'You shared your observation of the physics simulation.'}
                   </p>
                 </article>
 
-                <article className="rounded-xl border border-copper/50 bg-copper-tint p-5">
-                  <p className="font-mono text-xs font-semibold text-copper-dark">Biggest misconception</p>
-                  <p className="mt-2 text-sm leading-relaxed text-ink">
+                <article className="feature-card border-t-[3px] border-t-accent-orange p-5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-0.5 text-xs font-semibold text-accent-orange-deep">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
+                    <span>Biggest misconception</span>
+                  </span>
+                  <p className="mt-3 text-sm leading-relaxed text-ink">
                     {teachBackResult.misconception ?? 'No major misconception found'}
                   </p>
                 </article>
               </div>
 
               {/* Detailed feedback, principles demonstrated, and follow-up experiment */}
-              <div className="space-y-5 rounded-xl border border-rule bg-paper-card p-5 sm:p-6">
+              <div className="feature-card space-y-5 p-5 sm:p-6">
                 <div>
-                  <p className="text-xs font-semibold text-ink-muted">Feedback</p>
+                  <p className="type-eyebrow text-ink-muted">Feedback</p>
                   <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
                 </div>
 
                 {teachBackResult.principles_met.length > 0 ? (
-                  <div className="border-t border-rule pt-4">
-                    <p className="text-xs font-semibold text-ink-muted">Principles demonstrated</p>
-                    <ul className="mt-2 space-y-1.5 text-sm text-ink">
+                  <div className="border-t border-hairline pt-4">
+                    <p className="type-eyebrow text-ink-muted">Principles demonstrated</p>
+                    <ul className="mt-2.5 space-y-2 text-sm text-ink">
                       {teachBackResult.principles_met.map((p) => (
-                        <li key={p} className="flex items-start gap-2">
-                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-vector" aria-hidden="true" />
+                        <li key={p} className="flex items-start gap-2.5">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" aria-hidden="true" />
                           <span>{p}</span>
                         </li>
                       ))}
@@ -3132,9 +3624,11 @@ export function KalaKritiWorkspace({
                   </div>
                 ) : null}
 
-                <div className="rounded-lg border border-rule bg-paper p-4">
-                  <p className="font-mono text-xs font-semibold text-copper-dark">Follow-up question</p>
-                  <p className="mt-1.5 text-sm font-medium text-ink">{teachBackResult.follow_up_question}</p>
+                <div className="rounded-md border border-hairline bg-canvas-soft p-4">
+                  <p className="type-eyebrow text-primary">Follow-up question</p>
+                  <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink">
+                    {teachBackResult.follow_up_question}
+                  </p>
                 </div>
 
                 <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
@@ -3144,7 +3638,7 @@ export function KalaKritiWorkspace({
                       setScreen('simulate');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-vector px-5 py-2.5 text-sm font-semibold text-paper-card transition-colors hover:bg-vector-dark whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     <span>Change a slider &amp; try again</span>
@@ -3153,7 +3647,7 @@ export function KalaKritiWorkspace({
                   <button
                     type="button"
                     onClick={handleTryAnotherDiagram}
-                    className="inline-flex min-h-11 items-center justify-center text-xs font-semibold text-ink-soft underline underline-offset-4 hover:text-ink cursor-pointer"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     Try another diagram
                   </button>

@@ -25,6 +25,8 @@ export type FieldSource = 'read_from_diagram' | 'missing' | 'unclear';
 
 export type CircuitTopology = 'series' | 'parallel';
 
+export type ParallelBranchKind = 'resistor' | 'bulb_only' | 'resistor_and_bulb';
+
 export const MAX_PARALLEL_BRANCHES = 5;
 
 export interface ExtractedParameters {
@@ -40,6 +42,7 @@ export interface ExtractedParameters {
   switch_closed: boolean | null;
   circuit_topology: CircuitTopology | null;
   branch_resistances_ohm: Array<number | null>;
+  branch_kinds?: ParallelBranchKind[];
 }
 
 export interface ExtractionFieldSources {
@@ -97,10 +100,12 @@ export interface ConfirmedProjectileParams {
 export interface ConfirmedCircuitParams {
   diagram_type: 'electric_circuit';
   battery_voltage_v: number;
-  total_resistance_ohm: number;
+  total_resistance_ohm: number | null;
   switch_closed: boolean;
   circuit_topology?: CircuitTopology;
-  branch_resistances_ohm?: number[];
+  branch_resistances_ohm?: Array<number | null>;
+  branch_kinds?: ParallelBranchKind[];
+  student_entered_bulb_branches?: boolean[];
 }
 
 export type ConfirmedParameters =

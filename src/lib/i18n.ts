@@ -1,4 +1,4 @@
-import type { ArchetypeId } from './physics';
+import type { SandboxArchetypeId } from './physics';
 
 export type Lang = 'en' | 'mr' | 'hi';
 
@@ -31,7 +31,7 @@ export interface CopyBundle {
   verifyHint: string;
   offlineBadge: string;
   archetypes: Record<
-    ArchetypeId,
+    SandboxArchetypeId,
     {
       name: string;
       paramsLine: string;
@@ -84,10 +84,10 @@ export const COPY: Record<Lang, CopyBundle> = {
       { num: '02', title: 'Experiment', desc: 'Tune real physics parameters with live force vectors' },
       { num: '03', title: 'Explain', desc: 'Teach it back in your language and surface misconceptions' },
     ],
-    sandboxKicker: 'Interactive Matter.js sandbox',
+    sandboxKicker: 'Interactive physics sandbox',
     sandboxTitle: 'From pencil sketch to live physics',
     sandboxSub:
-      'Switch between the three MVP mechanics archetypes. Toggle the notebook overlay to inspect how parsed geometry maps to real Matter.js bodies and unit-tested TypeScript equations.',
+      'Switch between the four MVP physics archetypes. Toggle the notebook overlay to inspect how parsed geometry maps to deterministic Matter.js mechanics, SVG circuits, and unit-tested TypeScript equations.',
     sketchModeLabel: 'Notebook sketch',
     vectorsLabel: 'Force vectors',
     playLabel: 'Play',
@@ -127,6 +127,17 @@ export const COPY: Record<Lang, CopyBundle> = {
           { id: 'correct', text: 'Vertical speed is zero, horizontal speed stays constant, and gravity keeps pulling down.' },
           { id: 'partial', text: 'Total velocity becomes zero for a moment at the top of the path.' },
           { id: 'misconception', text: 'Gravity temporarily turns off at the apex before pulling it back.' },
+        ],
+      },
+      circuit: {
+        name: 'Electric circuit',
+        paramsLine: 'voltage · resistance · switch',
+        formula: 'I = V / R,   P = V × I',
+        checkPrompt: 'With the switch closed, what happens to current and bulb brightness when you double the resistance?',
+        options: [
+          { id: 'correct', text: 'By I = V / R, current and power both halve so the bulb dims, while the same current flows everywhere in series.' },
+          { id: 'partial', text: 'Current drops after passing through the resistor and bulb because they use up some of the current.' },
+          { id: 'misconception', text: 'The battery always sends the same current regardless of resistance, so brightness stays unchanged.' },
         ],
       },
     },
@@ -222,10 +233,10 @@ export const COPY: Record<Lang, CopyBundle> = {
       { num: '02', title: 'प्रयोग करा', desc: 'खरी भौतिक मूल्ये बदलून बल बाण थेट पहा' },
       { num: '03', title: 'समजावून सांगा', desc: 'स्वतःच्या भाषेत समजावा आणि गैरसमज शोधून काढा' },
     ],
-    sandboxKicker: 'थेट Matter.js प्रयोगशाळा',
+    sandboxKicker: 'थेट भौतिकशास्त्र प्रयोगशाळा',
     sandboxTitle: 'पेन्सिलच्या आकृतीपासून जिवंत प्रयोगापर्यंत',
     sandboxSub:
-      'तीनही MVP प्रकारांपैकी कोणताही निवडा. ‘वहीतील आकृती’ बटण दाबून हाताने काढलेल्या रेषा खऱ्या Matter.js गतीशी कशा जोडल्या जातात ते पहा.',
+      'चारही MVP प्रकारांपैकी कोणताही निवडा. ‘वहीतील आकृती’ बटण दाबून हाताने काढलेल्या रेषा खऱ्या Matter.js गती, SVG विद्युत परिपथ आणि अचूक समीकरणांशी कशा जोडल्या जातात ते पहा.',
     sketchModeLabel: 'वहीतील आकृती',
     vectorsLabel: 'बल बाण',
     playLabel: 'सुरू करा',
@@ -265,6 +276,17 @@ export const COPY: Record<Lang, CopyBundle> = {
           { id: 'correct', text: 'उभा वेग शून्य होतो, आडवा वेग स्थिर राहतो आणि गुरुत्व खाली ओढत राहते.' },
           { id: 'partial', text: 'सर्वोच्च बिंदूवर एकूण वेग क्षणभर शून्य होतो.' },
           { id: 'misconception', text: 'सर्वोच्च बिंदूवर गुरुत्वाकर्षण काही काळ बंद होते.' },
+        ],
+      },
+      circuit: {
+        name: 'विद्युत परिपथ',
+        paramsLine: 'व्होल्टेज · रोध · स्विच',
+        formula: 'I = V / R,   P = V × I',
+        checkPrompt: 'स्विच बंद असताना रोध दुप्पट केल्यास विद्युत प्रवाह आणि बल्बच्या प्रकाशाचे काय होते?',
+        options: [
+          { id: 'correct', text: 'I = V / R नुसार विद्युत प्रवाह आणि शक्ती निम्मी होते म्हणून बल्ब मंद होतो, आणि श्रेणी परिपथात सर्वत्र सारखाच प्रवाह वाहतो.' },
+          { id: 'partial', text: 'रोधक आणि बल्ब विद्युत प्रवाह वापरून संपवत असल्याने त्यांच्यानंतर प्रवाह कमी होतो.' },
+          { id: 'misconception', text: 'रोध कितीही असला तरी बॅटरी नेहमी सारखाच प्रवाह पाठवते, म्हणून प्रकाश बदलत नाही.' },
         ],
       },
     },
@@ -360,10 +382,10 @@ export const COPY: Record<Lang, CopyBundle> = {
       { num: '02', title: 'प्रयोग करें', desc: 'असली पैरामीटर बदलकर बल सदिश लाइव देखें' },
       { num: '03', title: 'समझाएं', desc: 'अपनी भाषा में समझाकर भ्रम पहचानें' },
     ],
-    sandboxKicker: 'इंटरैक्टिव Matter.js सैंडबॉक्स',
+    sandboxKicker: 'इंटरैक्टिव भौतिकी सैंडबॉक्स',
     sandboxTitle: 'पेंसिल स्केच से लाइव भौतिकी तक',
     sandboxSub:
-      'तीनों MVP मॉडल में से कोई चुनें। ‘कॉपी स्केच’ टॉगल करके देखें कि हाथ की रेखाएं वास्तविक Matter.js गति और सटीक समीकरणों से कैसे जुड़ती हैं।',
+      'चारों MVP मॉडल में से कोई चुनें। ‘कॉपी स्केच’ टॉगल करके देखें कि हाथ की रेखाएं वास्तविक Matter.js गति, SVG विद्युत परिपथ और सटीक समीकरणों से कैसे जुड़ती हैं।',
     sketchModeLabel: 'कॉपी स्केच',
     vectorsLabel: 'बल सदिश',
     playLabel: 'चलाएं',
@@ -403,6 +425,17 @@ export const COPY: Record<Lang, CopyBundle> = {
           { id: 'correct', text: 'ऊर्ध्वाधर वेग शून्य होता है, क्षैतिज वेग स्थिर रहता है और गुरुत्व नीचे खींचता रहता है।' },
           { id: 'partial', text: 'शीर्ष बिंदु पर कुल वेग पल भर के लिए शून्य हो जाता है।' },
           { id: 'misconception', text: 'शीर्ष पर गुरुत्व कुछ क्षण के लिए बंद हो जाता है।' },
+        ],
+      },
+      circuit: {
+        name: 'विद्युत परिपथ',
+        paramsLine: 'वोल्टेज · प्रतिरोध · स्विच',
+        formula: 'I = V / R,   P = V × I',
+        checkPrompt: 'स्विच बंद होने पर यदि आप प्रतिरोध दोगुना कर दें, तो धारा और बल्ब की चमक पर क्या असर होता है?',
+        options: [
+          { id: 'correct', text: 'I = V / R से धारा और शक्ति दोनों आधी हो जाती हैं इसलिए बल्ब धीमा हो जाता है, और श्रेणी परिपथ में हर जगह समान धारा बहती है।' },
+          { id: 'partial', text: 'प्रतिरोधक और बल्ब धारा को खर्च कर देते हैं, इसलिए उनके बाद धारा कम हो जाती है।' },
+          { id: 'misconception', text: 'प्रतिरोध चाहे जो हो, बैटरी हमेशा एक ही धारा भेजती है, इसलिए चमक नहीं बदलती।' },
         ],
       },
     },
@@ -507,15 +540,19 @@ export interface VerifyLocaleCopy {
     unclearConfirm: string;
   };
   placeholderNotWritten: string;
+  placeholderOptionalUnknown: string;
   footerReady: string;
   footerBlocked: string;
   confirmButton: string;
   assumedFrictionlessLabel: string;
   assumedUnitMassLabel: string;
   assumedGroundLevelLabel: string;
+  indicatorBulbUnknownSource: string;
+  studentEnteredBulbSource: string;
   voltageLabel: string;
   resistanceLabel: string;
   branchResistanceLabel: (n: number) => string;
+  bulbBranchLabel: (n: number) => string;
   switchLabel: string;
   switchOpen: string;
   switchClosed: string;
@@ -559,15 +596,23 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       unclearConfirm: 'Unclear — please confirm',
     },
     placeholderNotWritten: 'Not written',
+<<<<<<< HEAD
     footerReady: 'All required values confirmed. You can tweak sliders and replay freely once the simulation opens.',
+=======
+    placeholderOptionalUnknown: 'Unknown (optional)',
+    footerReady: 'All required values confirmed. Zero AI calls are used during simulation.',
+>>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
     footerBlocked: 'Confirm every highlighted value before opening the simulation.',
     confirmButton: 'Confirm & Open Simulation',
     assumedFrictionlessLabel: 'Assumed frictionless by student',
     assumedUnitMassLabel: 'Assumed unit mass by student',
     assumedGroundLevelLabel: 'Assumed ground level by student',
+    indicatorBulbUnknownSource: 'Indicator bulb — resistance unknown (optional)',
+    studentEnteredBulbSource: 'Entered / assumed by student',
     voltageLabel: 'Battery voltage (V)',
     resistanceLabel: 'Total resistance (R)',
     branchResistanceLabel: (n) => `Branch ${n} resistance (${branchR(n)})`,
+    bulbBranchLabel: (n) => `Branch ${n} bulb (${branchR(n)}, optional)`,
     switchLabel: 'Switch state',
     switchOpen: 'Open',
     switchClosed: 'Closed',
@@ -606,15 +651,23 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       unclearConfirm: 'अस्पष्ट — कृपया खात्री करा',
     },
     placeholderNotWritten: 'लिहिलेले नाही',
+<<<<<<< HEAD
     footerReady: 'सर्व आवश्यक मूल्यांची खात्री झाली आहे. सिम्युलेशन सुरू झाल्यावर तुम्ही स्लायडर्स बदलून हवे तितके वेळा प्रयोग करू शकता.',
+=======
+    placeholderOptionalUnknown: 'अज्ञात (ऐच्छिक)',
+    footerReady: 'सर्व आवश्यक मूल्यांची खात्री झाली आहे. सिम्युलेशनदरम्यान शून्य AI कॉल्स वापरले जातात.',
+>>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
     footerBlocked: 'सिम्युलेशन उघडण्यापूर्वी हायलाइट केलेल्या प्रत्येक मूल्याची खात्री करा.',
     confirmButton: 'खात्री करा व सिम्युलेशन उघडा',
     assumedFrictionlessLabel: 'विद्यार्थ्याने घर्षणरहित मानले',
     assumedUnitMassLabel: 'विद्यार्थ्याने एकक वस्तुमान मानले',
     assumedGroundLevelLabel: 'विद्यार्थ्याने जमिनीची पातळी मानली',
+    indicatorBulbUnknownSource: 'दर्शक बल्ब — रोध अज्ञात (ऐच्छिक)',
+    studentEnteredBulbSource: 'विद्यार्थ्याने नोंदवलेले / गृहीत',
     voltageLabel: 'बॅटरी व्होल्टेज (V)',
     resistanceLabel: 'एकूण रोध (R)',
     branchResistanceLabel: (n) => `शाखा ${n} रोध (${branchR(n)})`,
+    bulbBranchLabel: (n) => `शाखा ${n} बल्ब (${branchR(n)}, ऐच्छिक)`,
     switchLabel: 'स्विच स्थिती',
     switchOpen: 'उघडा',
     switchClosed: 'बंद',
@@ -653,15 +706,23 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
       unclearConfirm: 'अस्पष्ट — कृपया पुष्टि करें',
     },
     placeholderNotWritten: 'लिखा नहीं गया',
+<<<<<<< HEAD
     footerReady: 'सभी आवश्यक मानों की पुष्टि हो गई है। सिमुलेशन खुलने पर आप स्लाइडर बदलकर जितनी बार चाहें प्रयोग कर सकते हैं।',
+=======
+    placeholderOptionalUnknown: 'अज्ञात (वैकल्पिक)',
+    footerReady: 'सभी आवश्यक मानों की पुष्टि हो गई है। सिमुलेशन के दौरान शून्य AI कॉल होती हैं।',
+>>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
     footerBlocked: 'सिमुलेशन खोलने से पहले हाइलाइट किए गए हर मान की पुष्टि करें।',
     confirmButton: 'पुष्टि करें और सिमुलेशन खोलें',
     assumedFrictionlessLabel: 'छात्र द्वारा घर्षणरहित माना गया',
     assumedUnitMassLabel: 'छात्र द्वारा इकाई द्रव्यमान माना गया',
     assumedGroundLevelLabel: 'छात्र द्वारा ज़मीन का स्तर माना गया',
+    indicatorBulbUnknownSource: 'संकेतक बल्ब — प्रतिरोध अज्ञात (वैकल्पिक)',
+    studentEnteredBulbSource: 'छात्र द्वारा दर्ज / माना गया',
     voltageLabel: 'बैटरी वोल्टेज (V)',
     resistanceLabel: 'कुल प्रतिरोध (R)',
     branchResistanceLabel: (n) => `शाखा ${n} प्रतिरोध (${branchR(n)})`,
+    bulbBranchLabel: (n) => `शाखा ${n} बल्ब (${branchR(n)}, वैकल्पिक)`,
     switchLabel: 'स्विच की स्थिति',
     switchOpen: 'खुला',
     switchClosed: 'बंद',
@@ -705,6 +766,12 @@ export interface CircuitUiLocaleCopy {
   bulbShortLabel: string;
   switchShortLabel: string;
   branchShortLabel: (n: number) => string;
+  unknownValue: string;
+  statusFlowingUnknownTotals: string;
+  optionalBulbInputHint: string;
+  optionalBulbApply: string;
+  optionalBulbClear: string;
+  studentAssumedBulbBadge: (branchNumbers: number[]) => string;
 }
 
 export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
@@ -744,6 +811,15 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     bulbShortLabel: 'Bulb',
     switchShortLabel: 'Switch',
     branchShortLabel: (n) => `Branch ${n}`,
+    unknownValue: 'Unknown',
+    statusFlowingUnknownTotals: 'Current flowing · totals unknown',
+    optionalBulbInputHint: 'Optional: enter bulb R to unlock full totals',
+    optionalBulbApply: 'Set',
+    optionalBulbClear: 'Leave unknown',
+    studentAssumedBulbBadge: (nums) =>
+      nums.length === 1
+        ? `Branch ${nums[0]} bulb R entered/assumed by student`
+        : `Branches ${nums.join(', ')} bulb R entered/assumed by student`,
   },
   mr: {
     statusPaused: 'थांबवले',
@@ -781,6 +857,15 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     bulbShortLabel: 'बल्ब',
     switchShortLabel: 'स्विच',
     branchShortLabel: (n) => `शाखा ${n}`,
+    unknownValue: 'अज्ञात',
+    statusFlowingUnknownTotals: 'प्रवाह सुरू · एकूण मान अज्ञात',
+    optionalBulbInputHint: 'ऐच्छिक: एकूण मान पाहण्यासाठी बल्ब R नोंदवा',
+    optionalBulbApply: 'लागू करा',
+    optionalBulbClear: 'अज्ञात ठेवा',
+    studentAssumedBulbBadge: (nums) =>
+      nums.length === 1
+        ? `शाखा ${nums[0]} बल्ब R विद्यार्थ्याने नोंदवले/गृहीत`
+        : `शाखा ${nums.join(', ')} बल्ब R विद्यार्थ्याने नोंदवले/गृहीत`,
   },
   hi: {
     statusPaused: 'रुका हुआ',
@@ -818,6 +903,15 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     bulbShortLabel: 'बल्ब',
     switchShortLabel: 'स्विच',
     branchShortLabel: (n) => `शाखा ${n}`,
+    unknownValue: 'अज्ञात',
+    statusFlowingUnknownTotals: 'धारा प्रवाहित · कुल मान अज्ञात',
+    optionalBulbInputHint: 'वैकल्पिक: कुल मान देखने के लिए बल्ब R दर्ज करें',
+    optionalBulbApply: 'लागू करें',
+    optionalBulbClear: 'अज्ञात रखें',
+    studentAssumedBulbBadge: (nums) =>
+      nums.length === 1
+        ? `शाखा ${nums[0]} बल्ब R छात्र द्वारा दर्ज/माना गया`
+        : `शाखाएं ${nums.join(', ')} बल्ब R छात्र द्वारा दर्ज/माना गया`,
   },
 };
 

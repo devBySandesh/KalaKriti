@@ -25,10 +25,11 @@ export interface MatterCanvasProps {
   className?: string;
 }
 
-const INK = '#172a36';
-const INK_MUTED = '#52636c';
-const COPPER = '#a05e37';
-const VECTOR = '#3c6e52';
+const INK = '#191919';
+const INK_MUTED = '#615d59';
+const PRIMARY = '#0075de';
+const ORANGE = '#dd5b00';
+const TEAL = '#2a9d99';
 
 function drawArrow(
   ctx: CanvasRenderingContext2D,
@@ -86,8 +87,10 @@ function drawArrow(
     const maxTx = Math.max(minTx, lw - padX - metrics.width / 2 - 6);
     const tx = Math.max(minTx, Math.min(maxTx, rawTx));
     const ty = Math.max(12, Math.min(Math.max(12, lh - 10), rawTy));
-    ctx.fillStyle = 'rgba(246, 242, 233, 0.88)';
-    ctx.fillRect(tx - metrics.width / 2 - padX, ty - 9, metrics.width + padX * 2, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(tx - metrics.width / 2 - padX, ty - 9, metrics.width + padX * 2, 16, 3);
+    ctx.fill();
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -146,7 +149,7 @@ function drawHatch(
   if (len < 1) return;
   const count = Math.floor(len / spacing);
   ctx.save();
-  ctx.strokeStyle = 'rgba(23, 42, 54, 0.25)';
+  ctx.strokeStyle = 'rgba(25, 25, 25, 0.18)';
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   for (let i = 0; i <= count; i++) {
@@ -470,7 +473,7 @@ export function MatterCanvas({
           drawSketchLine(ctx, 28, rampBaseY, width - 28, rampBaseY, INK, 1.5);
         } else {
           ctx.save();
-          ctx.strokeStyle = '#9aa7ad';
+          ctx.strokeStyle = '#a39e98';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(28, rampBaseY);
@@ -487,13 +490,13 @@ export function MatterCanvas({
         ctx.lineTo(rampBaseRight, rampBaseY);
         ctx.lineTo(rampTopX, rampBaseY);
         ctx.closePath();
-        ctx.fillStyle = useSketch ? 'rgba(23, 42, 54, 0.06)' : '#e6dfd0';
+        ctx.fillStyle = useSketch ? 'rgba(0, 0, 0, 0.04)' : '#edeae5';
         ctx.fill();
         if (useSketch) {
           drawSketchLine(ctx, rampTopX, rampTopY, rampBaseRight, rampBaseY, INK, 2);
           drawSketchLine(ctx, rampTopX, rampTopY, rampTopX, rampBaseY, INK, 1.4);
           // Pencil cross-hatch lines along incline
-          ctx.strokeStyle = 'rgba(23, 42, 54, 0.14)';
+          ctx.strokeStyle = 'rgba(25, 25, 25, 0.12)';
           ctx.lineWidth = 1;
           for (let h = 24; h < rampHeight; h += 20) {
             const xEnd = rampTopX + (h / Math.max(0.08, Math.tan(inclineTheta)));
@@ -512,12 +515,12 @@ export function MatterCanvas({
         // Angle arc at bottom-right corner
         const arcR = 46;
         ctx.save();
-        ctx.strokeStyle = COPPER;
+        ctx.strokeStyle = PRIMARY;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(rampBaseRight, rampBaseY, arcR, Math.PI, Math.PI + rampAngle, false);
         ctx.stroke();
-        ctx.fillStyle = COPPER;
+        ctx.fillStyle = PRIMARY;
         ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'right';
         ctx.fillText(`θ = ${inclineParams.angleDeg.toFixed(0)}°`, rampBaseRight - arcR - 8, rampBaseY - 10);
@@ -529,7 +532,7 @@ export function MatterCanvas({
         ctx.save();
         ctx.translate(bx, by);
         ctx.rotate(inclineBlock.angle);
-        ctx.fillStyle = useSketch ? '#fbf8f1' : '#213847';
+        ctx.fillStyle = useSketch ? '#ffffff' : '#191919';
         ctx.strokeStyle = INK;
         ctx.lineWidth = useSketch ? 2.2 : 1.5;
         ctx.beginPath();
@@ -540,7 +543,7 @@ export function MatterCanvas({
           drawSketchLine(ctx, -blockW / 2, -blockH / 2, blockW / 2, -blockH / 2, INK, 1.5);
           drawSketchLine(ctx, -blockW / 2, blockH / 2, blockW / 2, blockH / 2, INK, 1.5);
         }
-        ctx.fillStyle = useSketch ? INK : '#fbf8f1';
+        ctx.fillStyle = useSketch ? INK : '#ffffff';
         ctx.font = compact
           ? '500 11px "IBM Plex Mono", ui-monospace, monospace'
           : '500 12px "IBM Plex Mono", ui-monospace, monospace';
@@ -587,7 +590,7 @@ export function MatterCanvas({
             nStartY,
             nStartX + nx * safeNLen,
             nStartY + ny * safeNLen,
-            VECTOR,
+            TEAL,
             'N',
             2.4,
             false,
@@ -603,7 +606,7 @@ export function MatterCanvas({
             parStartY,
             parStartX + tx * parLen,
             parStartY + ty * parLen,
-            COPPER,
+            ORANGE,
             'mg sin θ',
             2.5,
             false,
@@ -623,7 +626,7 @@ export function MatterCanvas({
             fricStartY,
             fricStartX - tx * safeFricLen,
             fricStartY - ty * safeFricLen,
-            VECTOR,
+            TEAL,
             inclineMetrics.isSliding ? 'fₖ' : 'fₛ',
             2.2,
             true,
@@ -645,7 +648,7 @@ export function MatterCanvas({
           ctx.save();
           ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
-          ctx.fillStyle = inclineMetrics.isSliding ? COPPER : VECTOR;
+          ctx.fillStyle = inclineMetrics.isSliding ? ORANGE : TEAL;
           ctx.fillText(
             inclineMetrics.isSliding
               ? `Sliding · a = ${inclineMetrics.accelMs2.toFixed(2)} m/s²`
@@ -674,7 +677,7 @@ export function MatterCanvas({
         // Vertical rest reference line
         ctx.save();
         ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = 'rgba(23, 42, 54, 0.25)';
+        ctx.strokeStyle = 'rgba(25, 25, 25, 0.2)';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(pivotX, pivotY);
@@ -690,7 +693,7 @@ export function MatterCanvas({
             if (i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
           });
-          ctx.strokeStyle = 'rgba(160, 94, 55, 0.42)';
+          ctx.strokeStyle = 'rgba(0, 117, 222, 0.38)';
           ctx.lineWidth = 2;
           ctx.stroke();
           ctx.restore();
@@ -702,7 +705,7 @@ export function MatterCanvas({
 
         // Angle arc
         ctx.save();
-        ctx.strokeStyle = COPPER;
+        ctx.strokeStyle = PRIMARY;
         ctx.lineWidth = 1.5;
         const arcR = 44;
         if (curTheta >= 0) {
@@ -714,7 +717,7 @@ export function MatterCanvas({
           ctx.arc(pivotX, pivotY, arcR, Math.PI / 2, Math.PI / 2 - curTheta);
           ctx.stroke();
         }
-        ctx.fillStyle = COPPER;
+        ctx.fillStyle = PRIMARY;
         ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = curTheta >= 0 ? 'right' : 'left';
         ctx.fillText(
@@ -758,12 +761,12 @@ export function MatterCanvas({
         ctx.save();
         ctx.beginPath();
         ctx.arc(bx, by, bobRadius, 0, Math.PI * 2);
-        ctx.fillStyle = useSketch ? '#fbf8f1' : '#213847';
+        ctx.fillStyle = useSketch ? '#ffffff' : '#191919';
         ctx.fill();
         ctx.lineWidth = 2.2;
         ctx.strokeStyle = INK;
         ctx.stroke();
-        ctx.fillStyle = useSketch ? INK : '#fbf8f1';
+        ctx.fillStyle = useSketch ? INK : '#ffffff';
         ctx.font = '500 10.5px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -794,7 +797,7 @@ export function MatterCanvas({
             by + uy * rimGap,
             bx + ux * (rimGap + tLen),
             by + uy * (rimGap + tLen),
-            VECTOR,
+            TEAL,
             'T',
             2.3,
             false,
@@ -813,7 +816,7 @@ export function MatterCanvas({
               by + tuy * rimGap,
               bx + tux * (rimGap + tangLen),
               by + tuy * (rimGap + tangLen),
-              COPPER,
+              ORANGE,
               'mg sin θ',
               2.3,
               false,
@@ -829,7 +832,7 @@ export function MatterCanvas({
           ctx.save();
           ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
-          ctx.fillStyle = VECTOR;
+          ctx.fillStyle = TEAL;
           ctx.fillText(`Oscillating · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 22);
           ctx.restore();
         }
@@ -850,7 +853,7 @@ export function MatterCanvas({
         // Launch platform if height > 0
         if (projectileParams.heightM > 0.1) {
           ctx.save();
-          ctx.fillStyle = useSketch ? 'rgba(23, 42, 54, 0.06)' : '#e6dfd0';
+          ctx.fillStyle = useSketch ? 'rgba(0, 0, 0, 0.04)' : '#edeae5';
           ctx.strokeStyle = INK;
           ctx.lineWidth = 1.5;
           ctx.fillRect(projOriginX - 24, launchY, 28, projGroundY - launchY);
@@ -866,7 +869,7 @@ export function MatterCanvas({
         if (revealed) {
           ctx.save();
           ctx.setLineDash([5, 5]);
-          ctx.strokeStyle = 'rgba(23, 42, 54, 0.30)';
+          ctx.strokeStyle = 'rgba(25, 25, 25, 0.22)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           const samples = 48;
@@ -886,7 +889,7 @@ export function MatterCanvas({
         // Live solid trail
         if (revealed && trail.length > 1) {
           ctx.save();
-          ctx.strokeStyle = COPPER;
+          ctx.strokeStyle = PRIMARY;
           ctx.lineWidth = 2.6;
           ctx.beginPath();
           trail.forEach((p, i) => {
@@ -901,7 +904,7 @@ export function MatterCanvas({
         if (revealed) {
           const landX = projOriginX + projMetrics.rangeM * projScale;
           ctx.save();
-          ctx.fillStyle = VECTOR;
+          ctx.fillStyle = PRIMARY;
           ctx.beginPath();
           ctx.arc(landX, projGroundY, 4, 0, Math.PI * 2);
           ctx.fill();
@@ -917,7 +920,7 @@ export function MatterCanvas({
         // Launch angle indicator at origin
         ctx.save();
         const launchRad = degToRad(projectileParams.angleDeg);
-        ctx.strokeStyle = VECTOR;
+        ctx.strokeStyle = PRIMARY;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(projOriginX, launchY, 30, -launchRad, 0);
@@ -928,7 +931,7 @@ export function MatterCanvas({
         ctx.save();
         ctx.beginPath();
         ctx.arc(bx, by, projRadius, 0, Math.PI * 2);
-        ctx.fillStyle = useSketch ? '#fbf8f1' : '#213847';
+        ctx.fillStyle = useSketch ? '#ffffff' : '#191919';
         ctx.fill();
         ctx.strokeStyle = INK;
         ctx.lineWidth = 2.2;
@@ -946,7 +949,7 @@ export function MatterCanvas({
             startY,
             startX + Math.cos(launchRad) * arrowLen,
             startY - Math.sin(launchRad) * arrowLen,
-            VECTOR,
+            PRIMARY,
             `v₀ = ${projectileParams.velocityMs} m/s · θ = ${projectileParams.angleDeg}°`,
             2.2,
             false,
@@ -961,7 +964,7 @@ export function MatterCanvas({
           const vScale = 2.4;
           const pGap = projRadius + 2;
 
-          drawArrow(ctx, bx + pGap, by, bx + pGap + curVx * vScale, by, VECTOR, 'vₓ', 2.2, true, { x: 10, y: 0 });
+          drawArrow(ctx, bx + pGap, by, bx + pGap + curVx * vScale, by, TEAL, 'vₓ', 2.2, true, { x: 10, y: 0 });
           if (Math.abs(curVy) > 0.6) {
             const vySign = curVy >= 0 ? -1 : 1;
             drawArrow(
@@ -970,7 +973,7 @@ export function MatterCanvas({
               by + vySign * pGap,
               bx,
               by + vySign * (pGap + Math.abs(curVy) * vScale),
-              COPPER,
+              ORANGE,
               'vᵧ',
               2.2,
               true,
@@ -995,14 +998,14 @@ export function MatterCanvas({
             );
           }
           // Constant downward gravity indicator
-          drawArrow(ctx, bx, by + pGap, bx, by + pGap + 36, COPPER, 'g', 1.8, false, { x: -12, y: 0 });
+          drawArrow(ctx, bx, by + pGap, bx, by + pGap + 36, ORANGE, 'g', 1.8, false, { x: -12, y: 0 });
         }
 
         if (revealed) {
           ctx.save();
           ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
-          ctx.fillStyle = projLanded ? VECTOR : COPPER;
+          ctx.fillStyle = projLanded ? TEAL : PRIMARY;
           ctx.fillText(
             projLanded
               ? `Landed · R = ${projMetrics.rangeM.toFixed(1)} m`
@@ -1062,7 +1065,7 @@ export function MatterCanvas({
   ]);
 
   return (
-    <div ref={containerRef} className={`relative w-full overflow-hidden graph-surface ${className}`}>
+    <div ref={containerRef} className={`relative w-full overflow-hidden stage-surface ${className}`}>
       <canvas ref={canvasRef} className="block w-full" aria-label={`Interactive ${archetype} physics simulation`} />
     </div>
   );

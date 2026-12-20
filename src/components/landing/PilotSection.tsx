@@ -23,27 +23,25 @@ export function PilotSection({ copy }: Readonly<PilotSectionProps>) {
   };
 
   return (
-    <section className="border-t border-rule bg-paper-deep/45 py-16 md:py-24">
+    <section className="border-t border-hairline bg-canvas-soft py-20 md:py-28">
       <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
-        <div className="grid gap-8 rounded-xl border border-rule bg-paper-card p-6 sm:p-10 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-7">
-            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] leading-[1.12] text-ink [text-wrap:balance]">
-              {copy.ctaTitle}
-            </h2>
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-soft sm:text-base">
-              {copy.ctaSub}
-            </p>
-          </div>
+        <div className="feature-card-elevated mx-auto max-w-3xl rounded-lg border border-hairline bg-surface p-8 text-center shadow-soft sm:p-12">
+          <h2 className="type-heading-1 text-ink [text-wrap:balance]">{copy.ctaTitle}</h2>
+          <p className="mx-auto mt-4 max-w-xl type-body-md text-ink-secondary">{copy.ctaSub}</p>
 
-          <div className="lg:col-span-5">
+          <div className="mx-auto mt-8 max-w-lg">
             {formState === 'success' ? (
-              <div className="flex items-center gap-3 rounded-lg border border-vector/40 bg-vector-tint p-4 text-sm text-ink">
-                <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <div className="flex items-center justify-center gap-3 rounded-md border border-accent-green/30 bg-tint-green p-4 text-left text-sm font-medium text-ink">
+                <CheckCircle2
+                  className="h-5 w-5 shrink-0 text-accent-green"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
                 <p>{copy.ctaSuccess}</p>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} noValidate className="space-y-2">
-                <div className="flex flex-col gap-3 sm:flex-row">
+              <form onSubmit={handleSubmit} noValidate className="space-y-2.5">
+                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
                   <label htmlFor="pilot-email" className="sr-only">
                     Email address
                   </label>
@@ -56,17 +54,17 @@ export function PilotSection({ copy }: Readonly<PilotSectionProps>) {
                       if (formState === 'error') setFormState('idle');
                     }}
                     placeholder={copy.ctaPlaceholder}
-                    className="min-h-11 flex-1 rounded-lg border border-rule bg-paper px-4 text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-copper"
+                    className="notion-input min-h-11 flex-1 rounded-xs border border-input-border bg-surface px-3.5 py-2 text-[15px] text-ink placeholder:text-ink-faint"
                   />
                   <button
                     type="submit"
-                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-ink px-5 py-3 text-sm font-medium text-paper-card transition-colors duration-150 hover:bg-ink/90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-copper"
+                    className="btn-primary inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-6 py-2.5 text-base font-medium text-on-primary transition-all duration-150 hover:bg-primary-active active:scale-95 active:bg-primary-active whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     {copy.ctaButton}
                   </button>
                 </div>
                 {formState === 'error' && (
-                  <p className="text-xs font-medium text-copper-dark" role="alert">
+                  <p className="text-left text-xs font-medium text-accent-orange" role="alert">
                     {copy.ctaError}
                   </p>
                 )}

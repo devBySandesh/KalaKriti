@@ -62,7 +62,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen text-ink">
+    <div className="min-h-screen bg-canvas-soft text-ink">
       <LandingHeader
         brandName={BRAND_NAME}
         navLinks={NAV_LINKS}
@@ -79,7 +79,7 @@ export default function App() {
           onOpenWorkspace={openWorkspace}
         />
 
-        <div className="border-t border-rule bg-paper-deep/40">
+        <div className="border-t border-hairline bg-canvas-soft">
           <SandboxSection lang={lang} />
         </div>
 

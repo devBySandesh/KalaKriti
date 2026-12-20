@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CIRCUIT_UI_COPY, type Lang } from '../lib/i18n';
 import { computeCircuitMetrics } from '../lib/physics';
+import type { ParallelBranchKind } from '../types/kalakriti';
 
 export interface CircuitCanvasProps {
   voltageV: number;
@@ -11,8 +12,21 @@ export interface CircuitCanvasProps {
   sketchMode: boolean;
   lang: Lang;
   topology?: 'series' | 'parallel';
-  branchResistancesOhm?: number[];
+  branchResistancesOhm?: Array<number | null>;
+  branchKinds?: ParallelBranchKind[];
 }
+
+const WIRE_INK = '#191919';
+const TEXT_MUTED = '#615d59';
+const FLOW_BLUE = '#0075de';
+const QUALITATIVE_FLOW_AMBER = '#a05e37';
+const UNKNOWN_TEXT_COLOR = '#864d2b';
+const STATUS_GREEN = '#1aae39';
+const RESISTOR_ORANGE = '#dd5b00';
+const ORANGE_DEEP = '#793400';
+const BULB_OFF_FILL = '#ffffff';
+const SURFACE_SOFT = '#f6f5f4';
+const BORDER_STRONG = '#d4d1cc';
 
 const LOOP_LEFT = 140;
 const LOOP_RIGHT = 660;
@@ -58,6 +72,12 @@ const P_SW_OPEN_TIP_Y = P_BOTTOM - Math.sin(OPEN_ANGLE_RAD) * P_SW_LEN;
 const P_RES_TOP = 106;
 const P_RES_BOT = 178;
 const P_BULB_CY = 256;
+const P_BULB_ONLY_CY = 210;
+const P_RES_ONLY_TOP = 160;
+const P_RES_ONLY_BOT = 260;
+
+const QUALITATIVE_BRANCH_SPEED = BASE_SPEED_PX_PER_SEC * 0.75;
+const QUALITATIVE_TRUNK_SPEED = BASE_SPEED_PX_PER_SEC * 0.85;
 
 const SUBSCRIPTS = ['₁', '₂', '₃', '₄', '₅'];
 
@@ -78,7 +98,9 @@ interface ParallelDotSegment {
   key: string;
   length: number;
   dotCount: number;
-  currentA: number;
+  active: boolean;
+  qualitative: boolean;
+  speedPxPerSec: number;
   pointAt: (rawDistance: number) => { x: number; y: number };
 }
 
@@ -96,8 +118,8 @@ function currentToSpeed(currentA: number): number {
 
 function buildParallelDotSegments(
   xs: number[],
-  totalCurrentA: number,
-  branchCurrentsA: number[],
+  branchCurrentsA: Array<number | null>,
+  voltageV: number,
 ): ParallelDotSegment[] {
   const n = xs.length;
   if (n < 2) return [];
@@ -106,11 +128,22 @@ function buildParallelDotSegments(
   const x0 = xs[0];
   const trunkW = x0 - P_LEFT;
   const trunkLen = 2 * trunkW + P_HEIGHT;
+  const trunkHasUnknown = branchCurrentsA.some((c) => c === null);
+  const trunkKnownSum = trunkHasUnknown
+    ? 0
+    : branchCurrentsA.reduce<number>((sum, c) => sum + (c ?? 0), 0);
+
   segments.push({
     key: 'trunk',
     length: trunkLen,
     dotCount: Math.max(6, Math.round(trunkLen / 75)),
-    currentA: totalCurrentA,
+    active: trunkHasUnknown ? voltageV > 0 : trunkKnownSum > 0,
+    qualitative: trunkHasUnknown,
+    speedPxPerSec: trunkHasUnknown
+      ? voltageV > 0
+        ? QUALITATIVE_TRUNK_SPEED
+        : 0
+      : currentToSpeed(trunkKnownSum),
     pointAt: (rawDistance) => {
       const d = wrapDist(rawDistance, trunkLen);
       if (d < trunkW) {
@@ -127,34 +160,59 @@ function buildParallelDotSegments(
     const xA = xs[seg];
     const xB = xs[seg + 1];
     const w = xB - xA;
+    let downstreamHasUnknown = false;
     let remCurrent = 0;
     for (let k = seg + 1; k < n; k += 1) {
-      remCurrent += branchCurrentsA[k] ?? 0;
+      const c = k < branchCurrentsA.length ? branchCurrentsA[k] : 0;
+      if (c === null) {
+        downstreamHasUnknown = true;
+      } else {
+        remCurrent += c;
+      }
     }
     const railDots = Math.max(2, Math.round(w / 75));
+    const railActive = downstreamHasUnknown ? voltageV > 0 : remCurrent > 0;
+    const railSpeed = downstreamHasUnknown
+      ? voltageV > 0
+        ? QUALITATIVE_TRUNK_SPEED
+        : 0
+      : currentToSpeed(remCurrent);
+
     segments.push({
       key: `rail-top-${seg}`,
       length: w,
       dotCount: railDots,
-      currentA: remCurrent,
+      active: railActive,
+      qualitative: downstreamHasUnknown,
+      speedPxPerSec: railSpeed,
       pointAt: (rawDistance) => ({ x: xA + wrapDist(rawDistance, w), y: P_TOP }),
     });
     segments.push({
       key: `rail-bot-${seg}`,
       length: w,
       dotCount: railDots,
-      currentA: remCurrent,
+      active: railActive,
+      qualitative: downstreamHasUnknown,
+      speedPxPerSec: railSpeed,
       pointAt: (rawDistance) => ({ x: xB - wrapDist(rawDistance, w), y: P_BOTTOM }),
     });
   }
 
   for (let i = 0; i < n; i += 1) {
     const bx = xs[i];
+    const branchCurrent = i < branchCurrentsA.length ? branchCurrentsA[i] : 0;
+    const isUnknown = branchCurrent === null;
     segments.push({
       key: `branch-${i}`,
       length: P_HEIGHT,
       dotCount: 3,
-      currentA: branchCurrentsA[i] ?? 0,
+      active: isUnknown ? voltageV > 0 : branchCurrent > 0,
+      qualitative: isUnknown,
+      speedPxPerSec: isUnknown
+        ? voltageV > 0
+          ? QUALITATIVE_BRANCH_SPEED
+          : 0
+        : currentToSpeed(branchCurrent),
       pointAt: (rawDistance) => ({ x: bx, y: P_TOP + wrapDist(rawDistance, P_HEIGHT) }),
     });
   }
@@ -162,31 +220,33 @@ function buildParallelDotSegments(
   return segments;
 }
 
-function buildVerticalResistorPath(bx: number, zigAmp: number): string {
+function buildVerticalResistorPath(bx: number, topY: number, botY: number, zigAmp: number): string {
+  const h = botY - topY;
+  const yAt = (twelfths: number) => Number((topY + (h * twelfths) / 12).toFixed(1));
   return [
-    `M ${bx} ${P_RES_TOP}`,
-    `L ${bx - zigAmp} ${P_RES_TOP + 6}`,
-    `L ${bx + zigAmp} ${P_RES_TOP + 18}`,
-    `L ${bx - zigAmp} ${P_RES_TOP + 30}`,
-    `L ${bx + zigAmp} ${P_RES_TOP + 42}`,
-    `L ${bx - zigAmp} ${P_RES_TOP + 54}`,
-    `L ${bx + zigAmp} ${P_RES_TOP + 66}`,
-    `L ${bx} ${P_RES_BOT}`,
+    `M ${bx} ${topY}`,
+    `L ${bx - zigAmp} ${yAt(1)}`,
+    `L ${bx + zigAmp} ${yAt(3)}`,
+    `L ${bx - zigAmp} ${yAt(5)}`,
+    `L ${bx + zigAmp} ${yAt(7)}`,
+    `L ${bx - zigAmp} ${yAt(9)}`,
+    `L ${bx + zigAmp} ${yAt(11)}`,
+    `L ${bx} ${botY}`,
   ].join(' ');
 }
 
-function buildParallelFilamentPath(bx: number, bulbR: number): string {
+function buildParallelFilamentPath(bx: number, bulbCy: number, bulbR: number): string {
   const lead = Math.round(bulbR * 0.58);
   const amp = Math.round(bulbR * 0.32);
   return [
-    `M ${bx} ${P_BULB_CY - bulbR}`,
-    `L ${bx} ${P_BULB_CY - lead}`,
-    `L ${bx - amp} ${(P_BULB_CY - lead * 0.6).toFixed(1)}`,
-    `L ${bx + amp} ${(P_BULB_CY - lead * 0.2).toFixed(1)}`,
-    `L ${bx - amp} ${(P_BULB_CY + lead * 0.2).toFixed(1)}`,
-    `L ${bx + amp} ${(P_BULB_CY + lead * 0.6).toFixed(1)}`,
-    `L ${bx} ${P_BULB_CY + lead}`,
-    `L ${bx} ${P_BULB_CY + bulbR}`,
+    `M ${bx} ${bulbCy - bulbR}`,
+    `L ${bx} ${bulbCy - lead}`,
+    `L ${bx - amp} ${(bulbCy - lead * 0.6).toFixed(1)}`,
+    `L ${bx + amp} ${(bulbCy - lead * 0.2).toFixed(1)}`,
+    `L ${bx - amp} ${(bulbCy + lead * 0.2).toFixed(1)}`,
+    `L ${bx + amp} ${(bulbCy + lead * 0.6).toFixed(1)}`,
+    `L ${bx} ${bulbCy + lead}`,
+    `L ${bx} ${bulbCy + bulbR}`,
   ].join(' ');
 }
 
@@ -239,6 +299,7 @@ export function CircuitCanvas({
   lang,
   topology,
   branchResistancesOhm,
+  branchKinds,
 }: Readonly<CircuitCanvasProps>) {
   const rawId = useId();
   const safeId = rawId.replace(/:/g, '');
@@ -255,10 +316,11 @@ export function CircuitCanvas({
         voltageV,
         resistanceOhm,
         branchResistancesOhm,
+        branchKinds,
         switchClosed,
         topology,
       }),
-    [voltageV, resistanceOhm, branchResistancesOhm, switchClosed, topology],
+    [voltageV, resistanceOhm, branchResistancesOhm, branchKinds, switchClosed, topology],
   );
 
   const renderedParallelBranches = useMemo(
@@ -271,23 +333,30 @@ export function CircuitCanvas({
       isParallel
         ? buildParallelDotSegments(
             parallelLayout.xs,
-            metrics.currentA,
             renderedParallelBranches.map((b) => b.currentA),
+            voltageV,
           )
         : [],
-    [isParallel, parallelLayout.xs, metrics.currentA, renderedParallelBranches],
+    [isParallel, parallelLayout.xs, renderedParallelBranches, voltageV],
   );
+  const parallelSegmentVisualKey = parallelSegments
+    .map((seg) => `${seg.key}:${seg.active ? 1 : 0}:${seg.qualitative ? 1 : 0}`)
+    .join('|');
+
+  const seriesCurrentA = metrics.currentA ?? 0;
 
   // Before revealOutcome, hide live flow and glow so we never spoil the prediction.
   // Once revealed with switchClosed === true, pausing keeps the bulb glowing and dots frozen in place.
-  const showFlow = revealOutcome && switchClosed && metrics.currentA > 0;
+  const hasAnyFlow =
+    revealOutcome && switchClosed && (metrics.currentA === null ? voltageV > 0 : metrics.currentA > 0);
+  const showFlow = isParallel ? hasAnyFlow : revealOutcome && switchClosed && seriesCurrentA > 0;
   const showGlow = revealOutcome && switchClosed && metrics.bulbOn;
   const shouldAnimate = showFlow && isPlaying && !prefersReducedMotion;
 
   const phaseRef = useRef(0);
   const dotRefs = useRef<Array<SVGCircleElement | null>>([]);
   const speedRef = useRef(0);
-  speedRef.current = BASE_SPEED_PX_PER_SEC * Math.min(6, Math.max(0.15, metrics.currentA));
+  speedRef.current = BASE_SPEED_PX_PER_SEC * Math.min(6, Math.max(0.15, seriesCurrentA));
 
   const parallelPhasesRef = useRef<Record<string, number>>({});
   const parallelDotRefs = useRef<Record<string, Array<SVGCircleElement | null>>>({});
@@ -311,8 +380,8 @@ export function CircuitCanvas({
       if (isParallel) {
         const phases = parallelPhasesRef.current;
         for (const seg of parallelSegmentsRef.current) {
-          const speed = currentToSpeed(seg.currentA);
-          const nextPhase = ((phases[seg.key] ?? 0) + speed * dt) % seg.length;
+          if (!seg.active || seg.speedPxPerSec <= 0) continue;
+          const nextPhase = ((phases[seg.key] ?? 0) + seg.speedPxPerSec * dt) % seg.length;
           phases[seg.key] = nextPhase;
           const spacing = seg.length / seg.dotCount;
           const refs = parallelDotRefs.current[seg.key];
@@ -347,23 +416,23 @@ export function CircuitCanvas({
 
   const glowRadius = showGlow ? 46 + metrics.glowLevel * 64 : 0;
   const glowOpacity = showGlow ? 0.3 + metrics.glowLevel * 0.65 : 0;
-  const filamentColor = showGlow ? '#c26912' : '#435560';
+  const filamentColor = showGlow ? RESISTOR_ORANGE : TEXT_MUTED;
 
   const statusTone = !revealOutcome
-    ? 'border-copper/35 bg-copper-tint/95 text-copper-dark'
+    ? 'border-accent-orange/35 bg-tint-orange/95 text-accent-orange-deep'
     : !switchClosed
-      ? 'border-rule-strong bg-paper-card/95 text-ink-soft'
+      ? 'border-hairline-strong bg-surface/95 text-ink-secondary'
       : !isPlaying
-        ? 'border-copper/40 bg-paper-card/95 text-copper-dark'
-        : 'border-vector/40 bg-vector-tint/95 text-vector-dark';
+        ? 'border-accent-orange/35 bg-surface/95 text-accent-orange-deep'
+        : 'border-accent-green/35 bg-tint-green/95 text-ink';
 
   const statusDotColor = !revealOutcome
-    ? '#a05e37'
+    ? RESISTOR_ORANGE
     : !switchClosed
-      ? '#5d6d76'
+      ? TEXT_MUTED
       : !isPlaying
-        ? '#a05e37'
-        : '#3c6e52';
+        ? RESISTOR_ORANGE
+        : STATUS_GREEN;
 
   const statusText = !revealOutcome
     ? copy.statusPrePlay
@@ -371,7 +440,9 @@ export function CircuitCanvas({
       ? copy.statusSwitchOpen
       : !isPlaying
         ? copy.statusPaused
-        : `${copy.statusCurrentFlowing} · ${metrics.currentA.toFixed(2)} A`;
+        : metrics.currentA !== null
+          ? `${copy.statusCurrentFlowing} · ${metrics.currentA.toFixed(2)} A`
+          : copy.statusFlowingUnknownTotals;
 
   const resistorPath = [
     `M ${RESISTOR_START_X} ${LOOP_TOP}`,
@@ -409,26 +480,34 @@ export function CircuitCanvas({
       const spacing = seg.length / seg.dotCount;
       return {
         key: seg.key,
-        active: seg.currentA > 0,
+        active: seg.active,
+        qualitative: seg.qualitative,
         points: Array.from({ length: seg.dotCount }, (_, i) =>
           seg.pointAt(base + (i + 0.5) * spacing),
         ),
       };
     });
-    // Recompute initial positions whenever dots become visible again or branch layout changes.
+    // Recompute initial positions whenever dots become visible again, branch layout changes, or segment known/unknown state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showFlow, isParallel, renderedParallelBranches.length]);
+  }, [hasAnyFlow, isParallel, renderedParallelBranches.length, parallelSegmentVisualKey]);
 
   const parallelBranches = renderedParallelBranches.map((b, idx) => {
     const sub = SUBSCRIPTS[idx] ?? String(idx + 1);
+    const bulbCy = b.kind === 'bulb_only' ? P_BULB_ONLY_CY : P_BULB_CY;
     return {
       key: `b${idx + 1}`,
       x: parallelLayout.xs[idx],
       resLabel: `R${sub}`,
       resOhm: b.resistanceOhm,
+      kind: b.kind,
+      bulbCy,
       branchLabel: copy.branchShortLabel(idx + 1),
-      currentLabel: `I${sub} = ${b.currentA.toFixed(2)} A`,
+      currentLabel:
+        b.currentA === null
+          ? `I${sub} = ${copy.unknownValue}`
+          : `I${sub} = ${b.currentA.toFixed(2)} A`,
       currentA: b.currentA,
+      bulbOn: b.bulbOn,
       glowLevel: b.glowLevel,
       glassGradId: `circuit-bulb-glass-${idx + 1}-${safeId}`,
     };
@@ -438,12 +517,18 @@ export function CircuitCanvas({
   const lastBranchX = parallelLayout.xs[parallelLayout.xs.length - 1];
 
   const ariaLabel = isParallel
-    ? `${copy.batteryShortLabel} ${formatCompact(voltageV)} V, ${parallelBranches.map((b) => `${b.branchLabel} ${formatCompact(b.resOhm)} Ω`).join(', ')}, ${copy.switchShortLabel} ${switchClosed ? copy.switchClosed : copy.switchOpen}, ${copy.bulbShortLabel} ${showGlow ? copy.bulbOn : copy.bulbOff}`
+    ? `${copy.batteryShortLabel} ${formatCompact(voltageV)} V, ${parallelBranches
+        .map((b) =>
+          b.resOhm === null
+            ? `${b.branchLabel} ${copy.unknownValue}`
+            : `${b.branchLabel} ${formatCompact(b.resOhm)} Ω`,
+        )
+        .join(', ')}, ${copy.switchShortLabel} ${switchClosed ? copy.switchClosed : copy.switchOpen}, ${copy.bulbShortLabel} ${showGlow ? copy.bulbOn : copy.bulbOff}`
     : `${copy.batteryShortLabel} ${formatCompact(voltageV)} V, ${copy.resistorShortLabel} ${formatCompact(resistanceOhm)} Ω, ${copy.switchShortLabel} ${switchClosed ? copy.switchClosed : copy.switchOpen}, ${copy.bulbShortLabel} ${showGlow ? copy.bulbOn : copy.bulbOff}`;
 
   const statusPill = (
     <div
-      className={`pointer-events-none inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium shadow-xs backdrop-blur-xs ${isParallel ? '' : 'absolute top-3 right-3 z-10'} ${statusTone}`}
+      className={`pointer-events-none inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium shadow-soft backdrop-blur-xs ${isParallel ? '' : 'absolute top-3 right-3 z-10'} ${statusTone}`}
       role="status"
       aria-live="polite"
     >
@@ -457,7 +542,7 @@ export function CircuitCanvas({
   );
 
   return (
-    <div className="graph-surface relative w-full overflow-hidden">
+    <div className="stage-surface relative w-full overflow-hidden">
       {isParallel ? <div className="flex justify-end px-3 pt-2.5">{statusPill}</div> : statusPill}
 
       <svg
@@ -468,23 +553,25 @@ export function CircuitCanvas({
       >
         <defs>
           <radialGradient id={glowGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ffe49e" stopOpacity="0.95" />
+            <stop offset="0%" stopColor="#ffe8a3" stopOpacity="0.95" />
             <stop offset="45%" stopColor="#f5b841" stopOpacity="0.58" />
             <stop offset="100%" stopColor="#f5b841" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={glassGradId} cx="42%" cy="38%" r="65%">
-            <stop offset="0%" stopColor="#fff8dc" stopOpacity={0.35 + metrics.glowLevel * 0.65} />
-            <stop offset="65%" stopColor="#ffe49e" stopOpacity={0.22 + metrics.glowLevel * 0.52} />
+            <stop offset="0%" stopColor="#fff9e6" stopOpacity={0.35 + metrics.glowLevel * 0.65} />
+            <stop offset="65%" stopColor="#ffe8a3" stopOpacity={0.22 + metrics.glowLevel * 0.52} />
             <stop offset="100%" stopColor="#f5b841" stopOpacity={0.14 + metrics.glowLevel * 0.4} />
           </radialGradient>
           {isParallel &&
-            parallelBranches.map((branch) => (
-              <radialGradient key={branch.glassGradId} id={branch.glassGradId} cx="42%" cy="38%" r="65%">
-                <stop offset="0%" stopColor="#fff8dc" stopOpacity={0.35 + branch.glowLevel * 0.65} />
-                <stop offset="65%" stopColor="#ffe49e" stopOpacity={0.22 + branch.glowLevel * 0.52} />
-                <stop offset="100%" stopColor="#f5b841" stopOpacity={0.14 + branch.glowLevel * 0.4} />
-              </radialGradient>
-            ))}
+            parallelBranches.map((branch) =>
+              branch.kind === 'resistor' ? null : (
+                <radialGradient key={branch.glassGradId} id={branch.glassGradId} cx="42%" cy="38%" r="65%">
+                  <stop offset="0%" stopColor="#fff9e6" stopOpacity={0.35 + branch.glowLevel * 0.65} />
+                  <stop offset="65%" stopColor="#ffe8a3" stopOpacity={0.22 + branch.glowLevel * 0.52} />
+                  <stop offset="100%" stopColor="#f5b841" stopOpacity={0.14 + branch.glowLevel * 0.4} />
+                </radialGradient>
+              ),
+            )}
         </defs>
 
         {isParallel ? (
@@ -499,11 +586,11 @@ export function CircuitCanvas({
                   height={P_HEIGHT + 32}
                   rx="4"
                   fill="none"
-                  stroke="#5d6d76"
+                  stroke={TEXT_MUTED}
                   strokeWidth="1"
                   strokeDasharray="6 6"
                 />
-                <line x1={P_LEFT} y1={42} x2={P_LEFT} y2={378} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+                <line x1={P_LEFT} y1={42} x2={P_LEFT} y2={378} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
                 {parallelBranches.map((branch) => (
                   <line
                     key={`sketch-v-${branch.key}`}
@@ -511,27 +598,27 @@ export function CircuitCanvas({
                     y1={42}
                     x2={branch.x}
                     y2={378}
-                    stroke="#5d6d76"
+                    stroke={TEXT_MUTED}
                     strokeWidth="0.75"
                     strokeDasharray="3 5"
                     opacity="0.55"
                   />
                 ))}
-                <line x1={74} y1={P_TOP} x2={Math.min(776, lastBranchX + 34)} y2={P_TOP} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
-                <line x1={74} y1={P_BOTTOM} x2={Math.min(776, lastBranchX + 34)} y2={P_BOTTOM} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+                <line x1={74} y1={P_TOP} x2={Math.min(776, lastBranchX + 34)} y2={P_TOP} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+                <line x1={74} y1={P_BOTTOM} x2={Math.min(776, lastBranchX + 34)} y2={P_BOTTOM} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
                 {[
                   [28, 24],
                   [772, 24],
                   [28, 396],
                   [772, 396],
                 ].map(([cx, cy]) => (
-                  <g key={`${cx}-${cy}`} stroke="#435560" strokeWidth="1">
+                  <g key={`${cx}-${cy}`} stroke={TEXT_MUTED} strokeWidth="1">
                     <line x1={cx - 8} y1={cy} x2={cx + 8} y2={cy} />
                     <line x1={cx} y1={cy - 8} x2={cx} y2={cy + 8} />
                     <circle cx={cx} cy={cy} r="3" fill="none" />
                   </g>
                 ))}
-                <g stroke="#a05e37" strokeWidth="0.9" opacity="0.35">
+                <g stroke={RESISTOR_ORANGE} strokeWidth="0.9" opacity="0.32">
                   <line x1="78" y1="244" x2="92" y2="230" />
                   <line x1="90" y1="244" x2="104" y2="230" />
                   <line x1="102" y1="244" x2="116" y2="230" />
@@ -542,13 +629,14 @@ export function CircuitCanvas({
 
             {/* Bulb glow halos behind all parallel bulb envelopes */}
             {parallelBranches.map((branch) => {
-              const branchShowGlow = showGlow && branch.glowLevel > 0;
+              if (branch.kind === 'resistor') return null;
+              const branchShowGlow = revealOutcome && switchClosed && branch.bulbOn;
               if (!branchShowGlow) return null;
               return (
                 <circle
                   key={`glow-${branch.key}`}
                   cx={branch.x}
-                  cy={P_BULB_CY}
+                  cy={branch.bulbCy}
                   r={parallelLayout.bulbR + 10 + branch.glowLevel * (parallelLayout.bulbR * 1.5)}
                   fill={`url(#${glowGradId})`}
                   opacity={0.3 + branch.glowLevel * 0.65}
@@ -557,26 +645,40 @@ export function CircuitCanvas({
             })}
 
             {/* Parallel conducting rails and vertical branch wires */}
-            <g fill="none" stroke="#172a36" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points={`${P_LEFT},${BATTERY_PLUS_Y} ${P_LEFT},${P_TOP} ${lastBranchX},${P_TOP} ${lastBranchX},${P_RES_TOP}`} />
+            <g fill="none" stroke={WIRE_INK} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points={`${P_LEFT},${BATTERY_PLUS_Y} ${P_LEFT},${P_TOP} ${lastBranchX},${P_TOP}`} />
               <polyline points={`${P_SW_LEFT_X},${P_BOTTOM} ${P_LEFT},${P_BOTTOM} ${P_LEFT},${BATTERY_MINUS_Y}`} />
-              <polyline points={`${P_SW_RIGHT_X},${P_BOTTOM} ${lastBranchX},${P_BOTTOM} ${lastBranchX},${P_BULB_CY + parallelLayout.bulbR}`} />
-              {parallelBranches.map((branch, idx) => (
-                <g key={`wire-${branch.key}`}>
-                  {idx < parallelBranches.length - 1 && (
-                    <>
-                      <line x1={branch.x} y1={P_TOP} x2={branch.x} y2={P_RES_TOP} />
-                      <line x1={branch.x} y1={P_BULB_CY + parallelLayout.bulbR} x2={branch.x} y2={P_BOTTOM} />
-                    </>
-                  )}
-                  <line x1={branch.x} y1={P_RES_BOT} x2={branch.x} y2={P_BULB_CY - parallelLayout.bulbR} />
-                </g>
-              ))}
+              <polyline points={`${P_SW_RIGHT_X},${P_BOTTOM} ${lastBranchX},${P_BOTTOM}`} />
+              {parallelBranches.map((branch) => {
+                if (branch.kind === 'bulb_only') {
+                  return (
+                    <g key={`wire-${branch.key}`}>
+                      <line x1={branch.x} y1={P_TOP} x2={branch.x} y2={branch.bulbCy - parallelLayout.bulbR} />
+                      <line x1={branch.x} y1={branch.bulbCy + parallelLayout.bulbR} x2={branch.x} y2={P_BOTTOM} />
+                    </g>
+                  );
+                }
+                if (branch.kind === 'resistor') {
+                  return (
+                    <g key={`wire-${branch.key}`}>
+                      <line x1={branch.x} y1={P_TOP} x2={branch.x} y2={P_RES_ONLY_TOP} />
+                      <line x1={branch.x} y1={P_RES_ONLY_BOT} x2={branch.x} y2={P_BOTTOM} />
+                    </g>
+                  );
+                }
+                return (
+                  <g key={`wire-${branch.key}`}>
+                    <line x1={branch.x} y1={P_TOP} x2={branch.x} y2={P_RES_TOP} />
+                    <line x1={branch.x} y1={P_RES_BOT} x2={branch.x} y2={P_BULB_CY - parallelLayout.bulbR} />
+                    <line x1={branch.x} y1={P_BULB_CY + parallelLayout.bulbR} x2={branch.x} y2={P_BOTTOM} />
+                  </g>
+                );
+              })}
             </g>
 
             {/* Subtle active sheen along parallel wire paths when current is flowing */}
-            {showFlow && (
-              <g fill="none" stroke="#3c6e52" strokeWidth="1.5" strokeOpacity="0.28">
+            {hasAnyFlow && (
+              <g fill="none" stroke={FLOW_BLUE} strokeWidth="1.6" strokeOpacity="0.34">
                 <polyline points={`${P_LEFT},${BATTERY_PLUS_Y} ${P_LEFT},${P_TOP} ${lastBranchX},${P_TOP} ${lastBranchX},${P_BOTTOM} ${P_LEFT},${P_BOTTOM} ${P_LEFT},${BATTERY_MINUS_Y}`} />
                 {parallelBranches.slice(0, -1).map((branch) => (
                   <line key={`sheen-${branch.key}`} x1={branch.x} y1={P_TOP} x2={branch.x} y2={P_BOTTOM} />
@@ -591,7 +693,7 @@ export function CircuitCanvas({
                 y1={BATTERY_PLUS_Y}
                 x2={P_LEFT + 26}
                 y2={BATTERY_PLUS_Y}
-                stroke="#172a36"
+                stroke={WIRE_INK}
                 strokeWidth="3"
                 strokeLinecap="round"
               />
@@ -600,14 +702,14 @@ export function CircuitCanvas({
                 y1={BATTERY_MINUS_Y}
                 x2={P_LEFT + 14}
                 y2={BATTERY_MINUS_Y}
-                stroke="#172a36"
+                stroke={WIRE_INK}
                 strokeWidth="6"
                 strokeLinecap="round"
               />
               <text
                 x={P_LEFT + 33}
                 y={BATTERY_PLUS_Y + 5}
-                fill="#3c6e52"
+                fill={FLOW_BLUE}
                 fontSize="17"
                 fontWeight="700"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -617,7 +719,7 @@ export function CircuitCanvas({
               <text
                 x={P_LEFT + 22}
                 y={BATTERY_MINUS_Y + 6}
-                fill="#5d6d76"
+                fill={TEXT_MUTED}
                 fontSize="17"
                 fontWeight="700"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -628,7 +730,7 @@ export function CircuitCanvas({
                 x={68}
                 y={BATTERY_Y - 6}
                 textAnchor="end"
-                fill="#5d6d76"
+                fill={TEXT_MUTED}
                 fontSize="11"
                 fontWeight="500"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -639,7 +741,7 @@ export function CircuitCanvas({
                 x={68}
                 y={BATTERY_Y + 14}
                 textAnchor="end"
-                fill="#172a36"
+                fill={WIRE_INK}
                 fontSize="14"
                 fontWeight="600"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -654,7 +756,7 @@ export function CircuitCanvas({
                 <path
                   d={`M ${P_SW_RIGHT_X - 8} ${P_BOTTOM - 2} A ${P_SW_LEN} ${P_SW_LEN} 0 0 0 ${P_SW_OPEN_TIP_X.toFixed(1)} ${P_SW_OPEN_TIP_Y.toFixed(1)}`}
                   fill="none"
-                  stroke="#5d6d76"
+                  stroke={TEXT_MUTED}
                   strokeWidth="1.25"
                   strokeDasharray="4 4"
                   opacity="0.45"
@@ -665,18 +767,18 @@ export function CircuitCanvas({
                 y1={P_BOTTOM}
                 x2={switchClosed ? P_SW_RIGHT_X : P_SW_OPEN_TIP_X}
                 y2={switchClosed ? P_BOTTOM : P_SW_OPEN_TIP_Y}
-                stroke={switchClosed ? '#3c6e52' : '#172a36'}
+                stroke={switchClosed ? STATUS_GREEN : WIRE_INK}
                 strokeWidth="4.2"
                 strokeLinecap="round"
               />
-              <circle cx={P_SW_LEFT_X} cy={P_BOTTOM} r="6.5" fill="#fbf8f1" stroke="#172a36" strokeWidth="2.8" />
-              <circle cx={P_SW_LEFT_X} cy={P_BOTTOM} r="2" fill="#172a36" />
-              <circle cx={P_SW_RIGHT_X} cy={P_BOTTOM} r="6.5" fill="#fbf8f1" stroke="#172a36" strokeWidth="2.8" />
+              <circle cx={P_SW_LEFT_X} cy={P_BOTTOM} r="6.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.8" />
+              <circle cx={P_SW_LEFT_X} cy={P_BOTTOM} r="2" fill={WIRE_INK} />
+              <circle cx={P_SW_RIGHT_X} cy={P_BOTTOM} r="6.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.8" />
               <text
                 x={(P_SW_LEFT_X + P_SW_RIGHT_X) / 2}
                 y="374"
                 textAnchor="middle"
-                fill="#5d6d76"
+                fill={TEXT_MUTED}
                 fontSize="12"
                 fontWeight="500"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -687,7 +789,7 @@ export function CircuitCanvas({
                 x={(P_SW_LEFT_X + P_SW_RIGHT_X) / 2}
                 y="394"
                 textAnchor="middle"
-                fill={switchClosed ? '#3c6e52' : '#a05e37'}
+                fill={switchClosed ? STATUS_GREEN : RESISTOR_ORANGE}
                 fontSize="14"
                 fontWeight="600"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -698,19 +800,37 @@ export function CircuitCanvas({
 
             {/* Parallel vertical branches (2–5 evenly spaced branches) */}
             {parallelBranches.map((branch) => {
-              const branchShowGlow = showGlow && branch.glowLevel > 0;
-              const branchFilamentColor = branchShowGlow ? '#c26912' : '#435560';
-              const branchFilamentPath = buildParallelFilamentPath(branch.x, parallelLayout.bulbR);
+              const hasBulb = branch.kind !== 'resistor';
+              const hasResistor = branch.kind !== 'bulb_only';
+              const branchShowGlow = hasBulb && revealOutcome && switchClosed && branch.bulbOn;
+              const branchFilamentColor = branchShowGlow ? RESISTOR_ORANGE : TEXT_MUTED;
+              const branchFilamentPath = hasBulb
+                ? buildParallelFilamentPath(branch.x, branch.bulbCy, parallelLayout.bulbR)
+                : '';
+              const resistorPathForBranch =
+                branch.kind === 'resistor'
+                  ? buildVerticalResistorPath(branch.x, P_RES_ONLY_TOP, P_RES_ONLY_BOT, parallelLayout.zigAmp)
+                  : buildVerticalResistorPath(branch.x, P_RES_TOP, P_RES_BOT, parallelLayout.zigAmp);
               const labelFontSize = isCompactParallel ? 11 : 12;
               const valueFontSize = isCompactParallel ? 11.5 : 13;
+              const currentTextColor =
+                revealOutcome && switchClosed
+                  ? branch.currentA === null
+                    ? voltageV > 0
+                      ? UNKNOWN_TEXT_COLOR
+                      : TEXT_MUTED
+                    : branch.currentA > 0
+                      ? FLOW_BLUE
+                      : TEXT_MUTED
+                  : TEXT_MUTED;
               return (
                 <g key={branch.key}>
-                  {/* Resistor label cleanly above top rail */}
+                  {/* Branch resistance label cleanly above top rail */}
                   <text
                     x={branch.x}
                     y="48"
                     textAnchor="middle"
-                    fill="#5d6d76"
+                    fill={TEXT_MUTED}
                     fontSize={labelFontSize}
                     fontWeight="500"
                     fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -721,94 +841,102 @@ export function CircuitCanvas({
                     x={branch.x}
                     y="66"
                     textAnchor="middle"
-                    fill="#172a36"
+                    fill={branch.resOhm === null ? UNKNOWN_TEXT_COLOR : WIRE_INK}
                     fontSize={valueFontSize}
                     fontWeight="600"
                     fontFamily='"IBM Plex Mono", ui-monospace, monospace'
                   >
-                    {formatCompact(branch.resOhm)} Ω
+                    {branch.resOhm === null ? copy.unknownValue : `${formatCompact(branch.resOhm)} Ω`}
                   </text>
 
-                  {/* Vertical zig-zag resistor on upper half */}
-                  <path
-                    d={buildVerticalResistorPath(branch.x, parallelLayout.zigAmp)}
-                    fill="none"
-                    stroke="#a05e37"
-                    strokeWidth={isCompactParallel ? 2.8 : 3.2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* Light bulb on lower half */}
-                  <circle
-                    cx={branch.x}
-                    cy={P_BULB_CY}
-                    r={parallelLayout.bulbR}
-                    fill={branchShowGlow ? `url(#${branch.glassGradId})` : '#fbf8f1'}
-                    fillOpacity={branchShowGlow ? 1 : 0.92}
-                    stroke={branchShowGlow ? '#a05e37' : '#172a36'}
-                    strokeWidth={isCompactParallel ? 2.4 : 2.8}
-                  />
-                  {branchShowGlow && (
+                  {/* Vertical zig-zag resistor (omitted for bulb_only branches) */}
+                  {hasResistor && (
                     <path
-                      d={branchFilamentPath}
+                      d={resistorPathForBranch}
                       fill="none"
-                      stroke="#f5b841"
-                      strokeWidth={(isCompactParallel ? 3.2 : 4) + branch.glowLevel * 2.6}
+                      stroke={RESISTOR_ORANGE}
+                      strokeWidth={isCompactParallel ? 2.8 : 3.2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      opacity={0.45 + branch.glowLevel * 0.4}
                     />
                   )}
-                  <path
-                    d={branchFilamentPath}
-                    fill="none"
-                    stroke={branchFilamentColor}
-                    strokeWidth={isCompactParallel ? 2 : 2.3}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle
-                    cx={branch.x}
-                    cy={P_BULB_CY - parallelLayout.bulbR}
-                    r={isCompactParallel ? 3.2 : 3.8}
-                    fill="#fbf8f1"
-                    stroke="#172a36"
-                    strokeWidth="2"
-                  />
-                  <circle
-                    cx={branch.x}
-                    cy={P_BULB_CY + parallelLayout.bulbR}
-                    r={isCompactParallel ? 3.2 : 3.8}
-                    fill="#fbf8f1"
-                    stroke="#172a36"
-                    strokeWidth="2"
-                  />
 
-                  {/* Branch label, current readout, and On/Off pill below bottom rail */}
+                  {/* Light bulb (centered for bulb_only, lower half for resistor_and_bulb, omitted for resistor) */}
+                  {hasBulb && (
+                    <>
+                      <circle
+                        cx={branch.x}
+                        cy={branch.bulbCy}
+                        r={parallelLayout.bulbR}
+                        fill={branchShowGlow ? `url(#${branch.glassGradId})` : BULB_OFF_FILL}
+                        fillOpacity={branchShowGlow ? 1 : 0.96}
+                        stroke={branchShowGlow ? RESISTOR_ORANGE : WIRE_INK}
+                        strokeWidth={isCompactParallel ? 2.4 : 2.8}
+                      />
+                      {branchShowGlow && (
+                        <path
+                          d={branchFilamentPath}
+                          fill="none"
+                          stroke="#f5b841"
+                          strokeWidth={(isCompactParallel ? 3.2 : 4) + branch.glowLevel * 2.6}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          opacity={0.45 + branch.glowLevel * 0.4}
+                        />
+                      )}
+                      <path
+                        d={branchFilamentPath}
+                        fill="none"
+                        stroke={branchFilamentColor}
+                        strokeWidth={isCompactParallel ? 2 : 2.3}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle
+                        cx={branch.x}
+                        cy={branch.bulbCy - parallelLayout.bulbR}
+                        r={isCompactParallel ? 3.2 : 3.8}
+                        fill={BULB_OFF_FILL}
+                        stroke={WIRE_INK}
+                        strokeWidth="2"
+                      />
+                      <circle
+                        cx={branch.x}
+                        cy={branch.bulbCy + parallelLayout.bulbR}
+                        r={isCompactParallel ? 3.2 : 3.8}
+                        fill={BULB_OFF_FILL}
+                        stroke={WIRE_INK}
+                        strokeWidth="2"
+                      />
+                    </>
+                  )}
+
+                  {/* Branch label, current readout, and On/Off pill (bulb branches only) below bottom rail */}
                   <text
                     x={branch.x}
                     y="368"
                     textAnchor="middle"
-                    fill="#5d6d76"
+                    fill={TEXT_MUTED}
                     fontSize={labelFontSize}
                     fontWeight="500"
                     fontFamily='"IBM Plex Mono", ui-monospace, monospace'
                   >
                     {branch.branchLabel}
                   </text>
-                  <text
-                    x={branch.x}
-                    y="388"
-                    textAnchor="middle"
-                    fill={revealOutcome && switchClosed && branch.currentA > 0 ? '#3c6e52' : '#5d6d76'}
-                    fontSize={isCompactParallel ? 11 : 12.5}
-                    fontWeight={revealOutcome ? 600 : 500}
-                    fontFamily='"IBM Plex Mono", ui-monospace, monospace'
-                  >
-                    {revealOutcome ? branch.currentLabel : copy.bulbOff}
-                  </text>
-                  {revealOutcome && (
+                  {(revealOutcome || hasBulb) && (
+                    <text
+                      x={branch.x}
+                      y="388"
+                      textAnchor="middle"
+                      fill={currentTextColor}
+                      fontSize={isCompactParallel ? 11 : 12.5}
+                      fontWeight={revealOutcome ? 600 : 500}
+                      fontFamily='"IBM Plex Mono", ui-monospace, monospace'
+                    >
+                      {revealOutcome ? branch.currentLabel : copy.bulbOff}
+                    </text>
+                  )}
+                  {revealOutcome && hasBulb && (
                     <g>
                       <rect
                         x={branch.x - 22}
@@ -816,15 +944,15 @@ export function CircuitCanvas({
                         width="44"
                         height="16"
                         rx="8"
-                        fill={branchShowGlow ? '#fff8dc' : '#f3efe6'}
-                        stroke={branchShowGlow ? '#a05e37' : '#8c99a0'}
+                        fill={branchShowGlow ? '#fff4ec' : SURFACE_SOFT}
+                        stroke={branchShowGlow ? RESISTOR_ORANGE : BORDER_STRONG}
                         strokeWidth="1"
                       />
                       <text
                         x={branch.x}
                         y="408.5"
                         textAnchor="middle"
-                        fill={branchShowGlow ? '#a05e37' : '#5d6d76'}
+                        fill={branchShowGlow ? ORANGE_DEEP : TEXT_MUTED}
                         fontSize="10"
                         fontWeight="600"
                         fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -837,8 +965,8 @@ export function CircuitCanvas({
               );
             })}
 
-            {/* Animated per-segment current dots: trunk (I_total), inter-junction rails (remaining I), and each branch (I_i) */}
-            {showFlow && (
+            {/* Animated per-segment current dots: trunk, inter-junction rails, and each branch */}
+            {hasAnyFlow && (
               <g pointerEvents="none">
                 {initialParallelDots.map(
                   (seg) =>
@@ -855,8 +983,8 @@ export function CircuitCanvas({
                         cx={pt.x.toFixed(1)}
                         cy={pt.y.toFixed(1)}
                         r={isCompactParallel ? 4 : 4.4}
-                        fill="#3c6e52"
-                        stroke="#fbf8f1"
+                        fill={seg.qualitative ? QUALITATIVE_FLOW_AMBER : FLOW_BLUE}
+                        stroke={BULB_OFF_FILL}
                         strokeWidth="1.5"
                       />
                     )),
@@ -867,8 +995,8 @@ export function CircuitCanvas({
             {/* Junction nodes on top and bottom rails for each non-terminal branch */}
             {parallelBranches.slice(0, -1).map((branch) => (
               <g key={`junc-${branch.key}`}>
-                <circle cx={branch.x} cy={P_TOP} r="5.5" fill="#172a36" />
-                <circle cx={branch.x} cy={P_BOTTOM} r="5.5" fill="#172a36" />
+                <circle cx={branch.x} cy={P_TOP} r="5.5" fill={WIRE_INK} />
+                <circle cx={branch.x} cy={P_BOTTOM} r="5.5" fill={WIRE_INK} />
               </g>
             ))}
           </>
@@ -885,15 +1013,15 @@ export function CircuitCanvas({
               height={LOOP_HEIGHT + 32}
               rx="4"
               fill="none"
-              stroke="#5d6d76"
+              stroke={TEXT_MUTED}
               strokeWidth="1"
               strokeDasharray="6 6"
             />
             {/* Construction extension lines */}
-            <line x1={LOOP_LEFT} y1={42} x2={LOOP_LEFT} y2={378} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
-            <line x1={LOOP_RIGHT} y1={42} x2={LOOP_RIGHT} y2={378} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
-            <line x1={82} y1={LOOP_TOP} x2={718} y2={LOOP_TOP} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
-            <line x1={82} y1={LOOP_BOTTOM} x2={718} y2={LOOP_BOTTOM} stroke="#5d6d76" strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+            <line x1={LOOP_LEFT} y1={42} x2={LOOP_LEFT} y2={378} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+            <line x1={LOOP_RIGHT} y1={42} x2={LOOP_RIGHT} y2={378} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+            <line x1={82} y1={LOOP_TOP} x2={718} y2={LOOP_TOP} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
+            <line x1={82} y1={LOOP_BOTTOM} x2={718} y2={LOOP_BOTTOM} stroke={TEXT_MUTED} strokeWidth="0.75" strokeDasharray="3 5" opacity="0.55" />
             {/* Corner drafting crosshairs */}
             {[
               [42, 34],
@@ -901,14 +1029,14 @@ export function CircuitCanvas({
               [42, 388],
               [758, 388],
             ].map(([cx, cy]) => (
-              <g key={`${cx}-${cy}`} stroke="#435560" strokeWidth="1">
+              <g key={`${cx}-${cy}`} stroke={TEXT_MUTED} strokeWidth="1">
                 <line x1={cx - 8} y1={cy} x2={cx + 8} y2={cy} />
                 <line x1={cx} y1={cy - 8} x2={cx} y2={cy + 8} />
                 <circle cx={cx} cy={cy} r="3" fill="none" />
               </g>
             ))}
             {/* Light pencil hatching beside battery */}
-            <g stroke="#a05e37" strokeWidth="0.9" opacity="0.35">
+            <g stroke={RESISTOR_ORANGE} strokeWidth="0.9" opacity="0.32">
               <line x1="114" y1="244" x2="128" y2="230" />
               <line x1="126" y1="244" x2="140" y2="230" />
               <line x1="138" y1="244" x2="152" y2="230" />
@@ -929,7 +1057,7 @@ export function CircuitCanvas({
         )}
 
         {/* Main rectangular conducting loop wires */}
-        <g fill="none" stroke="#172a36" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+        <g fill="none" stroke={WIRE_INK} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
           {/* Left top wire: from battery + up to top-left, then right to resistor */}
           <polyline points={`${LOOP_LEFT},${BATTERY_PLUS_Y} ${LOOP_LEFT},${LOOP_TOP} ${RESISTOR_START_X},${LOOP_TOP}`} />
           {/* Top right wire: from resistor to top-right, then down to bulb */}
@@ -940,7 +1068,7 @@ export function CircuitCanvas({
           <polyline points={`${SWITCH_LEFT_X},${LOOP_BOTTOM} ${LOOP_LEFT},${LOOP_BOTTOM} ${LOOP_LEFT},${BATTERY_MINUS_Y}`} />
         </g>
 
-        {/* Subtle copper sheen inside active wire path when current is flowing */}
+        {/* Subtle active flow sheen inside conducting loop when current is flowing */}
         {showFlow && (
           <rect
             x={LOOP_LEFT}
@@ -948,9 +1076,9 @@ export function CircuitCanvas({
             width={LOOP_WIDTH}
             height={LOOP_HEIGHT}
             fill="none"
-            stroke="#3c6e52"
-            strokeWidth="1.5"
-            strokeOpacity="0.28"
+            stroke={FLOW_BLUE}
+            strokeWidth="1.6"
+            strokeOpacity="0.34"
           />
         )}
 
@@ -959,7 +1087,7 @@ export function CircuitCanvas({
           <path
             d={resistorPath}
             fill="none"
-            stroke="#a05e37"
+            stroke={RESISTOR_ORANGE}
             strokeWidth="3.6"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -968,7 +1096,7 @@ export function CircuitCanvas({
             x="400"
             y="34"
             textAnchor="middle"
-            fill="#5d6d76"
+            fill={TEXT_MUTED}
             fontSize="12"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -979,7 +1107,7 @@ export function CircuitCanvas({
             x="400"
             y="54"
             textAnchor="middle"
-            fill="#172a36"
+            fill={WIRE_INK}
             fontSize="16"
             fontWeight="600"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -995,7 +1123,7 @@ export function CircuitCanvas({
             y1={BATTERY_PLUS_Y}
             x2={LOOP_LEFT + 34}
             y2={BATTERY_PLUS_Y}
-            stroke="#172a36"
+            stroke={WIRE_INK}
             strokeWidth="3"
             strokeLinecap="round"
           />
@@ -1004,14 +1132,14 @@ export function CircuitCanvas({
             y1={BATTERY_MINUS_Y}
             x2={LOOP_LEFT + 18}
             y2={BATTERY_MINUS_Y}
-            stroke="#172a36"
+            stroke={WIRE_INK}
             strokeWidth="6"
             strokeLinecap="round"
           />
           <text
             x={LOOP_LEFT + 44}
             y={BATTERY_PLUS_Y + 5}
-            fill="#3c6e52"
+            fill={FLOW_BLUE}
             fontSize="18"
             fontWeight="700"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1021,7 +1149,7 @@ export function CircuitCanvas({
           <text
             x={LOOP_LEFT + 30}
             y={BATTERY_MINUS_Y + 6}
-            fill="#5d6d76"
+            fill={TEXT_MUTED}
             fontSize="18"
             fontWeight="700"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1032,7 +1160,7 @@ export function CircuitCanvas({
             x={LOOP_LEFT - 48}
             y={BATTERY_Y - 6}
             textAnchor="end"
-            fill="#5d6d76"
+            fill={TEXT_MUTED}
             fontSize="12"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1043,7 +1171,7 @@ export function CircuitCanvas({
             x={LOOP_LEFT - 48}
             y={BATTERY_Y + 16}
             textAnchor="end"
-            fill="#172a36"
+            fill={WIRE_INK}
             fontSize="16"
             fontWeight="600"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1058,9 +1186,9 @@ export function CircuitCanvas({
             cx={BULB_CX}
             cy={BULB_CY}
             r={BULB_R}
-            fill={showGlow ? `url(#${glassGradId})` : '#fbf8f1'}
-            fillOpacity={showGlow ? 1 : 0.92}
-            stroke={showGlow ? '#a05e37' : '#172a36'}
+            fill={showGlow ? `url(#${glassGradId})` : BULB_OFF_FILL}
+            fillOpacity={showGlow ? 1 : 0.96}
+            stroke={showGlow ? RESISTOR_ORANGE : WIRE_INK}
             strokeWidth="3"
           />
           {showGlow && (
@@ -1082,13 +1210,13 @@ export function CircuitCanvas({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx={BULB_CX} cy={BULB_CY - BULB_R} r="4.5" fill="#fbf8f1" stroke="#172a36" strokeWidth="2.4" />
-          <circle cx={BULB_CX} cy={BULB_CY + BULB_R} r="4.5" fill="#fbf8f1" stroke="#172a36" strokeWidth="2.4" />
+          <circle cx={BULB_CX} cy={BULB_CY - BULB_R} r="4.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.4" />
+          <circle cx={BULB_CX} cy={BULB_CY + BULB_R} r="4.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.4" />
           <text
             x={BULB_CX + BULB_R + 16}
             y={BULB_CY - 6}
             textAnchor="start"
-            fill="#5d6d76"
+            fill={TEXT_MUTED}
             fontSize="12"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1099,7 +1227,7 @@ export function CircuitCanvas({
             x={BULB_CX + BULB_R + 16}
             y={BULB_CY + 16}
             textAnchor="start"
-            fill={showGlow ? '#a05e37' : '#435560'}
+            fill={showGlow ? RESISTOR_ORANGE : TEXT_MUTED}
             fontSize="15"
             fontWeight="600"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1114,7 +1242,7 @@ export function CircuitCanvas({
             <path
               d={`M ${SWITCH_RIGHT_X - 8} ${LOOP_BOTTOM - 2} A ${SWITCH_LEN} ${SWITCH_LEN} 0 0 0 ${SWITCH_OPEN_TIP_X.toFixed(1)} ${SWITCH_OPEN_TIP_Y.toFixed(1)}`}
               fill="none"
-              stroke="#5d6d76"
+              stroke={TEXT_MUTED}
               strokeWidth="1.25"
               strokeDasharray="4 4"
               opacity="0.45"
@@ -1125,18 +1253,18 @@ export function CircuitCanvas({
             y1={LOOP_BOTTOM}
             x2={switchClosed ? SWITCH_RIGHT_X : SWITCH_OPEN_TIP_X}
             y2={switchClosed ? LOOP_BOTTOM : SWITCH_OPEN_TIP_Y}
-            stroke={switchClosed ? '#3c6e52' : '#172a36'}
+            stroke={switchClosed ? STATUS_GREEN : WIRE_INK}
             strokeWidth="4.5"
             strokeLinecap="round"
           />
-          <circle cx={SWITCH_LEFT_X} cy={LOOP_BOTTOM} r="7" fill="#fbf8f1" stroke="#172a36" strokeWidth="3" />
-          <circle cx={SWITCH_LEFT_X} cy={LOOP_BOTTOM} r="2.2" fill="#172a36" />
-          <circle cx={SWITCH_RIGHT_X} cy={LOOP_BOTTOM} r="7" fill="#fbf8f1" stroke="#172a36" strokeWidth="3" />
+          <circle cx={SWITCH_LEFT_X} cy={LOOP_BOTTOM} r="7" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="3" />
+          <circle cx={SWITCH_LEFT_X} cy={LOOP_BOTTOM} r="2.2" fill={WIRE_INK} />
+          <circle cx={SWITCH_RIGHT_X} cy={LOOP_BOTTOM} r="7" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="3" />
           <text
             x="400"
             y="374"
             textAnchor="middle"
-            fill="#5d6d76"
+            fill={TEXT_MUTED}
             fontSize="12"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1147,7 +1275,7 @@ export function CircuitCanvas({
             x="400"
             y="396"
             textAnchor="middle"
-            fill={switchClosed ? '#3c6e52' : '#a05e37'}
+            fill={switchClosed ? STATUS_GREEN : RESISTOR_ORANGE}
             fontSize="15"
             fontWeight="600"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
@@ -1168,8 +1296,8 @@ export function CircuitCanvas({
                 cx={pt.x.toFixed(1)}
                 cy={pt.y.toFixed(1)}
                 r="4.5"
-                fill="#3c6e52"
-                stroke="#fbf8f1"
+                fill={FLOW_BLUE}
+                stroke={BULB_OFF_FILL}
                 strokeWidth="1.6"
               />
             ))}

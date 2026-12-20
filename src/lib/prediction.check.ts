@@ -644,4 +644,180 @@ assert(
   '5-branch parallel circuit should detect branch 5 resistance change',
 );
 
+// 10. Parallel electric circuit with unknown bulb-only indicator branch (9 V, [null, 9], closed & open across en/hi/mr)
+const unknownBulbClosed: ConfirmedCircuitParams = {
+  diagram_type: 'electric_circuit',
+  circuit_topology: 'parallel',
+  battery_voltage_v: 9,
+  total_resistance_ohm: null,
+  branch_resistances_ohm: [null, 9],
+  branch_kinds: ['bulb_only', 'resistor'],
+  switch_closed: true,
+};
+const unknownBulbOpen: ConfirmedCircuitParams = {
+  ...unknownBulbClosed,
+  switch_closed: false,
+};
+
+for (const lang of langs) {
+  const circuitCopy = CIRCUIT_UI_COPY[lang];
+  const verifyCopy = VERIFY_COPY[lang];
+  const expectedUnknownSummary = `${circuitCopy.unknownValue} · 9 Ω`;
+
+  // Closed switch
+  const closedBundle = getPredictionBundle(unknownBulbClosed, lang);
+  assert(
+    closedBundle.question.includes('R₂'),
+    `${lang} unknown-bulb closed question should ask about R₂: ${closedBundle.question}`,
+  );
+  assert(
+    closedBundle.options.map((o) => o.id).join(',') === 'brighter,dimmer,same',
+    `${lang} unknown-bulb closed option IDs mismatch`,
+  );
+
+  const closedReadouts = getConfirmedParamReadouts(unknownBulbClosed, lang);
+  assert(
+    closedReadouts.length === 4 &&
+      closedReadouts[0].label === verifyCopy.voltageLabel &&
+      closedReadouts[0].value === '9 V' &&
+      closedReadouts[1].label === circuitCopy.branchResistancesSummaryLabel &&
+      closedReadouts[1].value === expectedUnknownSummary &&
+      !closedReadouts[1].value.includes('null') &&
+      !closedReadouts[1].value.includes('NaN') &&
+      closedReadouts[2].value === circuitCopy.loopTypeParallel(2) &&
+      closedReadouts[3].value === expectedClosedSwitchLabel[lang],
+    `${lang} unknown-bulb closed readouts mismatch: ${JSON.stringify(closedReadouts)}`,
+  );
+
+  const vClosed = buildPredictionVerdict(unknownBulbClosed, 'dimmer', lang);
+  assert(
+    !vClosed.includes('NaN') &&
+      !vClosed.includes('null') &&
+      !vClosed.includes('undefined') &&
+      !vClosed.includes('0.00 A'),
+    `${lang} unknown-bulb closed verdict must not contain NaN/null/undefined/0.00 A: ${vClosed}`,
+  );
+  assert(
+    vClosed.includes('1.00 A') &&
+      vClosed.includes('0.50 A') &&
+      vClosed.includes('I₂') &&
+      vClosed.includes('R₂') &&
+      vClosed.includes('9 V') &&
+      vClosed.includes(expectedParallelSamePhrase[lang]),
+    `${lang} unknown-bulb closed verdict missing expected tokens: ${vClosed}`,
+  );
+
+  // Open switch
+  const openBundle = getPredictionBundle(unknownBulbOpen, lang);
+  assert(
+    openBundle.question.includes('R₂'),
+    `${lang} unknown-bulb open question should ask about R₂: ${openBundle.question}`,
+  );
+
+  const openReadouts = getConfirmedParamReadouts(unknownBulbOpen, lang);
+  assert(
+    openReadouts.length === 4 &&
+      openReadouts[1].value === expectedUnknownSummary &&
+      openReadouts[3].value === expectedOpenSwitchLabel[lang],
+    `${lang} unknown-bulb open readouts mismatch: ${JSON.stringify(openReadouts)}`,
+  );
+
+  const vOpen = buildPredictionVerdict(unknownBulbOpen, 'dimmer', lang);
+  assert(
+    !vOpen.includes('NaN') && !vOpen.includes('null') && !vOpen.includes('undefined'),
+    `${lang} unknown-bulb open verdict must not contain NaN/null/undefined: ${vOpen}`,
+  );
+  assert(
+    vOpen.includes('0.00 A') &&
+      vOpen.includes('0.00 W') &&
+      vOpen.includes('R₂') &&
+      vOpen.includes(expectedClosePrompt[lang]),
+    `${lang} unknown-bulb open verdict missing expected tokens: ${vOpen}`,
+  );
+  const observedMarker =
+    lang === 'hi' ? 'देखा गया: ' : lang === 'mr' ? 'प्रत्यक्षात दिसले: ' : 'Observed: ';
+  const observedPart = vOpen.split(observedMarker)[1] ?? '';
+  assert(
+    observedPart.length > 0 &&
+      !observedPart.toLowerCase().includes('dimmer') &&
+      !observedPart.includes('धीमा') &&
+      !observedPart.includes('मंद'),
+    `${lang} unknown-bulb open observed/reason must NOT say dimmer: ${observedPart}`,
+  );
+}
+
+// All-unknown branches ([null, null]) closed & open safety checks across en/hi/mr
+const allUnknownClosed: ConfirmedCircuitParams = {
+  diagram_type: 'electric_circuit',
+  circuit_topology: 'parallel',
+  battery_voltage_v: 9,
+  total_resistance_ohm: null,
+  branch_resistances_ohm: [null, null],
+  branch_kinds: ['bulb_only', 'bulb_only'],
+  switch_closed: true,
+};
+const allUnknownOpen: ConfirmedCircuitParams = {
+  ...allUnknownClosed,
+  switch_closed: false,
+};
+for (const lang of langs) {
+  const vClosedAll = buildPredictionVerdict(allUnknownClosed, 'same', lang);
+  assert(
+    !vClosedAll.includes('NaN') &&
+      !vClosedAll.includes('null') &&
+      !vClosedAll.includes('0.00 A') &&
+      vClosedAll.includes(expectedParallelSamePhrase[lang]) &&
+      vClosedAll.includes('9 V'),
+    `${lang} all-unknown closed verdict mismatch: ${vClosedAll}`,
+  );
+  const vOpenAll = buildPredictionVerdict(allUnknownOpen, 'same', lang);
+  assert(
+    !vOpenAll.includes('NaN') &&
+      !vOpenAll.includes('null') &&
+      vOpenAll.includes('0.00 A') &&
+      vOpenAll.includes(expectedClosePrompt[lang]),
+    `${lang} all-unknown open verdict mismatch: ${vOpenAll}`,
+  );
+}
+
+// Parameter change detection for nullable branch resistances
+const unknownBulbSim: LiveSimValues = {
+  ...baseSim,
+  voltage: 9,
+  branchResistances: [null, 9],
+  switchClosed: true,
+};
+assert(
+  !haveParamsChangedSincePrediction(unknownBulbClosed, unknownBulbSim),
+  'unknown-bulb parallel circuit should be unchanged when branch 1 stays null',
+);
+assert(
+  !haveParamsChangedSincePrediction(unknownBulbClosed, {
+    ...unknownBulbSim,
+    branchResistances: [null, 9.00005],
+  }),
+  'unknown-bulb parallel circuit should respect 1e-4 tolerance on known branch',
+);
+assert(
+  haveParamsChangedSincePrediction(unknownBulbClosed, {
+    ...unknownBulbSim,
+    branchResistances: [10, 9],
+  }),
+  'unknown-bulb parallel circuit should detect entering 10 for null branch',
+);
+assert(
+  haveParamsChangedSincePrediction(unknownBulbClosed, {
+    ...unknownBulbSim,
+    branchResistances: [null, 18],
+  }),
+  'unknown-bulb parallel circuit should detect changing known branch resistance',
+);
+assert(
+  haveParamsChangedSincePrediction(
+    { ...unknownBulbClosed, branch_resistances_ohm: [10, 9], total_resistance_ohm: 90 / 19 },
+    { ...unknownBulbSim, branchResistances: [null, 9] },
+  ),
+  'parallel circuit should detect clearing a known branch back to null',
+);
+
 console.log('prediction.check passed: all assertions succeeded.');

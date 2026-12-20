@@ -32,6 +32,7 @@ export interface VerificationStatus {
   voltageValid: boolean;
   resistanceValid: boolean;
   branchResistancesValid: boolean[];
+  branchIsOptionalIndicator: boolean[];
   switchValid: boolean;
   parsedAngle: number;
   parsedMass: number;
@@ -41,7 +42,7 @@ export interface VerificationStatus {
   parsedHeight: number;
   parsedVoltage: number;
   parsedResistance: number;
-  parsedBranchResistances: number[];
+  parsedBranchResistances: Array<number | null>;
   parsedSwitchClosed: boolean | null;
   canProceed: boolean;
 }
@@ -133,7 +134,17 @@ export function computeVerificationStatus(
     : parseBounded(form.heightInput, 0, 200);
   const voltage = parseBounded(form.voltageInput, 0, 24, true);
   const resistance = parseBounded(form.resistanceInput, 0.1, 1000);
-  const branchParsed = form.branchResistanceInputs.map((raw) => parseBounded(raw, 0.1, 1000));
+  const branchIsOptionalIndicator = form.branchResistanceInputs.map(
+    (_, idx) => extraction?.parameters.branch_kinds?.[idx] === 'bulb_only'
+  );
+  const branchParsed: Array<{ valid: boolean; value: number | null }> =
+    form.branchResistanceInputs.map((raw, idx) => {
+      if (branchIsOptionalIndicator[idx] && raw.trim() === '') {
+        return { valid: true, value: null };
+      }
+      const parsed = parseBounded(raw, 0.1, 1000);
+      return { valid: parsed.valid, value: parsed.valid ? parsed.value : null };
+    });
   const switchValid = form.switchClosed === true || form.switchClosed === false;
 
   const dType = extraction?.diagram_type;
@@ -174,6 +185,7 @@ export function computeVerificationStatus(
     voltageValid: voltage.valid,
     resistanceValid: resistance.valid,
     branchResistancesValid: branchParsed.map((b) => b.valid),
+    branchIsOptionalIndicator,
     switchValid,
     parsedAngle: angle.value,
     parsedMass: mass.value,
@@ -196,6 +208,7 @@ export function getFieldSourceDisplay(params: {
   isValid: boolean;
   invalidMessage: string;
   assumedLabel?: string | null;
+  optionalIndicator?: boolean;
   lang?: Lang;
 }): FieldSourceDisplay {
   const {
@@ -205,13 +218,48 @@ export function getFieldSourceDisplay(params: {
     isValid,
     invalidMessage,
     assumedLabel,
+    optionalIndicator,
     lang = 'en',
   } = params;
-  const provenance = VERIFY_COPY[lang].provenance;
+  const verifyCopy = VERIFY_COPY[lang];
+  const provenance = verifyCopy.provenance;
 
   if (assumedLabel) {
     return {
       label: assumedLabel,
+      tone: 'copper',
+      rowHighlighted: false,
+    };
+  }
+
+  if (optionalIndicator) {
+    if (inputValue.trim() === '') {
+      return {
+        label: verifyCopy.indicatorBulbUnknownSource,
+        tone: 'ink',
+        rowHighlighted: false,
+      };
+    }
+    if (!isValid) {
+      return {
+        label: invalidMessage,
+        tone: 'copper',
+        rowHighlighted: true,
+      };
+    }
+    if (
+      rawSource === 'read_from_diagram' &&
+      extractedValue !== null &&
+      Number(inputValue) === extractedValue
+    ) {
+      return {
+        label: provenance.readFromDiagram,
+        tone: 'vector',
+        rowHighlighted: false,
+      };
+    }
+    return {
+      label: verifyCopy.studentEnteredBulbSource,
       tone: 'copper',
       rowHighlighted: false,
     };

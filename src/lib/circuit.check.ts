@@ -149,7 +149,92 @@ for (let i = 0; i < 4; i++) {
   assert.equal(parallel5R5Doubled.branches[i].glowLevel, parallel5.branches[i].glowLevel);
 }
 
-console.log('circuit.check.ts passed: 9/9 assertions ok');
+// 10. Parallel unknown bulb-only indicator branch (closed): 9 V, [null, 9], kinds ['bulb_only', 'resistor']
+const indicatorClosed = computeCircuitMetrics({
+  voltageV: 9,
+  resistanceOhm: 9,
+  branchResistancesOhm: [null, 9],
+  branchKinds: ['bulb_only', 'resistor'],
+  switchClosed: true,
+  topology: 'parallel',
+});
+assert.equal(indicatorClosed.hasUnknownBranchResistance, true);
+assert.equal(indicatorClosed.equivalentResistanceOhm, null);
+assert.equal(indicatorClosed.currentA, null);
+assert.equal(indicatorClosed.powerW, null);
+assert.equal(indicatorClosed.closedCurrentA, null);
+assert.equal(indicatorClosed.closedPowerW, null);
+assert.equal(indicatorClosed.bulbOn, true);
+assert.equal(indicatorClosed.branches[0].resistanceOhm, null);
+assert.equal(indicatorClosed.branches[0].currentA, null);
+assert.equal(indicatorClosed.branches[0].powerW, null);
+assert.equal(indicatorClosed.branches[0].bulbOn, true);
+assert.ok(
+  indicatorClosed.branches[0].glowLevel > 0,
+  `expected indicator bulb glowLevel > 0, got ${indicatorClosed.branches[0].glowLevel}`
+);
+assert.equal(indicatorClosed.branches[0].kind, 'bulb_only');
+assert.equal(indicatorClosed.branches[1].resistanceOhm, 9);
+assert.equal(indicatorClosed.branches[1].currentA, 1);
+assert.equal(indicatorClosed.branches[1].powerW, 9);
+assert.equal(indicatorClosed.branches[1].bulbOn, false);
+assert.equal(indicatorClosed.branches[1].glowLevel, 0);
+assert.equal(indicatorClosed.branches[1].kind, 'resistor');
+
+// 11. Parallel unknown bulb-only indicator branch (open): switch open -> bulb off, totals & bulb current remain null, known branch = 0
+const indicatorOpen = computeCircuitMetrics({
+  voltageV: 9,
+  resistanceOhm: 9,
+  branchResistancesOhm: [null, 9],
+  branchKinds: ['bulb_only', 'resistor'],
+  switchClosed: false,
+  topology: 'parallel',
+});
+assert.equal(indicatorOpen.hasUnknownBranchResistance, true);
+assert.equal(indicatorOpen.equivalentResistanceOhm, null);
+assert.equal(indicatorOpen.currentA, null);
+assert.equal(indicatorOpen.powerW, null);
+assert.equal(indicatorOpen.bulbOn, false);
+assert.equal(indicatorOpen.glowLevel, 0);
+assert.equal(indicatorOpen.branches[0].bulbOn, false);
+assert.equal(indicatorOpen.branches[0].glowLevel, 0);
+assert.equal(indicatorOpen.branches[0].currentA, null);
+assert.equal(indicatorOpen.branches[0].powerW, null);
+assert.equal(indicatorOpen.branches[1].currentA, 0);
+assert.equal(indicatorOpen.branches[1].powerW, 0);
+assert.equal(indicatorOpen.branches[1].bulbOn, false);
+
+// 12. Parallel optional student-entered R1 = 10 Ω: 9 V, [10, 9], kinds ['bulb_only', 'resistor'], closed
+const indicatorEntered = computeCircuitMetrics({
+  voltageV: 9,
+  resistanceOhm: 9,
+  branchResistancesOhm: [10, 9],
+  branchKinds: ['bulb_only', 'resistor'],
+  switchClosed: true,
+  topology: 'parallel',
+});
+assert.equal(indicatorEntered.hasUnknownBranchResistance, false);
+assert.ok(
+  indicatorEntered.currentA !== null && Math.abs(indicatorEntered.currentA - 1.9) < 1e-12,
+  `expected currentA ≈ 1.9, got ${indicatorEntered.currentA}`
+);
+assert.equal(indicatorEntered.branches[0].currentA, 0.9);
+assert.equal(indicatorEntered.branches[0].bulbOn, true);
+assert.ok(indicatorEntered.branches[0].glowLevel > 0);
+assert.equal(indicatorEntered.branches[1].currentA, 1);
+assert.equal(indicatorEntered.branches[1].bulbOn, false);
+assert.equal(indicatorEntered.branches[1].glowLevel, 0);
+assert.ok(
+  indicatorEntered.equivalentResistanceOhm !== null &&
+    Math.abs(indicatorEntered.equivalentResistanceOhm - 90 / 19) < 1e-12,
+  `expected R_eq ≈ 90/19, got ${indicatorEntered.equivalentResistanceOhm}`
+);
+assert.ok(
+  indicatorEntered.powerW !== null && Math.abs(indicatorEntered.powerW - 17.1) < 1e-12,
+  `expected powerW ≈ 17.1, got ${indicatorEntered.powerW}`
+);
+
+console.log('circuit.check.ts passed: 12/12 assertions ok');
 console.log({
   closed9,
   open9,
@@ -161,4 +246,7 @@ console.log({
   parallel3,
   parallel5,
   parallel5R5Doubled,
+  indicatorClosed,
+  indicatorOpen,
+  indicatorEntered,
 });

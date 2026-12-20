@@ -12,21 +12,47 @@ export function LandingFooter({
   navLinks,
 }: Readonly<LandingFooterProps>) {
   return (
-    <footer className="border-t border-rule bg-paper py-12">
-      <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-6 px-6 sm:flex-row sm:items-center sm:px-8">
+    <footer className="border-t border-hairline bg-canvas-soft py-14">
+      <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-8 px-6 sm:flex-row sm:items-center sm:px-8">
         <div>
-          <p className="font-display text-lg font-semibold tracking-tight text-ink">{brandName}</p>
-          <p className="mt-1 font-mono text-xs text-ink-muted">{metaText}</p>
+          <a
+            href="#top"
+            className="inline-flex items-center gap-2.5 rounded-xs text-[17px] font-bold tracking-[-0.025em] text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <rect
+                x="2.25"
+                y="2.25"
+                width="15.5"
+                height="15.5"
+                rx="3.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+              <path d="M6.5 2.5V17.5" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M9.5 13L12.75 7.25L15 13H9.5Z" fill="#0075de" />
+            </svg>
+            <span>{brandName}</span>
+          </a>
+          <p className="mt-2 type-caption text-ink-muted">{metaText}</p>
         </div>
+
         <nav
-          className="flex flex-wrap items-center gap-6 text-xs font-medium text-ink-soft"
+          className="flex flex-wrap items-center gap-x-7 gap-y-3 text-sm font-medium text-ink-secondary"
           aria-label="Footer"
         >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="transition-colors duration-150 hover:text-ink"
+              className="rounded-xs transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >
               {link.label}
             </a>
