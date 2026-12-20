@@ -88,13 +88,13 @@ export default function App() {
 
           <SectionInkDivider />
 
-          <div className="bg-transparent">
-            <SandboxSection lang={lang} />
-          </div>
+          <PipelineSection copy={landingCopy} />
 
           <SectionInkDivider />
 
-          <PipelineSection copy={landingCopy} />
+          <div className="bg-transparent">
+            <SandboxSection lang={lang} />
+          </div>
 
           <SectionInkDivider />
 

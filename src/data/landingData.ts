@@ -32,8 +32,8 @@ export const BRAND_NAME = 'KalaKritii';
 export const FOOTER_META = 'By Sandesh Torkad · English · Marathi + English · Hindi + English';
 
 export const NAV_LINKS: readonly NavLinkItem[] = [
-  { label: 'Sandbox', href: '#sandbox' },
   { label: 'Pipeline', href: '#pipeline' },
+  { label: 'Sandbox', href: '#sandbox' },
   { label: 'Compare', href: '#compare' },
   { label: 'Architecture', href: '#architecture' },
 ];
