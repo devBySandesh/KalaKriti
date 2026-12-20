@@ -14,6 +14,7 @@ export interface CircuitCanvasProps {
   topology?: 'series' | 'parallel';
   branchResistancesOhm?: Array<number | null>;
   branchKinds?: ParallelBranchKind[];
+  compact?: boolean;
 }
 
 const WIRE_INK = '#191919';
@@ -300,6 +301,7 @@ export function CircuitCanvas({
   topology,
   branchResistancesOhm,
   branchKinds,
+  compact = false,
 }: Readonly<CircuitCanvasProps>) {
   const rawId = useId();
   const safeId = rawId.replace(/:/g, '');
@@ -547,7 +549,7 @@ export function CircuitCanvas({
 
       <svg
         viewBox="0 0 800 420"
-        className="block h-auto w-full select-none"
+        className={`block h-auto w-full select-none ${compact ? 'max-h-[300px]' : ''}`}
         role="img"
         aria-label={ariaLabel}
       >

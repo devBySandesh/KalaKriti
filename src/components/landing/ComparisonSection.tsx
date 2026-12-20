@@ -19,8 +19,7 @@ export function ComparisonSection({ copy }: Readonly<ComparisonSectionProps>) {
     >
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
         <div>
-          <p className="type-eyebrow text-primary">{copy.compareKicker}</p>
-          <h2 className="mt-2.5 type-heading-1 text-ink">
+          <h2 className="type-heading-1 text-ink">
             {copy.compareTitle}
           </h2>
         </div>

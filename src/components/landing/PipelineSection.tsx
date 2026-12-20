@@ -27,8 +27,7 @@ export function PipelineSection({
     >
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
         <div>
-          <p className="type-eyebrow text-primary">{copy.pipelineKicker}</p>
-          <h2 className="mt-2.5 type-heading-1 text-ink">
+          <h2 className="type-heading-1 text-ink">
             {copy.pipelineTitle}
           </h2>
           <p className="mt-3 type-body-md text-ink-secondary">{copy.pipelineSub}</p>

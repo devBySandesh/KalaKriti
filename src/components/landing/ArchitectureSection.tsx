@@ -1,7 +1,5 @@
-import { CheckCircle2 } from 'lucide-react';
 import { ArchetypeSketchStrip } from '../SketchDiagrams';
 import {
-  ARCHITECTURE_SCOPE_NOTES,
   ARCHITECTURE_SPECS,
   LIVE_DEMO_WALKTHROUGH,
 } from '../../data/landingData';
@@ -33,8 +31,7 @@ export function ArchitectureSection({ copy }: Readonly<ArchitectureSectionProps>
     >
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
         <div>
-          <p className="type-eyebrow text-primary">{copy.archKicker}</p>
-          <h2 className="mt-2.5 type-heading-1 text-ink">
+          <h2 className="type-heading-1 text-ink">
             {copy.archTitle}
           </h2>
         </div>
@@ -82,31 +79,6 @@ export function ArchitectureSection({ copy }: Readonly<ArchitectureSectionProps>
             <p className="mt-6 border-t border-hairline pt-4 font-mono text-xs text-ink-muted">
               {LIVE_DEMO_WALKTHROUGH.caption}
             </p>
-          </div>
-        </div>
-
-        <div className="mt-8 grid gap-6 border-t border-hairline pt-6 text-sm leading-relaxed text-ink-secondary lg:grid-cols-12 lg:items-center">
-          <p className="lg:col-span-5">
-            <span className="font-semibold text-ink">{ARCHITECTURE_SCOPE_NOTES.boundaryLead}</span>{' '}
-            {ARCHITECTURE_SCOPE_NOTES.boundaryBody}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:col-span-7 lg:justify-end xl:flex-nowrap">
-            <span className="font-semibold text-ink whitespace-nowrap shrink-0">
-              {ARCHITECTURE_SCOPE_NOTES.verifiedLead}
-            </span>
-            {ARCHITECTURE_SCOPE_NOTES.verifiedItems.map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                <CheckCircle2
-                  className="h-4 w-4 shrink-0 text-accent-green"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>
-                  <span className="font-semibold text-ink">{item.label}</span>{' '}
-                  <span className="text-ink-muted">{item.detail}</span>
-                </span>
-              </span>
-            ))}
           </div>
         </div>
       </div>

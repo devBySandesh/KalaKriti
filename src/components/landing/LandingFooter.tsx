@@ -2,13 +2,12 @@ import type { NavLinkItem } from '../../data/landingData';
 
 export interface LandingFooterProps {
   readonly brandName: string;
-  readonly metaText: string;
+  readonly metaText?: string;
   readonly navLinks: readonly NavLinkItem[];
 }
 
 export function LandingFooter({
   brandName,
-  metaText,
   navLinks,
 }: Readonly<LandingFooterProps>) {
   return (
@@ -41,7 +40,6 @@ export function LandingFooter({
             </svg>
             <span>{brandName}</span>
           </a>
-          <p className="mt-2 type-caption text-ink-muted">{metaText}</p>
         </div>
 
         <nav
