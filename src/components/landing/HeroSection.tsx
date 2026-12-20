@@ -11,6 +11,7 @@ import {
 import { MatterCanvas } from '../MatterCanvas';
 import { HeroFloatingDiagrams } from './FloatingDiagrams';
 import {
+  BrandLogoMark,
   HeadlineInkUnderline,
   MagneticButton,
   TiltCard,
@@ -332,14 +333,20 @@ export function HeroSection({
       >
         <HeroFloatingDiagrams />
 
-        <div className="relative z-10 w-full px-5 pt-8 pb-14 sm:px-8 md:pt-12 md:pb-20 lg:px-10 xl:px-12">
-          <div className="mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-5 md:mb-12">
-            <p className="font-mono text-xs font-medium text-ink-muted">
-              {copy.kicker}
-            </p>
+        <div className="relative z-10 w-full px-5 pt-6 pb-8 sm:px-8 md:pt-8 md:pb-10 lg:px-10 xl:px-12">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-4 md:mb-7">
+            <div className="inline-flex items-center gap-3">
+              <BrandLogoMark
+                animateOnMount={false}
+                className="h-9 w-9 shrink-0 text-ink sm:h-10 sm:w-10"
+              />
+              <span className="font-display text-3xl font-extrabold leading-none tracking-[-0.04em] text-ink sm:text-4xl">
+                KalaKritii
+              </span>
+            </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs text-ink-muted whitespace-nowrap">
+              <span className="font-mono text-[13px] text-ink-muted whitespace-nowrap">
                 Study mode:
               </span>
               <div
@@ -353,7 +360,7 @@ export function HeroSection({
                     type="button"
                     onClick={() => onLangChange(code)}
                     aria-pressed={lang === code}
-                    className={`min-h-8 rounded-sm px-3 py-1 text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    className={`min-h-11 rounded-sm px-3.5 py-1.5 text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       lang === code
                         ? 'bg-primary text-on-primary'
                         : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
@@ -381,7 +388,7 @@ export function HeroSection({
                 {copy.heroSub}
               </p>
 
-              <p className="mt-4 text-[15px] leading-relaxed text-ink-muted">
+              <p className="mt-4 text-[15.5px] leading-relaxed text-ink-muted">
                 <span className="font-semibold text-ink">{copy.heroGapLead}</span>{' '}
                 {copy.heroGapBody}
               </p>
@@ -404,7 +411,7 @@ export function HeroSection({
                   </a>
                 </div>
 
-                <p className="font-mono text-xs leading-relaxed text-ink-muted">{copy.heroMeta}</p>
+                <p className="font-mono text-[13px] leading-relaxed text-ink-muted">{copy.heroMeta}</p>
               </div>
             </div>
 
@@ -451,7 +458,7 @@ export function HeroSection({
                     }
                     className="blueprint-grid-sheet pointer-events-none absolute inset-0 translate-x-5 translate-y-5 rounded-xl border border-accent-teal/20 sm:translate-x-6 sm:translate-y-6"
                   >
-                    <span className="absolute right-3 bottom-1.5 font-mono text-[10px] tracking-wider text-accent-teal/60">
+                    <span className="absolute right-3 bottom-0.5 font-mono text-[13px] leading-none tracking-wider text-accent-teal/65 sm:bottom-1">
                       LAB GRID · 01
                     </span>
                   </motion.div>
@@ -493,8 +500,8 @@ export function HeroSection({
                       resetToken={0}
                       compact={true}
                     />
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface px-4 py-3 sm:flex-nowrap">
-                      <span className="font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface px-4 py-3 xl:flex-nowrap">
+                      <span className="font-mono text-[13px] text-ink-muted tabular-nums">
                         {HERO_STAGE_READOUT}
                       </span>
                       <div className="flex items-center gap-2">
@@ -502,7 +509,7 @@ export function HeroSection({
                           type="button"
                           onClick={() => setHeroSketchMode((v) => !v)}
                           aria-pressed={heroSketchMode}
-                          className={`btn-utility inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`btn-utility inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-medium whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             heroSketchMode
                               ? 'border-primary bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint'
                               : 'border-hairline bg-surface text-ink-secondary hover:bg-canvas-soft hover:text-ink'
@@ -519,7 +526,7 @@ export function HeroSection({
                           aria-label={
                             heroPlaying ? HERO_STAGE_CONTROLS.pauseAria : HERO_STAGE_CONTROLS.playAria
                           }
-                          className="btn-utility inline-flex min-h-9 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-canvas-soft whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          className="btn-utility inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3.5 py-2 text-[13px] font-medium text-ink transition-colors duration-150 hover:bg-canvas-soft whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
                           {heroPlaying ? (
                             <Pause className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -552,7 +559,7 @@ export function HeroSection({
       </div>
 
       {/* Loop Cards floating over the white squared paper */}
-      <div className="bg-transparent py-10 md:py-14">
+      <div className="bg-transparent pt-2 pb-10 md:pt-3 md:pb-12">
         <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
           <div className="grid gap-5 md:grid-cols-3">
             {copy.loopItems.map((item, index) => {
@@ -576,7 +583,7 @@ export function HeroSection({
                           prefersReducedMotion={prefersReducedMotion}
                         />
                       </div>
-                      <span className="font-mono text-xs font-medium text-ink-faint tabular-nums">
+                      <span className="font-mono text-[13px] font-medium text-ink-faint tabular-nums">
                         {item.num}
                       </span>
                     </div>

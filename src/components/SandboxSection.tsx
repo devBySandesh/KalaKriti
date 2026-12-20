@@ -100,15 +100,15 @@ function ParamRow({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-medium text-ink">
+        <label htmlFor={id} className="min-w-0 text-[15px] font-medium text-ink">
           {displayTitle}
           {localHint ? (
-            <span className="ml-1 text-[11px] font-normal text-ink-muted">({localHint})</span>
+            <span className="ml-1 text-[13px] font-normal text-ink-muted">({localHint})</span>
           ) : null}
         </label>
         <div
           onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
-          className="inline-flex w-24 cursor-text items-center justify-end gap-1 rounded-xs border border-input-border bg-surface px-2 py-1.5 transition-[border-color,box-shadow] duration-150 ease-out hover:border-hairline-strong focus-within:border-primary focus-within:shadow-soft focus-within:ring-2 focus-within:ring-primary/20"
+          className="inline-flex w-28 shrink-0 cursor-text items-center justify-end gap-1 rounded-xs border border-input-border bg-surface px-2.5 py-1.5 transition-[border-color,box-shadow] duration-150 ease-out hover:border-hairline-strong focus-within:border-primary focus-within:shadow-soft focus-within:ring-2 focus-within:ring-primary/20"
         >
           <input
             type="number"
@@ -124,10 +124,10 @@ function ParamRow({
               }
             }}
             aria-label={`${displayTitle} numeric value`}
-            className="w-full min-w-0 bg-transparent text-right font-mono text-xs tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="w-full min-w-0 bg-transparent text-right font-mono text-sm tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           {unit ? (
-            <span className="shrink-0 select-none font-mono text-xs text-ink-muted">{unit}</span>
+            <span className="shrink-0 select-none font-mono text-sm text-ink-muted">{unit}</span>
           ) : null}
         </div>
       </div>
@@ -656,7 +656,7 @@ function ArchetypeCard({
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`text-sm font-semibold leading-snug tracking-[-0.01em] ${
+              className={`text-[15px] font-semibold leading-snug tracking-[-0.01em] ${
                 active ? 'text-primary' : 'text-ink'
               }`}
             >
@@ -669,7 +669,7 @@ function ArchetypeCard({
               }`}
             />
           </div>
-          <p className="text-xs leading-snug text-ink-muted">{paramsLine}</p>
+          <p className="text-[13px] leading-snug text-ink-muted">{paramsLine}</p>
         </div>
       </button>
     </TiltCard>
@@ -815,10 +815,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
             ];
 
   return (
-    <section id="sandbox" className="scroll-mt-20 bg-transparent py-20 md:py-28">
+    <section id="sandbox" className="scroll-mt-20 bg-transparent py-10 md:py-14">
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
-        <div className="mb-10">
-          <p className="type-eyebrow mb-2 text-primary">{t.sandboxKicker}</p>
+        <div className="mb-7">
           <h2 className="type-heading-1 text-ink">
             {t.sandboxTitle}
           </h2>
@@ -826,7 +825,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
         </div>
 
         {/* 4 Interactive Archetype Cards (role="tablist") + canvas overlay toolbar */}
-        <div className="mb-6 space-y-4">
+        <div className="mb-5 space-y-3">
           <div
             ref={archetypeGridRef}
             className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
@@ -856,7 +855,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
               type="button"
               onClick={() => setSketchMode((v) => !v)}
               aria-pressed={sketchMode}
-              className={`btn-utility min-h-11 gap-2 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 ${
+              className={`btn-utility min-h-11 gap-2 px-3.5 py-2 text-sm whitespace-nowrap shrink-0 ${
                 sketchMode
                   ? 'border-primary bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint'
                   : 'text-ink-secondary hover:text-ink'
@@ -871,7 +870,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                 type="button"
                 onClick={() => setShowVectors((v) => !v)}
                 aria-pressed={showVectors}
-                className={`btn-utility min-h-11 gap-2 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 ${
+                className={`btn-utility min-h-11 gap-2 px-3.5 py-2 text-sm whitespace-nowrap shrink-0 ${
                   showVectors
                     ? 'border-primary bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint'
                     : 'text-ink-secondary hover:text-ink'
@@ -937,15 +936,17 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                   </button>
                 </div>
 
-                <p className="font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">{t.archetypes[archetype].formula}</p>
+                <p className="min-w-0 font-mono text-sm text-ink-muted tabular-nums break-words sm:whitespace-nowrap">
+                  {t.archetypes[archetype].formula}
+                </p>
               </div>
 
               {/* Tabular live readout strip */}
               <div className="grid grid-cols-2 divide-x divide-y divide-hairline border-t border-hairline bg-canvas-soft sm:grid-cols-4 sm:divide-y-0">
                 {readouts.map((r) => (
-                  <div key={`${archetype}-${r.label}`} className="px-4 py-3.5">
-                    <p className="text-xs font-medium text-ink-muted whitespace-nowrap">{r.label}</p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink whitespace-nowrap">
+                  <div key={`${archetype}-${r.label}`} className="min-w-0 px-4 py-3.5">
+                    <p className="text-[13px] font-medium leading-snug text-ink-muted">{r.label}</p>
+                    <p className="mt-1 font-mono text-[15px] font-semibold tabular-nums text-ink whitespace-nowrap">
                       {r.kind === 'number' ? (
                         <AnimatedNumber
                           key={`${archetype}-${r.label}`}
@@ -968,12 +969,12 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
             {/* Step 02: Verify & Tune */}
             <div className="feature-card p-6">
               <div className="mb-5 space-y-1">
-                <h3 className="flex items-center gap-2 text-base font-semibold tracking-[-0.01em] text-ink">
+                <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.015em] text-ink">
                   <span className="h-2 w-2 shrink-0 rounded-full bg-accent-teal" aria-hidden="true" />
-                  <span className="font-mono text-xs font-medium text-ink-muted tabular-nums">02</span>
+                  <span className="font-mono text-[13px] font-medium text-ink-muted tabular-nums">02</span>
                   <span>Confirm and tune values</span>
                 </h3>
-                <p className="text-xs text-ink-muted">{t.archetypes[archetype].paramsLine}</p>
+                <p className="text-[13px] text-ink-muted">{t.archetypes[archetype].paramsLine}</p>
               </div>
 
               <div className="space-y-4">
@@ -1125,7 +1126,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                       onChange={(resistanceOhm) => setCircuitParams((p) => ({ ...p, resistanceOhm }))}
                     />
                     <div className="space-y-2 pt-1">
-                      <span className="block text-sm font-medium text-ink">
+                      <span className="block text-[15px] font-medium text-ink">
                         {circuitCopy.circuitSwitchLabel}
                       </span>
                       <div
@@ -1137,7 +1138,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                           type="button"
                           onClick={() => setCircuitParams((p) => ({ ...p, switchClosed: false }))}
                           aria-pressed={!circuitParams.switchClosed}
-                          className={`min-h-11 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`min-h-11 rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             !circuitParams.switchClosed
                               ? 'bg-primary text-on-primary'
                               : 'text-ink-secondary hover:bg-surface hover:text-ink'
@@ -1149,7 +1150,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                           type="button"
                           onClick={() => setCircuitParams((p) => ({ ...p, switchClosed: true }))}
                           aria-pressed={circuitParams.switchClosed}
-                          className={`min-h-11 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`min-h-11 rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             circuitParams.switchClosed
                               ? 'bg-primary text-on-primary'
                               : 'text-ink-secondary hover:bg-surface hover:text-ink'
@@ -1163,23 +1164,23 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                 )}
               </div>
 
-              <p className="mt-5 border-t border-hairline pt-3.5 text-xs leading-relaxed text-ink-muted">{t.verifyHint}</p>
+              <p className="mt-5 border-t border-hairline pt-3.5 text-[13px] leading-relaxed text-ink-muted">{t.verifyHint}</p>
             </div>
 
             {/* Step 03: Interactive Teach-Back Preview (Deterministic Offline Check) */}
             <div className="feature-card p-6">
-              <div className="mb-2.5 flex items-baseline justify-between gap-2">
-                <h3 className="flex items-center gap-2 text-base font-semibold tracking-[-0.01em] text-ink">
+              <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.015em] text-ink">
                   <span
                     className="h-2 w-2 shrink-0 rounded-full bg-accent-purple ring-1 ring-accent-purple-deep/30"
                     aria-hidden="true"
                   />
-                  <span className="font-mono text-xs font-medium text-ink-muted tabular-nums">03</span>
+                  <span className="font-mono text-[13px] font-medium text-ink-muted tabular-nums">03</span>
                   <span>Concept check</span>
                 </h3>
-                <span className="text-xs text-ink-muted">Teach-back preview</span>
+                <span className="text-[13px] text-ink-muted">Teach-back preview</span>
               </div>
-              <p className="mb-3.5 text-sm leading-snug text-ink-secondary">{t.archetypes[archetype].checkPrompt}</p>
+              <p className="mb-3.5 text-[15px] leading-relaxed text-ink-secondary">{t.archetypes[archetype].checkPrompt}</p>
 
               <div className="space-y-2">
                 {t.archetypes[archetype].options.map((opt) => {
@@ -1190,7 +1191,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedOption(opt.id)}
-                      className={`min-h-11 w-full rounded-md border px-3.5 py-3 text-left text-xs leading-relaxed transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      className={`min-h-11 w-full rounded-md border px-3.5 py-3 text-left text-sm leading-relaxed transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         active
                           ? 'border-primary bg-primary-tint font-medium text-ink'
                           : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:bg-canvas-soft hover:text-ink'
@@ -1218,7 +1219,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                         duration: prefersReducedMotion ? 0.16 : 0.36,
                         ease: EASE_PAGE_SETTLE,
                       }}
-                      className={`mt-4 rounded-md border p-4 text-xs leading-relaxed ${
+                      className={`mt-4 rounded-md border p-4 text-[15px] leading-relaxed ${
                         evaluation.verdict === 'demonstrated'
                           ? 'border-accent-green/35 bg-tint-green text-ink'
                           : 'border-accent-orange/35 bg-tint-orange text-ink'

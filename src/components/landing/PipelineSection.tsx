@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { AnimatePresence, motion } from 'motion/react';
@@ -9,14 +8,11 @@ import {
   EASE_PAGE_SETTLE,
   useMotionCapabilities,
 } from '../../lib/motion';
-import { MagneticButton } from '../motion/MotionPrimitives';
 
 gsap.registerPlugin(ScrollTrigger);
 
 export interface PipelineSectionProps {
   readonly copy: CopyBundle;
-  readonly ctaLabel: string;
-  readonly onOpenWorkspace: () => void;
 }
 
 const STEP_BAR_CLASSES = [
@@ -124,15 +120,12 @@ const GRAVITY_GSAP_EASE = createCubicBezierEase(
   EASE_GRAVITY[3]
 );
 
-// Exact displacement along the 27.1° inclined plane (top 432,94 -> bottom 96,266)
-const BLOCK_SLIDE_DX = -131.7;
-const BLOCK_SLIDE_DY = 67.4;
+// Exact displacement along the 27.04° inclined plane (top 456,80 -> bottom 72,276)
+// Block start center: (340.3, 118.9) -> end center: (240.4, 169.8)
+const BLOCK_SLIDE_DX = -99.9;
+const BLOCK_SLIDE_DY = 50.9;
 
-export function PipelineSection({
-  copy,
-  ctaLabel,
-  onOpenWorkspace,
-}: Readonly<PipelineSectionProps>) {
+export function PipelineSection({ copy }: Readonly<PipelineSectionProps>) {
   const [activeStage, setActiveStage] = useState(0);
   const [isDesktopPinned, setIsDesktopPinned] = useState(false);
 
@@ -159,12 +152,13 @@ export function PipelineSection({
         gsap.set('[data-progress-bar]', { scaleX: 0.06, transformOrigin: 'left center' });
         gsap.set('[data-stage="1"]', { opacity: 1, y: 0 });
         gsap.set('[data-stage="2"]', { opacity: 0, y: 10, scale: 0.94, transformOrigin: '50% 50%' });
-        gsap.set('[data-stage="3-vectors"]', { opacity: 0, scale: 0.86, svgOrigin: '333.5 125.3' });
+        gsap.set('[data-stage="3-vectors"]', { opacity: 0 });
+        gsap.set('[data-stage="3-shaft"]', { strokeDashoffset: 80 });
         gsap.set('[data-stage="3-meta"]', { opacity: 0, y: 8 });
-        gsap.set('[data-stage="3-trail"]', { opacity: 0, strokeDashoffset: 154 });
+        gsap.set('[data-stage="3-trail"]', { opacity: 0, strokeDashoffset: 116 });
         gsap.set('[data-block-mover]', { x: 0, y: 0 });
         gsap.set('[data-stage="4"]', { opacity: 0, y: 10 });
-        gsap.set('[data-stage="4-wave"]', { opacity: 0, scale: 0.86, svgOrigin: '88 72' });
+        gsap.set('[data-stage="4-wave"]', { opacity: 0, scale: 0.86, svgOrigin: '88 78' });
         gsap.set('[data-stage="4-check"]', { strokeDashoffset: 24 });
 
         const tl = gsap.timeline({
@@ -190,18 +184,23 @@ export function PipelineSection({
         tl.to('[data-progress-bar]', { scaleX: 1, duration: 3, ease: 'none' }, 0);
 
         // Stage 0 -> 1: Sketch -> Verify (t = 0.15..0.85, plateau 0.85..1.12)
-        tl.to('[data-stage="1"]', { opacity: 0.28, duration: 0.55, ease: 'power1.out' }, 0.18)
+        tl.to('[data-stage="1"]', { opacity: 0, duration: 0.42, ease: 'power1.out' }, 0.18)
           .to(
             '[data-stage="2"]',
             { opacity: 1, y: 0, scale: 1, duration: 0.62, stagger: 0.08, ease: 'power2.out' },
             0.26
           );
 
-        // Stage 1 -> 2: Verify -> Predict + Gravity Block Slide (t = 1.15..1.98, plateau 1.98..2.15)
-        tl.to('[data-stage="2"]', { opacity: 0.2, y: -4, duration: 0.4, ease: 'power1.out' }, 1.14)
+        // Stage 1 -> 2: Verify -> Predict + Gravity Block Slide (t = 1.12..1.98, plateau 1.98..2.15)
+        tl.to('[data-stage="2"]', { opacity: 0, y: -4, duration: 0.3, ease: 'power1.out' }, 1.1)
           .to(
             '[data-stage="3-vectors"]',
-            { opacity: 1, scale: 1, duration: 0.36, ease: 'power2.out' },
+            { opacity: 1, duration: 0.3, ease: 'power2.out' },
+            1.2
+          )
+          .to(
+            '[data-stage="3-shaft"]',
+            { strokeDashoffset: 0, duration: 0.34, stagger: 0.04, ease: 'power2.out' },
             1.2
           )
           .to('[data-stage="3-meta"]', { opacity: 1, y: 0, duration: 0.36, ease: 'power2.out' }, 1.24)
@@ -226,9 +225,9 @@ export function PipelineSection({
             1.26
           );
 
-        // Stage 2 -> 3: Predict -> Teach Back (t = 2.18..2.85, plateau 2.85..3.00)
-        tl.to('[data-stage="3-vectors"]', { opacity: 0.38, duration: 0.38 }, 2.16)
-          .to('[data-stage="3-meta"]', { opacity: 0, duration: 0.3 }, 2.16)
+        // Stage 2 -> 3: Predict -> Teach Back (t = 2.16..2.85, plateau 2.85..3.00)
+        tl.to('[data-stage="3-vectors"]', { opacity: 0, duration: 0.34 }, 2.16)
+          .to('[data-stage="3-meta"]', { opacity: 0, duration: 0.28 }, 2.16)
           .to('[data-stage="4"]', { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' }, 2.22)
           .to(
             '[data-stage="4-wave"]',
@@ -277,13 +276,13 @@ export function PipelineSection({
         overwrite: 'auto',
       }),
       gsap.to(q('[data-stage="1"]'), {
-        opacity: activeStage === 0 ? 1 : 0.28,
+        opacity: activeStage === 0 ? 1 : 0,
         y: 0,
         duration: dur,
         overwrite: 'auto',
       }),
       gsap.to(q('[data-stage="2"]'), {
-        opacity: activeStage === 1 ? 1 : activeStage > 1 ? 0.2 : 0,
+        opacity: activeStage === 1 ? 1 : 0,
         y: activeStage === 1 ? 0 : prefersReducedMotion ? 0 : 8,
         scale: activeStage === 1 ? 1 : prefersReducedMotion ? 1 : 0.95,
         transformOrigin: '50% 50%',
@@ -292,10 +291,14 @@ export function PipelineSection({
         overwrite: 'auto',
       }),
       gsap.to(q('[data-stage="3-vectors"]'), {
-        opacity: activeStage === 2 ? 1 : activeStage === 3 ? 0.38 : 0,
-        scale: activeStage >= 2 ? 1 : prefersReducedMotion ? 1 : 0.9,
-        svgOrigin: '333.5 125.3',
+        opacity: activeStage === 2 ? 1 : 0,
         duration: dur,
+        overwrite: 'auto',
+      }),
+      gsap.to(q('[data-stage="3-shaft"]'), {
+        strokeDashoffset: activeStage >= 2 ? 0 : 80,
+        duration: dur,
+        stagger: prefersReducedMotion ? 0 : 0.04,
         overwrite: 'auto',
       }),
       gsap.to(q('[data-stage="3-meta"]'), {
@@ -316,7 +319,7 @@ export function PipelineSection({
       }),
       gsap.to(q('[data-stage="3-trail"]'), {
         opacity: activeStage >= 2 ? 0.85 : 0,
-        strokeDashoffset: activeStage >= 2 ? 0 : 154,
+        strokeDashoffset: activeStage >= 2 ? 0 : 116,
         duration: slideDur,
         ease:
           activeStage >= 2 && !prefersReducedMotion
@@ -333,7 +336,7 @@ export function PipelineSection({
       gsap.to(q('[data-stage="4-wave"]'), {
         opacity: activeStage === 3 ? 1 : 0,
         scale: activeStage === 3 ? 1 : prefersReducedMotion ? 1 : 0.9,
-        svgOrigin: '88 72',
+        svgOrigin: '88 78',
         duration: dur,
         stagger: prefersReducedMotion ? 0 : 0.06,
         overwrite: 'auto',
@@ -369,7 +372,7 @@ export function PipelineSection({
   return (
     <section
       id="pipeline"
-      className="scroll-mt-20 bg-transparent py-20 md:py-28"
+      className="scroll-mt-20 bg-transparent py-10 md:py-14"
     >
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
         <div>
@@ -380,19 +383,19 @@ export function PipelineSection({
         </div>
 
         {/* Notebook-to-Lab 4-Stage Morphing Scroll Scene (GSAP + ScrollTrigger desktop pin <= 1vh) */}
-        <div ref={sceneRootRef} className="mt-10">
+        <div ref={sceneRootRef} className="mt-7">
           <div
             ref={pinTargetRef}
             className="overflow-hidden rounded-xl border border-hairline bg-surface shadow-elevated"
           >
             {/* Stage Selector Bar + GPU ScaleX Progress Line */}
-            <div className="border-b border-hairline bg-canvas-soft/75 px-4 py-3 sm:px-6">
+            <div className="border-b border-hairline bg-canvas-soft/75 px-4 py-3.5 sm:px-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-navy">
+                  <span className="font-mono text-sm font-semibold uppercase tracking-wider text-ink-navy">
                     Notebook to Lab
                   </span>
-                  <span className="hidden font-mono text-xs text-ink-muted sm:inline">
+                  <span className="hidden font-mono text-[13px] text-ink-muted sm:inline">
                     {isDesktopPinned
                       ? '· Scroll or pick a stage'
                       : '· Tap any stage to inspect'}
@@ -412,7 +415,7 @@ export function PipelineSection({
                         type="button"
                         onClick={() => handleStageSelect(idx)}
                         aria-pressed={isActive}
-                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                           isActive
                             ? stage.activePillClass
                             : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
@@ -448,237 +451,254 @@ export function PipelineSection({
                   <svg
                     viewBox="0 0 560 320"
                     fill="none"
-                    className="block h-auto max-h-[340px] w-full"
+                    className="block h-auto max-h-[380px] w-full"
                     role="img"
                     aria-label={`Notebook to Lab diagram showing stage ${currentStage.num}: ${currentStage.shortLabel} — ${currentStage.title}`}
                   >
                     {/* Subtle squared lab paper ticks */}
-                    <g opacity="0.35" stroke="#14213d" strokeWidth="0.75">
-                      <path d="M54 20 V300 M506 20 V300" strokeDasharray="2 6" />
-                      <path d="M46 266 H518" strokeOpacity="0.6" />
+                    <g opacity="0.32" stroke="#14213d" strokeWidth="0.75">
+                      <path d="M40 16 V304 M520 16 V304" strokeDasharray="2 6" />
+                      <path d="M36 276 H526" strokeOpacity="0.6" />
                     </g>
 
-                    {/* Persistent Ground Baseline & Hatching */}
+                    {/* Persistent Ground Baseline, Hatching & Inclined Plane */}
                     <g>
                       <path
-                        d="M64 266 Q 280 264.5 496 266"
+                        d="M52 276 Q 280 274.5 508 276"
                         stroke="#14213d"
-                        strokeWidth="2"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                       />
                       <path
-                        d="M84 266 L76 276 M116 266 L108 276 M148 266 L140 276 M180 266 L172 276 M212 266 L204 276 M244 266 L236 276 M276 266 L268 276 M308 266 L300 276 M340 266 L332 276 M372 266 L364 276 M404 266 L396 276 M436 266 L428 276 M468 266 L460 276"
+                        d="M74 276 L66 286 M108 276 L100 286 M142 276 L134 286 M176 276 L168 286 M210 276 L202 286 M244 276 L236 286 M278 276 L270 286 M312 276 L304 286 M346 276 L338 286 M380 276 L372 286 M414 276 L406 286 M448 276 L440 286 M482 276 L474 286"
                         stroke="#14213d"
                         strokeOpacity="0.28"
                         strokeWidth="1.2"
                         strokeLinecap="round"
                       />
-                      {/* Persistent Inclined Plane Triangle */}
+                      {/* Persistent Inclined Plane Triangle (27.04°) */}
                       <path
-                        d="M96 266 L432 94 L432 266 Z"
+                        d="M72 276 L456 80 L456 276 Z"
                         fill="rgba(0, 117, 222, 0.045)"
                         stroke="#14213d"
-                        strokeWidth="2.1"
+                        strokeWidth="2.2"
                         strokeLinejoin="round"
                       />
                       {/* Right-angle corner marker */}
                       <path
-                        d="M416 266 V250 H432"
+                        d="M440 276 V260 H456"
                         stroke="#14213d"
                         strokeOpacity="0.45"
                         strokeWidth="1.3"
                       />
-                      {/* Angle theta arc */}
+                      {/* Angle theta arc & clean persistent angle label */}
                       <path
-                        d="M152 266 A56 56 0 0 0 146 240.5"
+                        d="M138 276 A66 66 0 0 0 130.8 246"
                         stroke="#0075de"
-                        strokeWidth="2"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                       />
+                      <text
+                        x="148"
+                        y="266"
+                        fill="#0075de"
+                        fontSize="14.5"
+                        fontWeight="600"
+                        fontFamily="IBM Plex Mono, monospace"
+                      >
+                        θ = 28°
+                      </text>
                     </g>
 
                     {/* STAGE 1 LAYER: Hand-drawn pencil sketch guidelines & camera corner frame */}
                     <g data-stage="1">
                       {/* Notebook photo viewfinder corners */}
                       <path
-                        d="M52 46 V28 H70 M508 46 V28 H490 M52 274 V292 H70 M508 274 V292 H490"
+                        d="M36 42 V22 H56 M524 42 V22 H504 M36 280 V300 H56 M524 280 V300 H504"
                         stroke="#615d59"
-                        strokeOpacity="0.55"
-                        strokeWidth="1.6"
+                        strokeOpacity="0.58"
+                        strokeWidth="1.8"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
                       {/* Sketchy pencil double-stroke along slope */}
                       <path
-                        d="M98 263 Q 264 176 430 92"
+                        d="M74 273 Q 264 176 454 78"
                         stroke="#615d59"
                         strokeOpacity="0.45"
-                        strokeWidth="1.2"
+                        strokeWidth="1.3"
                         strokeDasharray="6 4"
                         strokeLinecap="round"
                       />
                       {/* Pencil hand-annotations */}
                       <text
-                        x="162"
-                        y="256"
+                        x="380"
+                        y="86"
                         fill="#31302e"
-                        fontSize="14"
+                        fontSize="15"
                         fontStyle="italic"
-                        fontFamily="IBM Plex Mono, monospace"
-                      >
-                        θ = 28°
-                      </text>
-                      <text
-                        x="362"
-                        y="102"
-                        fill="#31302e"
-                        fontSize="13"
-                        fontStyle="italic"
+                        fontWeight="600"
                         fontFamily="IBM Plex Mono, monospace"
                       >
                         m = 2 kg
                       </text>
                       <text
-                        x="64"
-                        y="44"
+                        x="50"
+                        y="42"
                         fill="#615d59"
-                        fontSize="11"
+                        fontSize="13"
+                        fontWeight="600"
+                        letterSpacing="0.4"
                         fontFamily="IBM Plex Mono, monospace"
                       >
                         RAW NOTEBOOK PHOTO
                       </text>
                     </g>
 
-                    {/* STAGE 3 MOTION TRAIL (behind block along slope) */}
+                    {/* STAGE 3 MOTION TRAIL (behind block along exact slope centerline) */}
                     <g>
                       <path
                         data-stage="3-trail"
-                        d="M333.5 125.3 L201.8 192.7"
+                        d="M340.3 118.9 L240.4 169.8"
                         stroke="#e89c17"
-                        strokeWidth="5"
+                        strokeWidth="5.5"
                         strokeLinecap="round"
-                        strokeDasharray="154"
-                        strokeDashoffset="154"
+                        strokeDasharray="116"
+                        strokeDashoffset="116"
                         opacity="0"
                       />
                     </g>
 
-                    {/* PERSISTENT BLOCK + STAGE 3 FORCE VECTORS (slide together down the slope) */}
+                    {/* PERSISTENT BLOCK + STAGE 3 FORCE VECTORS (strictly locked in one local frame at block center) */}
                     <g data-block-mover="true">
-                      {/* Block body */}
-                      <g transform="translate(333.5, 125.3) rotate(-27.1)">
-                        <rect
-                          x="-29"
-                          y="-17"
-                          width="58"
-                          height="34"
-                          rx="4"
-                          fill="#ffffff"
-                          stroke="#14213d"
-                          strokeWidth="2.1"
-                        />
-                        <text
-                          x="0"
-                          y="5"
-                          textAnchor="middle"
-                          fill="#14213d"
-                          fontSize="13"
-                          fontWeight="600"
-                          fontFamily="IBM Plex Mono, monospace"
-                        >
-                          m
-                        </text>
-                      </g>
+                      <g transform="translate(340.3, 118.9)">
+                        {/* Block body centered at (0, 0) rotated along 27.04° ramp */}
+                        <g transform="rotate(-27.04)">
+                          <rect
+                            x="-31"
+                            y="-18"
+                            width="62"
+                            height="36"
+                            rx="5"
+                            fill="#ffffff"
+                            stroke="#14213d"
+                            strokeWidth="2.2"
+                          />
+                          <text
+                            x="0"
+                            y="6"
+                            textAnchor="middle"
+                            fill="#14213d"
+                            fontSize="15"
+                            fontWeight="700"
+                            fontFamily="IBM Plex Mono, monospace"
+                          >
+                            m
+                          </text>
+                        </g>
 
-                      {/* STAGE 3 VECTORS: N (teal), mg sin θ (marigold/orange), fₖ (blue), mg (navy) */}
-                      <g data-stage="3-vectors" opacity="0">
-                        {/* Normal N (up-left perpendicular to slope) */}
-                        <line
-                          x1="325.8"
-                          y1="110.2"
-                          x2="297.5"
-                          y2="55"
-                          stroke="#2a9d99"
-                          strokeWidth="2.6"
-                          strokeLinecap="round"
-                        />
-                        <path d="M295 50.2 L303.6 56 L295.4 60.2 Z" fill="#2a9d99" />
-                        <text
-                          x="280"
-                          y="56"
-                          fill="#2a9d99"
-                          fontSize="13"
-                          fontWeight="700"
-                          fontFamily="IBM Plex Mono, monospace"
-                        >
-                          N
-                        </text>
+                        {/* STAGE 3 VECTORS anchored strictly to block center (0, 0) */}
+                        <g data-stage="3-vectors" opacity="0">
+                          {/* Normal N (up-left perpendicular to slope) */}
+                          <line
+                            data-stage="3-shaft"
+                            x1="-8.2"
+                            y1="-16.0"
+                            x2="-33.6"
+                            y2="-65.9"
+                            stroke="#2a9d99"
+                            strokeWidth="2.8"
+                            strokeLinecap="round"
+                            strokeDasharray="80"
+                            strokeDashoffset="80"
+                          />
+                          <path d="M-37.3 -73.0 L-28.5 -66.3 L-37.0 -61.9 Z" fill="#2a9d99" />
+                          <text
+                            x="-56"
+                            y="-56"
+                            fill="#2a9d99"
+                            fontSize="16"
+                            fontWeight="700"
+                            fontFamily="IBM Plex Mono, monospace"
+                          >
+                            N
+                          </text>
 
-                        {/* Gravity component mg sin θ (down-left along slope) */}
-                        <line
-                          x1="307.7"
-                          y1="138.5"
-                          x2="238.3"
-                          y2="174"
-                          stroke="#dd5b00"
-                          strokeWidth="2.8"
-                          strokeLinecap="round"
-                        />
-                        <path d="M233 176.7 L243 176.8 L238.8 168.6 Z" fill="#dd5b00" />
-                        <text
-                          x="220"
-                          y="163"
-                          fill="#dd5b00"
-                          fontSize="12"
-                          fontWeight="700"
-                          fontFamily="IBM Plex Mono, monospace"
-                        >
-                          mg sin θ
-                        </text>
+                          {/* Gravity along slope mg sin θ (down-left parallel to slope) */}
+                          <line
+                            data-stage="3-shaft"
+                            x1="-27.6"
+                            y1="14.1"
+                            x2="-79.3"
+                            y2="40.5"
+                            stroke="#dd5b00"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            strokeDasharray="80"
+                            strokeDashoffset="80"
+                          />
+                          <path d="M-86.4 44.1 L-79.7 35.3 L-75.3 43.8 Z" fill="#dd5b00" />
+                          <text
+                            x="-134"
+                            y="15"
+                            fill="#dd5b00"
+                            fontSize="15"
+                            fontWeight="700"
+                            fontFamily="IBM Plex Mono, monospace"
+                          >
+                            mg sin θ
+                          </text>
 
-                        {/* Kinetic friction fₖ (up-right opposing motion) */}
-                        <line
-                          x1="359.3"
-                          y1="112.1"
-                          x2="399"
-                          y2="91.8"
-                          stroke="#0075de"
-                          strokeWidth="2.3"
-                          strokeLinecap="round"
-                        />
-                        <path d="M404 89.2 L394.4 89 L398.6 97.2 Z" fill="#0075de" />
-                        <text
-                          x="408"
-                          y="87"
-                          fill="#0075de"
-                          fontSize="12"
-                          fontWeight="700"
-                          fontFamily="IBM Plex Mono, monospace"
-                        >
-                          fₖ
-                        </text>
+                          {/* Kinetic friction fₖ (up-right parallel to slope opposing motion) */}
+                          <line
+                            data-stage="3-shaft"
+                            x1="27.6"
+                            y1="-14.1"
+                            x2="66.8"
+                            y2="-34.1"
+                            stroke="#0075de"
+                            strokeWidth="2.6"
+                            strokeLinecap="round"
+                            strokeDasharray="80"
+                            strokeDashoffset="80"
+                          />
+                          <path d="M73.9 -37.7 L67.2 -28.9 L62.8 -37.4 Z" fill="#0075de" />
+                          <text
+                            x="64"
+                            y="-46"
+                            fill="#0075de"
+                            fontSize="16"
+                            fontWeight="700"
+                            fontFamily="IBM Plex Mono, monospace"
+                          >
+                            fₖ
+                          </text>
 
-                        {/* Weight mg (straight down) */}
-                        <line
-                          x1="333.5"
-                          y1="143"
-                          x2="333.5"
-                          y2="192"
-                          stroke="#14213d"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                        />
-                        <path d="M333.5 197.5 L329.2 189.5 L337.8 189.5 Z" fill="#14213d" />
-                        <text
-                          x="342"
-                          y="194"
-                          fill="#14213d"
-                          fontSize="12"
-                          fontWeight="700"
-                          fontFamily="IBM Plex Mono, monospace"
-                        >
-                          mg
-                        </text>
+                          {/* Weight mg (straight down, safely above ground baseline y=276) */}
+                          <line
+                            data-stage="3-shaft"
+                            x1="0"
+                            y1="19"
+                            x2="0"
+                            y2="70"
+                            stroke="#14213d"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeDasharray="80"
+                            strokeDashoffset="80"
+                          />
+                          <path d="M0 77.5 L-4.8 68 L4.8 68 Z" fill="#14213d" />
+                          <text
+                            x="12"
+                            y="74"
+                            fill="#14213d"
+                            fontSize="16"
+                            fontWeight="700"
+                            fontFamily="IBM Plex Mono, monospace"
+                          >
+                            mg
+                          </text>
+                        </g>
                       </g>
                     </g>
 
@@ -687,38 +707,38 @@ export function PipelineSection({
                       {/* Chip 1: Angle */}
                       <g data-stage="2" opacity="0">
                         <path
-                          d="M150 184 L148 242"
-                          stroke="#2a9d99"
-                          strokeWidth="1.4"
-                          strokeDasharray="3 3"
-                        />
-                        <circle cx="148" cy="242" r="3.5" fill="#2a9d99" />
-                        <rect
-                          x="66"
-                          y="142"
-                          width="148"
-                          height="42"
-                          rx="8"
-                          fill="#ffffff"
+                          d="M126 184 L132 246"
                           stroke="#2a9d99"
                           strokeWidth="1.5"
+                          strokeDasharray="3 3"
                         />
-                        <circle cx="80" cy="156" r="3.5" fill="#2a9d99" />
+                        <circle cx="132" cy="246" r="4" fill="#2a9d99" />
+                        <rect
+                          x="36"
+                          y="134"
+                          width="174"
+                          height="50"
+                          rx="9"
+                          fill="#ffffff"
+                          stroke="#2a9d99"
+                          strokeWidth="1.6"
+                        />
+                        <circle cx="52" cy="151" r="4" fill="#2a9d99" />
                         <text
-                          x="90"
-                          y="160"
+                          x="64"
+                          y="156"
                           fill="#14213d"
-                          fontSize="12"
+                          fontSize="14.5"
                           fontWeight="700"
                           fontFamily="IBM Plex Mono, monospace"
                         >
                           θ = 28°
                         </text>
                         <text
-                          x="90"
-                          y="175"
+                          x="64"
+                          y="174"
                           fill="#2a9d99"
-                          fontSize="10"
+                          fontSize="12"
                           fontWeight="600"
                           fontFamily="Inter, system-ui, sans-serif"
                         >
@@ -729,38 +749,38 @@ export function PipelineSection({
                       {/* Chip 2: Mass */}
                       <g data-stage="2" opacity="0">
                         <path
-                          d="M420 68 L354 110"
-                          stroke="#2a9d99"
-                          strokeWidth="1.4"
-                          strokeDasharray="3 3"
-                        />
-                        <circle cx="354" cy="110" r="3.5" fill="#2a9d99" />
-                        <rect
-                          x="362"
-                          y="26"
-                          width="156"
-                          height="42"
-                          rx="8"
-                          fill="#ffffff"
+                          d="M420 68 L366 102"
                           stroke="#2a9d99"
                           strokeWidth="1.5"
+                          strokeDasharray="3 3"
                         />
-                        <circle cx="376" cy="40" r="3.5" fill="#2a9d99" />
+                        <circle cx="366" cy="102" r="4" fill="#2a9d99" />
+                        <rect
+                          x="352"
+                          y="18"
+                          width="180"
+                          height="50"
+                          rx="9"
+                          fill="#ffffff"
+                          stroke="#2a9d99"
+                          strokeWidth="1.6"
+                        />
+                        <circle cx="368" cy="35" r="4" fill="#2a9d99" />
                         <text
-                          x="386"
-                          y="44"
+                          x="380"
+                          y="40"
                           fill="#14213d"
-                          fontSize="12"
+                          fontSize="14.5"
                           fontWeight="700"
                           fontFamily="IBM Plex Mono, monospace"
                         >
                           m = 2.0 kg
                         </text>
                         <text
-                          x="386"
-                          y="59"
+                          x="380"
+                          y="58"
                           fill="#2a9d99"
-                          fontSize="10"
+                          fontSize="12"
                           fontWeight="600"
                           fontFamily="Inter, system-ui, sans-serif"
                         >
@@ -771,38 +791,38 @@ export function PipelineSection({
                       {/* Chip 3: Kinetic Friction */}
                       <g data-stage="2" opacity="0">
                         <path
-                          d="M380 222 L316 178"
-                          stroke="#e89c17"
-                          strokeWidth="1.4"
-                          strokeDasharray="3 3"
-                        />
-                        <circle cx="316" cy="178" r="3.5" fill="#e89c17" />
-                        <rect
-                          x="376"
-                          y="204"
-                          width="156"
-                          height="42"
-                          rx="8"
-                          fill="#ffffff"
+                          d="M366 218 L312 162"
                           stroke="#e89c17"
                           strokeWidth="1.5"
+                          strokeDasharray="3 3"
                         />
-                        <circle cx="390" cy="218" r="3.5" fill="#e89c17" />
+                        <circle cx="312" cy="162" r="4" fill="#e89c17" />
+                        <rect
+                          x="346"
+                          y="206"
+                          width="190"
+                          height="50"
+                          rx="9"
+                          fill="#ffffff"
+                          stroke="#e89c17"
+                          strokeWidth="1.6"
+                        />
+                        <circle cx="362" cy="223" r="4" fill="#e89c17" />
                         <text
-                          x="400"
-                          y="222"
+                          x="374"
+                          y="228"
                           fill="#14213d"
-                          fontSize="12"
+                          fontSize="14.5"
                           fontWeight="700"
                           fontFamily="IBM Plex Mono, monospace"
                         >
                           μₖ = 0.20
                         </text>
                         <text
-                          x="400"
-                          y="237"
+                          x="374"
+                          y="246"
                           fill="#793400"
-                          fontSize="10"
+                          fontSize="12"
                           fontWeight="600"
                           fontFamily="Inter, system-ui, sans-serif"
                         >
@@ -814,31 +834,32 @@ export function PipelineSection({
                     {/* STAGE 3 LIVE ACCELERATION BADGE */}
                     <g data-stage="3-meta" opacity="0">
                       <rect
-                        x="64"
-                        y="28"
-                        width="196"
-                        height="44"
-                        rx="8"
+                        x="36"
+                        y="20"
+                        width="230"
+                        height="54"
+                        rx="9"
                         fill="#ffffff"
                         stroke="#e89c17"
-                        strokeWidth="1.5"
+                        strokeWidth="1.6"
                       />
-                      <circle cx="80" cy="44" r="4" fill="#dd5b00" />
+                      <circle cx="54" cy="39" r="4.5" fill="#dd5b00" />
                       <text
-                        x="92"
-                        y="48"
+                        x="68"
+                        y="44"
                         fill="#14213d"
-                        fontSize="12"
+                        fontSize="15"
                         fontWeight="700"
                         fontFamily="IBM Plex Mono, monospace"
                       >
                         a = 2.86 m/s²
                       </text>
                       <text
-                        x="92"
+                        x="68"
                         y="63"
                         fill="#615d59"
-                        fontSize="10"
+                        fontSize="12.5"
+                        fontWeight="500"
                         fontFamily="IBM Plex Mono, monospace"
                       >
                         mg sin θ &gt; μₖ mg cos θ
@@ -850,55 +871,55 @@ export function PipelineSection({
                       {/* Voice mic badge */}
                       <circle
                         cx="88"
-                        cy="72"
-                        r="22"
+                        cy="78"
+                        r="24"
                         fill="#eef6fd"
                         stroke="#0075de"
-                        strokeWidth="1.8"
+                        strokeWidth="1.9"
                       />
                       <rect
-                        x="83"
-                        y="60"
-                        width="10"
-                        height="16"
-                        rx="5"
+                        x="82.5"
+                        y="65"
+                        width="11"
+                        height="17"
+                        rx="5.5"
                         fill="#0075de"
                       />
                       <path
-                        d="M78 73 A10 10 0 0 0 98 73 M88 83 V88"
+                        d="M77 79 A11 11 0 0 0 99 79 M88 90 V95"
                         stroke="#0075de"
-                        strokeWidth="1.8"
+                        strokeWidth="1.9"
                         strokeLinecap="round"
                       />
 
                       {/* Concentric voice ripple arcs */}
                       <path
                         data-stage="4-wave"
-                        d="M118 58 A22 22 0 0 1 118 86"
+                        d="M120 63 A24 24 0 0 1 120 93"
                         stroke="#0075de"
-                        strokeWidth="2.2"
+                        strokeWidth="2.3"
                         strokeLinecap="round"
                       />
                       <path
                         data-stage="4-wave"
-                        d="M128 50 A34 34 0 0 1 128 94"
+                        d="M131 54 A36 36 0 0 1 131 102"
                         stroke="#2a9d99"
-                        strokeWidth="2"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                       />
                       <path
                         data-stage="4-wave"
-                        d="M139 42 A46 46 0 0 1 139 102"
+                        d="M143 45 A48 48 0 0 1 143 111"
                         stroke="#1aae39"
-                        strokeWidth="1.8"
+                        strokeWidth="1.9"
                         strokeLinecap="round"
                       />
 
                       <text
-                        x="64"
-                        y="112"
+                        x="42"
+                        y="124"
                         fill="#31302e"
-                        fontSize="10"
+                        fontSize="12.5"
                         fontWeight="600"
                         fontFamily="IBM Plex Mono, monospace"
                       >
@@ -907,20 +928,20 @@ export function PipelineSection({
 
                       {/* 3-principle green rubric card */}
                       <rect
-                        x="284"
-                        y="22"
-                        width="252"
-                        height="118"
-                        rx="10"
+                        x="262"
+                        y="16"
+                        width="278"
+                        height="134"
+                        rx="11"
                         fill="#ffffff"
                         stroke="#1aae39"
-                        strokeWidth="1.6"
+                        strokeWidth="1.7"
                       />
                       <text
-                        x="300"
-                        y="42"
+                        x="280"
+                        y="39"
                         fill="#1aae39"
-                        fontSize="10"
+                        fontSize="12"
                         fontWeight="700"
                         letterSpacing="0.5"
                         fontFamily="IBM Plex Mono, monospace"
@@ -929,22 +950,22 @@ export function PipelineSection({
                       </text>
 
                       {/* Principle 1 */}
-                      <circle cx="308" cy="64" r="8" fill="#eef9f1" />
+                      <circle cx="289" cy="64" r="9" fill="#eef9f1" />
                       <path
                         data-stage="4-check"
-                        d="M304 64.2 L307 67.2 L312.5 61"
+                        d="M284.5 64.2 L287.8 67.5 L293.8 60.8"
                         stroke="#1aae39"
-                        strokeWidth="2.1"
+                        strokeWidth="2.2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeDasharray="24"
                         strokeDashoffset="24"
                       />
                       <text
-                        x="324"
-                        y="68"
+                        x="306"
+                        y="69"
                         fill="#14213d"
-                        fontSize="11.5"
+                        fontSize="13.5"
                         fontWeight="500"
                         fontFamily="Inter, system-ui, sans-serif"
                       >
@@ -952,22 +973,22 @@ export function PipelineSection({
                       </text>
 
                       {/* Principle 2 */}
-                      <circle cx="308" cy="91" r="8" fill="#eef9f1" />
+                      <circle cx="289" cy="95" r="9" fill="#eef9f1" />
                       <path
                         data-stage="4-check"
-                        d="M304 91.2 L307 94.2 L312.5 88"
+                        d="M284.5 95.2 L287.8 98.5 L293.8 91.8"
                         stroke="#1aae39"
-                        strokeWidth="2.1"
+                        strokeWidth="2.2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeDasharray="24"
                         strokeDashoffset="24"
                       />
                       <text
-                        x="324"
-                        y="95"
+                        x="306"
+                        y="100"
                         fill="#14213d"
-                        fontSize="11.5"
+                        fontSize="13.5"
                         fontWeight="500"
                         fontFamily="Inter, system-ui, sans-serif"
                       >
@@ -975,22 +996,22 @@ export function PipelineSection({
                       </text>
 
                       {/* Principle 3 */}
-                      <circle cx="308" cy="118" r="8" fill="#eef9f1" />
+                      <circle cx="289" cy="126" r="9" fill="#eef9f1" />
                       <path
                         data-stage="4-check"
-                        d="M304 118.2 L307 121.2 L312.5 115"
+                        d="M284.5 126.2 L287.8 129.5 L293.8 122.8"
                         stroke="#1aae39"
-                        strokeWidth="2.1"
+                        strokeWidth="2.2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeDasharray="24"
                         strokeDashoffset="24"
                       />
                       <text
-                        x="324"
-                        y="122"
+                        x="306"
+                        y="131"
                         fill="#14213d"
-                        fontSize="11.5"
+                        fontSize="13.5"
                         fontWeight="500"
                         fontFamily="Inter, system-ui, sans-serif"
                       >
@@ -999,21 +1020,21 @@ export function PipelineSection({
 
                       {/* Verdict badge */}
                       <rect
-                        x="362"
-                        y="278"
-                        width="162"
-                        height="28"
-                        rx="14"
+                        x="342"
+                        y="282"
+                        width="196"
+                        height="32"
+                        rx="16"
                         fill="#eef9f1"
                         stroke="#1aae39"
-                        strokeWidth="1.2"
+                        strokeWidth="1.4"
                       />
-                      <circle cx="378" cy="292" r="4" fill="#1aae39" />
+                      <circle cx="360" cy="298" r="4.5" fill="#1aae39" />
                       <text
-                        x="390"
-                        y="296"
+                        x="373"
+                        y="303"
                         fill="#14213d"
-                        fontSize="11"
+                        fontSize="13"
                         fontWeight="600"
                         fontFamily="Inter, system-ui, sans-serif"
                       >
@@ -1025,8 +1046,8 @@ export function PipelineSection({
               </div>
 
               {/* Synchronized 4-Stage Narrative Panel */}
-              <div className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-5">
-                <div className="min-h-[152px]">
+              <div className="flex flex-col justify-between p-5 sm:p-7 lg:col-span-5">
+                <div className="min-h-[172px]">
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
                       key={currentStage.id}
@@ -1048,7 +1069,7 @@ export function PipelineSection({
                           className={`h-2.5 w-2.5 rounded-full shrink-0 ${currentStage.accentDotClass}`}
                           aria-hidden="true"
                         />
-                        <span className="font-mono text-xs font-semibold uppercase tracking-wide text-ink-muted tabular-nums">
+                        <span className="font-mono text-[13px] font-semibold uppercase tracking-wide text-ink-muted tabular-nums">
                           Stage {currentStage.num} · {currentStage.shortLabel}
                         </span>
                       </div>
@@ -1057,11 +1078,11 @@ export function PipelineSection({
                         {currentStage.title}
                       </h3>
 
-                      <p className="mt-2.5 type-body-sm leading-relaxed text-ink-secondary">
+                      <p className="mt-3 text-[15.5px] leading-relaxed text-ink-secondary">
                         {currentStage.summary}
                       </p>
 
-                      <div className="mt-4 inline-flex items-center rounded-md border border-hairline bg-canvas-soft px-3 py-1.5 font-mono text-xs font-medium text-ink">
+                      <div className="mt-4 inline-flex items-center rounded-md border border-hairline bg-canvas-soft px-3.5 py-2 font-mono text-sm font-medium text-ink">
                         {currentStage.formulaChip}
                       </div>
                     </motion.div>
@@ -1069,7 +1090,7 @@ export function PipelineSection({
                 </div>
 
                 {/* Synchronized 4-step index rail */}
-                <ol className="mt-5 grid grid-cols-2 gap-2 border-t border-hairline pt-4 sm:grid-cols-4 lg:grid-cols-2">
+                <ol className="mt-6 grid grid-cols-2 gap-2.5 border-t border-hairline pt-4 sm:grid-cols-4 lg:grid-cols-2">
                   {MORPH_STAGES.map((stage, idx) => {
                     const isCurrent = idx === activeStage;
                     const isDone = idx < activeStage;
@@ -1079,7 +1100,7 @@ export function PipelineSection({
                           type="button"
                           onClick={() => handleStageSelect(idx)}
                           aria-current={isCurrent ? 'step' : undefined}
-                          className={`flex min-h-11 w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`flex min-h-11 w-full items-center gap-2 rounded-md border px-3 py-2.5 text-left text-sm transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             isCurrent
                               ? 'border-primary/40 bg-primary-tint font-semibold text-ink'
                               : isDone
@@ -1108,7 +1129,7 @@ export function PipelineSection({
         </div>
 
         {/* Existing 5-step cards (readable & scannable) with ink-bar draw accents */}
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {copy.pipelineSteps.map((s, index) => {
             const barClass = STEP_BAR_CLASSES[index] ?? STEP_BAR_CLASSES[0];
 
@@ -1131,7 +1152,7 @@ export function PipelineSection({
                 />
                 <div className="flex flex-1 flex-col justify-between p-5">
                   <div>
-                    <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
+                    <span className="font-mono text-[13px] font-semibold text-ink-muted tabular-nums">
                       {s.step}
                     </span>
                     <h3 className="mt-3 text-[17px] font-bold tracking-[-0.015em] leading-snug text-ink">
@@ -1139,7 +1160,7 @@ export function PipelineSection({
                     </h3>
                     <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{s.body}</p>
                   </div>
-                  <p className="mt-6 border-t border-hairline pt-3 text-xs font-medium text-ink-muted">
+                  <p className="mt-6 border-t border-hairline pt-3 text-[13px] font-medium text-ink-muted">
                     {s.tag}
                   </p>
                 </div>
@@ -1150,7 +1171,7 @@ export function PipelineSection({
 
         <div className="feature-card-elevated mt-6 rounded-lg border border-hairline bg-surface px-6 py-5 shadow-soft">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-sm xl:flex-nowrap">
-            <span className="text-xs font-semibold uppercase tracking-wide text-primary whitespace-nowrap shrink-0">
+            <span className="text-[13px] font-semibold uppercase tracking-wide text-primary whitespace-nowrap shrink-0">
               {copy.resultLead}
             </span>
             <span className="inline-flex items-center gap-2 font-semibold text-ink whitespace-nowrap shrink-0">
@@ -1173,18 +1194,6 @@ export function PipelineSection({
             </span>
             <span className="text-ink-secondary">{copy.resultBody}</span>
           </div>
-        </div>
-
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-hairline pt-6 md:flex-nowrap">
-          <p className="text-sm text-ink-muted">{copy.pipelineNote}</p>
-          <MagneticButton
-            type="button"
-            onClick={onOpenWorkspace}
-            className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 text-base font-medium text-on-primary whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <span>{ctaLabel}</span>
-            <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          </MagneticButton>
         </div>
       </div>
     </section>

@@ -195,7 +195,7 @@ export function ArchetypeSketchStrip({ className = '' }: Readonly<ArchetypeSketc
             y="124"
             textAnchor="middle"
             fill="#31302e"
-            fontSize="11"
+            fontSize="13.5"
             fontWeight="600"
             fontFamily='"Inter", -apple-system, system-ui, sans-serif'
           >
@@ -352,7 +352,7 @@ export function ArchetypeSketchStrip({ className = '' }: Readonly<ArchetypeSketc
             y="124"
             textAnchor="middle"
             fill="#31302e"
-            fontSize="11"
+            fontSize="13.5"
             fontWeight="600"
             fontFamily='"Inter", -apple-system, system-ui, sans-serif'
           >
@@ -505,7 +505,7 @@ export function ArchetypeSketchStrip({ className = '' }: Readonly<ArchetypeSketc
             y="124"
             textAnchor="middle"
             fill="#31302e"
-            fontSize="11"
+            fontSize="13.5"
             fontWeight="600"
             fontFamily='"Inter", -apple-system, system-ui, sans-serif'
           >

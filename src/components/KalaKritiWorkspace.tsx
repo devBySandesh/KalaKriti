@@ -151,7 +151,7 @@ function ParamLabel({ english, symbol, hintKey, lang, suffix }: ParamLabelProps)
           {suffix ? `, ${suffix}` : ''}
         </span>
       ) : null}
-      <span className="ml-1 text-[11px] font-normal text-ink-muted">({localHint})</span>
+      <span className="ml-1 text-[13px] font-normal text-ink-muted">({localHint})</span>
     </>
   );
 }
@@ -371,7 +371,7 @@ export function KalaKritiWorkspace({
   const [resetToken, setResetToken] = useState(0);
 
   // Step 4 teach-back state
-  const [teachBackMode, setTeachBackMode] = useState<'type' | 'speak'>('type');
+  const [teachBackMode, setTeachBackMode] = useState<'type' | 'speak'>('speak');
   const [explanationText, setExplanationText] = useState('');
   const [grading, setGrading] = useState(false);
   const [gradeError, setGradeError] = useState('');
@@ -381,7 +381,7 @@ export function KalaKritiWorkspace({
   // Step 5 understanding check & optional follow-up state
   const [teachBackResult, setTeachBackResult] = useState<TeachBackResponse | null>(null);
   const [followUpExpanded, setFollowUpExpanded] = useState(false);
-  const [followUpMode, setFollowUpMode] = useState<'type' | 'speak'>('type');
+  const [followUpMode, setFollowUpMode] = useState<'type' | 'speak'>('speak');
   const [followUpText, setFollowUpText] = useState('');
   const [followUpSubmitting, setFollowUpSubmitting] = useState(false);
   const [followUpTextError, setFollowUpTextError] = useState('');
@@ -421,7 +421,7 @@ export function KalaKritiWorkspace({
   const resetFollowUpState = () => {
     followUpRequestIdRef.current += 1;
     setFollowUpExpanded(false);
-    setFollowUpMode('type');
+    setFollowUpMode('speak');
     setFollowUpText('');
     setFollowUpResult(null);
     setFollowUpTextError('');
@@ -530,7 +530,7 @@ export function KalaKritiWorkspace({
     setOptionalBulbDrafts([]);
     setTeachBackResult(null);
     setExplanationText('');
-    setTeachBackMode('type');
+    setTeachBackMode('speak');
     setGradeError('');
     setVoiceError('');
     setTeachBackResetSignal((n) => n + 1);
@@ -1240,7 +1240,7 @@ export function KalaKritiWorkspace({
     setOptionalBulbDrafts([]);
     setTeachBackResult(null);
     setExplanationText('');
-    setTeachBackMode('type');
+    setTeachBackMode('speak');
     setVoiceError('');
     setTeachBackResetSignal((n) => n + 1);
     resetFollowUpState();
@@ -1434,7 +1434,7 @@ export function KalaKritiWorkspace({
     <div className="min-h-screen paper-grid-bg text-ink">
       {/* Top Bar Contract: 3 clean zones (Notion nav-bar) */}
       <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8">
+        <div className="mx-auto flex h-16 w-full max-w-[1520px] items-center justify-between gap-6 px-5 sm:px-8 lg:px-12 xl:px-14">
           <button
             type="button"
             onClick={onBackToLanding}
@@ -1488,7 +1488,7 @@ export function KalaKritiWorkspace({
           <button
             type="button"
             onClick={onBackToLanding}
-            className="btn-utility min-h-10 text-xs sm:text-sm whitespace-nowrap shrink-0"
+            className="btn-utility min-h-10 text-sm whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
             <span>{wsCopy.backToOverview}</span>
@@ -1496,18 +1496,16 @@ export function KalaKritiWorkspace({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1200px] px-5 py-8 sm:px-8 sm:py-12">
+      <main className="mx-auto w-full max-w-[1520px] px-5 py-6 sm:px-8 sm:py-8 lg:px-12 xl:px-14">
         {/* Top utility row: mobile step indicator + compact Steps 2–5 mode switcher */}
         <div
           className={
             screen !== 'start'
-              ? `mb-5 flex flex-wrap items-center justify-between gap-3 ${
-                  screen === 'teachBack' || screen === 'understandingCheck' ? 'mx-auto max-w-3xl' : ''
-                }`
+              ? 'mb-5 flex flex-wrap items-center justify-between gap-3'
               : 'mb-4 md:hidden'
           }
         >
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted md:hidden">
+          <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted md:hidden">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
             <span>
               Step {currentStepIndex + 1} of 5 · {STEP_LIST[currentStepIndex]?.label}
@@ -1516,7 +1514,7 @@ export function KalaKritiWorkspace({
 
           {screen !== 'start' ? (
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] text-ink-muted whitespace-nowrap">
+              <span className="font-mono text-[13px] text-ink-muted whitespace-nowrap">
                 {wsCopy.modeLabel}:
               </span>
               <div
@@ -1530,7 +1528,7 @@ export function KalaKritiWorkspace({
                     type="button"
                     onClick={() => onLangChange(code)}
                     aria-pressed={lang === code}
-                    className={`min-h-8 rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    className={`min-h-9 rounded-sm px-2.5 py-1 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       lang === code
                         ? 'bg-primary text-on-primary'
                         : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
@@ -1558,13 +1556,13 @@ export function KalaKritiWorkspace({
                 >
                   {wsCopy.step1Heading}
                 </h1>
-                <p className="type-body-md mt-4 max-w-xl text-ink-secondary">
+                <p className="type-body-md mt-4 max-w-2xl text-ink-secondary">
                   {wsCopy.step1Sub}
                 </p>
 
                 {/* Language selector */}
                 <div className="mt-7">
-                  <span className="mb-2 block text-xs font-semibold text-ink">
+                  <span className="mb-2 block text-sm font-semibold text-ink">
                     {wsCopy.languageSelectorLabel}
                   </span>
                   <div
@@ -1578,7 +1576,7 @@ export function KalaKritiWorkspace({
                         type="button"
                         onClick={() => onLangChange(OPTION_TO_LANG[opt])}
                         aria-pressed={language === opt}
-                        className={`min-h-10 rounded-sm px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        className={`min-h-10 rounded-sm px-3.5 py-2 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                           language === opt
                             ? 'bg-primary text-on-primary'
                             : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
@@ -1704,7 +1702,7 @@ export function KalaKritiWorkspace({
                     </div>
 
                     {/* Privacy note */}
-                    <p className="relative z-10 mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
+                    <p className="relative z-10 mt-4 flex items-start gap-2 text-sm leading-relaxed text-ink-muted">
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
                       <span>{wsCopy.privacyNote}</span>
                     </p>
@@ -1716,7 +1714,7 @@ export function KalaKritiWorkspace({
                     <PaperAlert
                       key="extract-error"
                       nudgeKey={extractErrorNudge}
-                      className="mt-4 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs font-medium text-accent-orange-deep"
+                      className="mt-4 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-sm font-medium text-accent-orange-deep"
                     >
                       {extractError}
                     </PaperAlert>
@@ -1727,7 +1725,7 @@ export function KalaKritiWorkspace({
               {/* Right 5-step session loop summary */}
               <div className="feature-card p-6 lg:col-span-5">
                 <p className="type-eyebrow text-ink-muted">{wsCopy.sessionKicker}</p>
-                <ol className="mt-4 space-y-3.5 text-sm leading-relaxed text-ink-secondary">
+                <ol className="mt-4 space-y-3.5 text-[15px] leading-relaxed text-ink-secondary">
                   {wsCopy.sessionSteps.map((step, idx) => (
                     <li key={step.lead} className="flex items-start gap-3">
                       <span
@@ -1788,7 +1786,7 @@ export function KalaKritiWorkspace({
                       <div className="flex flex-1 flex-col justify-between p-5">
                         <div>
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${sticker.pill}`}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px] font-semibold ${sticker.pill}`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full shrink-0 ${sticker.dot}`}
@@ -1799,9 +1797,9 @@ export function KalaKritiWorkspace({
                           <h3 className="mt-2.5 font-display text-base font-bold tracking-[-0.01em] text-ink transition-colors group-hover:text-primary">
                             {spec.title}
                           </h3>
-                          <p className="mt-1 font-mono text-xs text-ink-muted">{spec.subtitle}</p>
+                          <p className="mt-1 font-mono text-[13px] text-ink-muted">{spec.subtitle}</p>
                         </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
                           <span>{wsCopy.analyzeSampleCta}</span>
                           <ArrowRight
                             className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
@@ -1850,7 +1848,7 @@ export function KalaKritiWorkspace({
                         ? verifyCopy.ambiguousTitle
                         : verifyCopy.unsupportedTitle}
                     </h2>
-                    <p className="text-sm leading-relaxed text-ink-secondary">
+                    <p className="text-[15.5px] leading-relaxed text-ink-secondary">
                       {extraction.explanation || verifyCopy.unsupportedFallback}
                     </p>
                   </div>
@@ -1886,18 +1884,18 @@ export function KalaKritiWorkspace({
                       <p className="type-eyebrow text-ink-muted">
                         {verifyCopy.geminiReadingPrefix} · {LANG_LABELS[lang]}
                       </p>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-green/30 bg-tint-green px-2.5 py-0.5 text-xs font-semibold tabular-nums text-accent-green">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-green/30 bg-tint-green px-2.5 py-0.5 text-[13px] font-semibold tabular-nums text-accent-green">
                         <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
                         <span>
                           {verifyCopy.confidenceLabel} {Math.round(extraction.confidence * 100)}%
                         </span>
                       </span>
                     </div>
-                    <p className="mt-3 text-sm leading-relaxed text-ink">
+                    <p className="mt-3 text-[15.5px] leading-relaxed text-ink">
                       {extraction.explanation || extraction.confirmation_note}
                     </p>
                     {extraction.confirmation_note && extraction.explanation ? (
-                      <p className="mt-3 border-t border-hairline pt-3 text-xs leading-relaxed text-ink-muted">
+                      <p className="mt-3 border-t border-hairline pt-3 text-sm leading-relaxed text-ink-muted">
                         {extraction.confirmation_note}
                       </p>
                     ) : null}
@@ -1935,7 +1933,7 @@ export function KalaKritiWorkspace({
                               </span>
                             </span>
                           </td>
-                          <td className="py-3.5 pl-3 text-xs text-ink-muted">
+                          <td className="py-3.5 pl-3 text-sm text-ink-muted">
                             {verifyCopy.provenance.readFromDiagram}
                           </td>
                         </motion.tr>
@@ -1998,10 +1996,10 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <span className="font-mono text-xs text-ink-muted">°</span>
+                                    <span className="font-mono text-sm text-ink-muted">°</span>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={angleSrc.label}
                                     tone={angleSrc.tone}
@@ -2042,9 +2040,9 @@ export function KalaKritiWorkspace({
                                           className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                         />
                                       </MissingInkInputWrap>
-                                      <span className="font-mono text-xs text-ink-muted">kg</span>
+                                      <span className="font-mono text-sm text-ink-muted">kg</span>
                                     </div>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedUnitMass}
@@ -2055,7 +2053,7 @@ export function KalaKritiWorkspace({
                                     </label>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={massSrc.label}
                                     tone={massSrc.tone}
@@ -2100,7 +2098,7 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedFrictionless}
@@ -2111,7 +2109,7 @@ export function KalaKritiWorkspace({
                                     </label>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={frictionSrc.label}
                                     tone={frictionSrc.tone}
@@ -2180,10 +2178,10 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <span className="font-mono text-xs text-ink-muted">m</span>
+                                    <span className="font-mono text-sm text-ink-muted">m</span>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={lengthSrc.label}
                                     tone={lengthSrc.tone}
@@ -2219,10 +2217,10 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <span className="font-mono text-xs text-ink-muted">°</span>
+                                    <span className="font-mono text-sm text-ink-muted">°</span>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={angleSrc.label}
                                     tone={angleSrc.tone}
@@ -2263,9 +2261,9 @@ export function KalaKritiWorkspace({
                                           className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                         />
                                       </MissingInkInputWrap>
-                                      <span className="font-mono text-xs text-ink-muted">kg</span>
+                                      <span className="font-mono text-sm text-ink-muted">kg</span>
                                     </div>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedUnitMass}
@@ -2276,7 +2274,7 @@ export function KalaKritiWorkspace({
                                     </label>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={massSrc.label}
                                     tone={massSrc.tone}
@@ -2345,10 +2343,10 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <span className="font-mono text-xs text-ink-muted">m/s</span>
+                                    <span className="font-mono text-sm text-ink-muted">m/s</span>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={velocitySrc.label}
                                     tone={velocitySrc.tone}
@@ -2384,10 +2382,10 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <span className="font-mono text-xs text-ink-muted">°</span>
+                                    <span className="font-mono text-sm text-ink-muted">°</span>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={angleSrc.label}
                                     tone={angleSrc.tone}
@@ -2428,9 +2426,9 @@ export function KalaKritiWorkspace({
                                           className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                         />
                                       </MissingInkInputWrap>
-                                      <span className="font-mono text-xs text-ink-muted">m</span>
+                                      <span className="font-mono text-sm text-ink-muted">m</span>
                                     </div>
-                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
+                                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
                                         checked={assumedGroundLevel}
@@ -2441,7 +2439,7 @@ export function KalaKritiWorkspace({
                                     </label>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={heightSrc.label}
                                     tone={heightSrc.tone}
@@ -2510,10 +2508,10 @@ export function KalaKritiWorkspace({
                                         className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                       />
                                     </MissingInkInputWrap>
-                                    <span className="font-mono text-xs text-ink-muted">V</span>
+                                    <span className="font-mono text-sm text-ink-muted">V</span>
                                   </div>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={voltageSrc.label}
                                     tone={voltageSrc.tone}
@@ -2586,10 +2584,10 @@ export function KalaKritiWorkspace({
                                                 className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                               />
                                             </MissingInkInputWrap>
-                                            <span className="font-mono text-xs text-ink-muted">Ω</span>
+                                            <span className="font-mono text-sm text-ink-muted">Ω</span>
                                           </div>
                                         </td>
-                                        <td className="py-3.5 pl-3 text-xs">
+                                        <td className="py-3.5 pl-3 text-sm">
                                           <ProvenanceChip
                                             label={branchSrc.label}
                                             tone={branchSrc.tone}
@@ -2633,10 +2631,10 @@ export function KalaKritiWorkspace({
                                           className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
                                         />
                                       </MissingInkInputWrap>
-                                      <span className="font-mono text-xs text-ink-muted">Ω</span>
+                                      <span className="font-mono text-sm text-ink-muted">Ω</span>
                                     </div>
                                   </td>
-                                  <td className="py-3.5 pl-3 text-xs">
+                                  <td className="py-3.5 pl-3 text-sm">
                                     <ProvenanceChip
                                       label={resistanceSrc.label}
                                       tone={resistanceSrc.tone}
@@ -2667,7 +2665,7 @@ export function KalaKritiWorkspace({
                                         type="button"
                                         onClick={() => setSwitchClosedInput(false)}
                                         aria-pressed={switchClosedInput === false}
-                                        className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                        className={`min-h-10 rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                                           switchClosedInput === false
                                             ? 'bg-primary text-on-primary'
                                             : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
@@ -2679,7 +2677,7 @@ export function KalaKritiWorkspace({
                                         type="button"
                                         onClick={() => setSwitchClosedInput(true)}
                                         aria-pressed={switchClosedInput === true}
-                                        className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                        className={`min-h-10 rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                                           switchClosedInput === true
                                             ? 'bg-primary text-on-primary'
                                             : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
@@ -2690,7 +2688,7 @@ export function KalaKritiWorkspace({
                                     </div>
                                   </MissingInkInputWrap>
                                 </td>
-                                <td className="py-3.5 pl-3 text-xs">
+                                <td className="py-3.5 pl-3 text-sm">
                                   <ProvenanceChip
                                     label={switchSrc.label}
                                     tone={switchSrc.tone}
@@ -2706,7 +2704,7 @@ export function KalaKritiWorkspace({
                   </div>
 
                   <div className="mt-6 flex flex-col items-stretch justify-between gap-3 border-t border-hairline pt-5 sm:flex-row sm:items-center">
-                    <p className="text-xs text-ink-muted">
+                    <p className="text-sm text-ink-muted">
                       {verificationStatus.canProceed
                         ? verifyCopy.footerReady
                         : verifyCopy.footerBlocked}
@@ -2747,20 +2745,20 @@ export function KalaKritiWorkspace({
 
               <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
                 {activeArchetype === 'inclined_plane' && simAssumedFrictionless ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-[13px] font-medium text-accent-orange-deep">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                     <span>{wsCopy.assumedFrictionZeroBadge}</span>
                   </div>
                 ) : null}
                 {(activeArchetype === 'inclined_plane' || activeArchetype === 'simple_pendulum') &&
                 simAssumedUnitMass ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-[13px] font-medium text-accent-orange-deep">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                     <span>{wsCopy.assumedMassOneBadge}</span>
                   </div>
                 ) : null}
                 {activeArchetype === 'projectile' && simAssumedGroundLevel ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-[13px] font-medium text-accent-orange-deep">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                     <span>{wsCopy.assumedHeightZeroBadge}</span>
                   </div>
@@ -2770,7 +2768,7 @@ export function KalaKritiWorkspace({
                     .map((v, i) => (v && simBranchResistances[i] !== null ? i + 1 : 0))
                     .filter((n) => n > 0);
                   return enteredNums.length > 0 ? (
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-[13px] font-medium text-accent-orange-deep">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
                       <span>{circuitCopy.studentAssumedBulbBadge(enteredNums)}</span>
                     </div>
@@ -2816,7 +2814,7 @@ export function KalaKritiWorkspace({
                         disabled={hasPlayedOnce}
                         onClick={() => setPrediction(opt.id)}
                         aria-pressed={isSelected}
-                        className={`flex h-full min-h-12 w-full items-start justify-between gap-2.5 rounded-md border px-4 py-3 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        className={`flex h-full min-h-12 w-full items-start justify-between gap-2.5 rounded-md border px-4 py-3 text-left text-sm font-semibold leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                           isSelected
                             ? 'border-primary bg-primary-tint text-ink shadow-soft'
                             : hasPlayedOnce
@@ -2851,12 +2849,12 @@ export function KalaKritiWorkspace({
                     >
                       <div className="flex items-start gap-2">
                         <InkCheckmark className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" />
-                        <p className="text-xs font-semibold leading-relaxed text-ink">
+                        <p className="text-[15px] font-semibold leading-relaxed text-ink">
                           {predictionVerdict}
                         </p>
                       </div>
                       {paramsChanged ? (
-                        <p className="mt-1.5 pl-6 text-xs font-medium text-accent-orange-deep">
+                        <p className="mt-1.5 pl-6 text-sm font-medium text-accent-orange-deep">
                           {predictionCopy.paramsChangedNote}
                         </p>
                       ) : null}
@@ -2934,7 +2932,7 @@ export function KalaKritiWorkspace({
                           type="button"
                           disabled={!prediction}
                           onClick={handleTogglePlay}
-                          className={`btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0 ${
+                          className={`btn-utility min-h-11 px-4 py-2 text-sm font-semibold shrink-0 ${
                             isPlaying
                               ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
                               : ''
@@ -2959,7 +2957,7 @@ export function KalaKritiWorkspace({
                           type="button"
                           disabled={!prediction}
                           onClick={handleTogglePlay}
-                          className="btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
+                          className="btn-primary min-h-11 px-5 py-2 text-sm font-semibold shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
                         >
                           <Play className="h-4 w-4" aria-hidden="true" />
                           <span>
@@ -2971,7 +2969,7 @@ export function KalaKritiWorkspace({
                       <button
                         type="button"
                         onClick={handleResetSim}
-                        className="btn-utility min-h-11 px-3.5 py-2 text-xs shrink-0"
+                        className="btn-utility min-h-11 px-3.5 py-2 text-sm shrink-0"
                       >
                         <RotateCcw className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                         <span>{predictionCopy.resetLabel}</span>
@@ -2981,7 +2979,7 @@ export function KalaKritiWorkspace({
                         type="button"
                         onClick={() => setSketchMode((v) => !v)}
                         aria-pressed={sketchMode}
-                        className={`btn-utility min-h-11 px-3.5 py-2 text-xs shrink-0 ${
+                        className={`btn-utility min-h-11 px-3.5 py-2 text-sm shrink-0 ${
                           sketchMode
                             ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
                             : 'text-ink-secondary hover:text-ink'
@@ -2997,7 +2995,7 @@ export function KalaKritiWorkspace({
                           disabled={!isOutcomeRevealed}
                           onClick={() => setShowVectors((v) => !v)}
                           aria-pressed={isOutcomeRevealed && showVectors}
-                          className={`btn-utility min-h-11 px-3.5 py-2 text-xs shrink-0 ${
+                          className={`btn-utility min-h-11 px-3.5 py-2 text-sm shrink-0 ${
                             isOutcomeRevealed && showVectors
                               ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
                               : 'text-ink-secondary hover:text-ink'
@@ -3012,7 +3010,7 @@ export function KalaKritiWorkspace({
                     <div className="flex flex-wrap items-center gap-2.5">
                       {isOutcomeRevealed && activeArchetype === 'inclined_plane' ? (
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[13px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
                             inclineMetrics.isSliding
                               ? 'border-accent-orange/35 bg-tint-orange text-accent-orange-deep'
                               : 'border-accent-green/35 bg-tint-green text-accent-green'
@@ -3030,7 +3028,7 @@ export function KalaKritiWorkspace({
 
                       {isOutcomeRevealed && activeArchetype === 'electric_circuit' ? (
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold tracking-wide whitespace-nowrap shrink-0 ${
+                          className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[13px] font-semibold tracking-wide ${
                             !simSwitchClosed
                               ? 'border-accent-orange/35 bg-tint-orange text-accent-orange-deep'
                               : !isPlaying
@@ -3039,7 +3037,7 @@ export function KalaKritiWorkspace({
                           }`}
                         >
                           <span
-                            className={`h-1.5 w-1.5 rounded-full ${
+                            className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                               !simSwitchClosed
                                 ? 'bg-accent-orange'
                                 : !isPlaying
@@ -3068,7 +3066,7 @@ export function KalaKritiWorkspace({
                             navigateToScreen('teachBack');
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
-                          className="btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0"
+                          className="btn-primary min-h-11 px-5 py-2 text-sm font-semibold shrink-0"
                         >
                           <span>{wsCopy.teachItBackButton}</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -3081,7 +3079,7 @@ export function KalaKritiWorkspace({
                             navigateToScreen('teachBack');
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
-                          className="btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0"
+                          className="btn-utility min-h-11 px-4 py-2 text-sm font-semibold shrink-0"
                         >
                           <span>{wsCopy.teachItBackButton}</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -3105,18 +3103,18 @@ export function KalaKritiWorkspace({
                         ? r.label.replace(/\s*\(([^()]+)\)$/, ' $1')
                         : r.label;
                       return (
-                        <div key={r.label} className="px-4 py-3">
-                          <p className="text-[11px] font-medium text-ink-muted">
+                        <div key={r.label} className="min-w-0 px-4 py-3">
+                          <p className="text-[13px] font-medium text-ink-muted">
                             {displayLabel}
                             {localHint ? (
-                              <span className="ml-1 text-[10px] font-normal text-ink-faint">
+                              <span className="ml-1 text-[13px] font-normal text-ink-faint">
                                 ({localHint})
                               </span>
                             ) : null}
                           </p>
                           <div
-                            className={`mt-0.5 font-mono font-medium tabular-nums text-ink ${
-                              isDenseParallelBranches ? 'text-xs leading-snug' : 'text-sm'
+                            className={`mt-0.5 break-words font-mono font-medium tabular-nums text-ink ${
+                              isDenseParallelBranches ? 'text-[13px] leading-snug' : 'text-[15px]'
                             }`}
                           >
                             {r.value}
@@ -3134,7 +3132,7 @@ export function KalaKritiWorkspace({
                   <h3 className="type-title text-ink">
                     {isOutcomeRevealed ? wsCopy.liveParamsTitle : predictionCopy.confirmedParamsTitle}
                   </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  <p className="mt-1 text-sm leading-relaxed text-ink-muted">
                     {isOutcomeRevealed
                       ? wsCopy.liveParamsHint
                       : predictionCopy.confirmedParamsHint}
@@ -3148,7 +3146,7 @@ export function KalaKritiWorkspace({
                   return (
                     <div className="space-y-4">
                       <div>
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between text-sm">
                           <label htmlFor="ws-angle" className="font-medium text-ink">
                             <ParamLabel english="Slope angle" symbol="θ" hintKey="angle" lang={lang} />
                           </label>
@@ -3167,7 +3165,7 @@ export function KalaKritiWorkspace({
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between text-sm">
                           <label htmlFor="ws-mass" className="font-medium text-ink">
                             <ParamLabel english="Block mass" symbol="m" hintKey="mass" lang={lang} />
                           </label>
@@ -3191,7 +3189,7 @@ export function KalaKritiWorkspace({
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between text-sm">
                           <label htmlFor="ws-mu" className="font-medium text-ink">
                             <ParamLabel
                               english="Kinetic friction"
@@ -3227,7 +3225,7 @@ export function KalaKritiWorkspace({
                 {activeArchetype === 'simple_pendulum' && confirmedParams.diagram_type === 'simple_pendulum' && (
                   <div className="space-y-4">
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-len" className="font-medium text-ink">
                           <ParamLabel english="String length" symbol="L" hintKey="length" lang={lang} />
                         </label>
@@ -3246,7 +3244,7 @@ export function KalaKritiWorkspace({
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-pangle" className="font-medium text-ink">
                           <ParamLabel english="Release angle" symbol="θ₀" hintKey="angle" lang={lang} />
                         </label>
@@ -3265,7 +3263,7 @@ export function KalaKritiWorkspace({
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-pmass" className="font-medium text-ink">
                           <ParamLabel english="Bob mass" symbol="m" hintKey="mass" lang={lang} />
                         </label>
@@ -3293,7 +3291,7 @@ export function KalaKritiWorkspace({
                 {activeArchetype === 'projectile' && confirmedParams.diagram_type === 'projectile' && (
                   <div className="space-y-4">
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-vel" className="font-medium text-ink">
                           <ParamLabel english="Launch speed" symbol="v₀" hintKey="speed" lang={lang} />
                         </label>
@@ -3312,7 +3310,7 @@ export function KalaKritiWorkspace({
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-proj-angle" className="font-medium text-ink">
                           <ParamLabel english="Launch angle" symbol="θ" hintKey="angle" lang={lang} />
                         </label>
@@ -3331,7 +3329,7 @@ export function KalaKritiWorkspace({
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-height" className="font-medium text-ink">
                           <ParamLabel english="Release height" symbol="h" hintKey="height" lang={lang} />
                         </label>
@@ -3359,7 +3357,7 @@ export function KalaKritiWorkspace({
                 {activeArchetype === 'electric_circuit' && confirmedParams.diagram_type === 'electric_circuit' && (
                   <div className="space-y-4">
                     <div>
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-sm">
                         <label htmlFor="ws-voltage" className="font-medium text-ink">
                           {circuitCopy.voltageSliderLabel}
                         </label>
@@ -3414,7 +3412,7 @@ export function KalaKritiWorkspace({
                             };
                             return (
                               <div key={`ws-branch-${idx + 1}`}>
-                                <div className="flex items-center justify-between gap-2 text-xs">
+                                <div className="flex items-center justify-between gap-2 text-sm">
                                   <label htmlFor={inputId} className="font-medium text-ink">
                                     {verifyCopy.bulbBranchLabel(idx + 1)}
                                   </label>
@@ -3446,19 +3444,19 @@ export function KalaKritiWorkspace({
                                       }
                                     }}
                                     placeholder={verifyCopy.placeholderOptionalUnknown}
-                                    className="notion-input min-h-9 min-w-0 flex-1 font-mono text-xs tabular-nums"
+                                    className="notion-input min-h-10 min-w-0 flex-1 font-mono text-sm tabular-nums"
                                   />
-                                  <span className="font-mono text-xs text-ink-muted shrink-0">Ω</span>
+                                  <span className="font-mono text-sm text-ink-muted shrink-0">Ω</span>
                                   <button
                                     type="button"
                                     disabled={!isOutcomeRevealed || !draftValid}
                                     onClick={applyDraft}
-                                    className="btn-utility min-h-9 px-3 py-1 text-xs shrink-0"
+                                    className="btn-utility min-h-10 px-3 py-1 text-sm shrink-0"
                                   >
                                     {circuitCopy.optionalBulbApply}
                                   </button>
                                 </div>
-                                <p className="mt-1 text-[11px] leading-snug text-ink-muted">
+                                <p className="mt-1 text-[13px] leading-snug text-ink-muted">
                                   {circuitCopy.optionalBulbInputHint}
                                 </p>
                               </div>
@@ -3470,7 +3468,7 @@ export function KalaKritiWorkspace({
                           const sliderId = `ws-branch-resistance-${idx + 1}`;
                           return (
                             <div key={`ws-branch-${idx + 1}`}>
-                              <div className="flex items-center justify-between text-xs">
+                              <div className="flex items-center justify-between text-sm">
                                 <label htmlFor={sliderId} className="font-medium text-ink">
                                   <ParamLabel
                                     english={`Branch ${idx + 1} resistance`}
@@ -3536,7 +3534,7 @@ export function KalaKritiWorkspace({
                                         )
                                       );
                                     }}
-                                    className="rounded-xs text-[11px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    className="rounded-xs text-[13px] font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                   >
                                     {circuitCopy.optionalBulbClear}
                                   </button>
@@ -3550,7 +3548,7 @@ export function KalaKritiWorkspace({
                       const confirmedR = confirmedParams.total_resistance_ohm ?? simResistance;
                       return (
                         <div>
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center justify-between text-sm">
                             <label htmlFor="ws-resistance" className="font-medium text-ink">
                               <ParamLabel
                                 english="Total resistance"
@@ -3576,7 +3574,7 @@ export function KalaKritiWorkspace({
                     })()}
 
                     <div className="space-y-2 pt-1">
-                      <span className="block text-xs font-medium text-ink">
+                      <span className="block text-sm font-medium text-ink">
                         {circuitCopy.circuitSwitchLabel}
                       </span>
                       <div
@@ -3589,7 +3587,7 @@ export function KalaKritiWorkspace({
                           disabled={!isOutcomeRevealed}
                           onClick={() => setSimSwitchClosed(false)}
                           aria-pressed={!simSwitchClosed}
-                          className={`min-h-10 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`min-h-10 rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             !simSwitchClosed
                               ? 'bg-primary text-on-primary'
                               : 'text-ink-secondary hover:bg-surface hover:text-ink'
@@ -3602,7 +3600,7 @@ export function KalaKritiWorkspace({
                           disabled={!isOutcomeRevealed}
                           onClick={() => setSimSwitchClosed(true)}
                           aria-pressed={simSwitchClosed}
-                          className={`min-h-10 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`min-h-10 rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             simSwitchClosed
                               ? 'bg-primary text-on-primary'
                               : 'text-ink-secondary hover:bg-surface hover:text-ink'
@@ -3612,13 +3610,13 @@ export function KalaKritiWorkspace({
                         </button>
                       </div>
                       {!isOutcomeRevealed ? (
-                        <p className="text-[11px] text-ink-muted">{circuitCopy.switchLockedHint}</p>
+                        <p className="text-[13px] text-ink-muted">{circuitCopy.switchLockedHint}</p>
                       ) : null}
                     </div>
                   </div>
                 )}
 
-                <div className="border-t border-hairline pt-4 text-xs leading-relaxed text-ink-muted">
+                <div className="border-t border-hairline pt-4 text-sm leading-relaxed text-ink-muted">
                   <p className="font-semibold text-ink">{wsCopy.readyToCheckTitle}</p>
                   <p className="mt-1">
                     {wsCopy.readyToCheckBodyPrefix}{' '}
@@ -3645,64 +3643,150 @@ export function KalaKritiWorkspace({
                   : wsCopy.projectileTeachBackPlaceholder;
 
           return (
-            <section className="mx-auto max-w-3xl space-y-6">
-              <div>
-                <span className="badge-pill">Step 4 of 5 · Teach It Back</span>
-                <h1
-                  className={`type-heading-1 mt-3 text-ink ${
-                    lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
-                  }`}
-                >
-                  {wsCopy.step4Heading}
-                </h1>
-                <p className="type-body-sm mt-2.5 leading-relaxed text-ink-secondary">
-                  {wsCopy.step4Sub}
-                </p>
-              </div>
+            <section className="space-y-6">
+              {/* Top row: Step 4 prompt & snapshot alongside dominant voice-first TeachBackComposer */}
+              <div className="grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+                <div className="min-w-0 space-y-4 lg:col-span-5">
+                  <div>
+                    <span className="badge-pill">Step 4 of 5 · Teach It Back</span>
+                    <h1
+                      className={`type-heading-1 mt-3 text-ink ${
+                        lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
+                      }`}
+                    >
+                      {wsCopy.step4Heading}
+                    </h1>
+                    <p className="type-body-sm mt-2.5 leading-relaxed text-ink-secondary">
+                      {wsCopy.step4Sub}
+                    </p>
+                  </div>
 
-              {/* Current simulation snapshot */}
-              <div className="feature-card flex flex-col gap-1 px-5 py-3.5 text-xs text-ink-secondary">
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-accent-teal shrink-0" aria-hidden="true" />
-                  <span className="font-semibold text-ink">{activeArchetypeLabel}</span>
+                  {/* Current simulation snapshot */}
+                  <div className="feature-card flex flex-col gap-1.5 px-5 py-4 text-sm text-ink-secondary">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-accent-teal shrink-0" aria-hidden="true" />
+                      <span className="font-semibold text-ink">{activeArchetypeLabel}</span>
+                    </div>
+                    <p className="break-words font-mono leading-relaxed tabular-nums text-ink-secondary">
+                      {observedSummary}
+                    </p>
+                  </div>
                 </div>
-                <p className="font-mono leading-relaxed tabular-nums text-ink-secondary">{observedSummary}</p>
+
+                {/* Right column: Dominant voice-first TeachBackComposer */}
+                <div className="min-w-0 lg:col-span-7">
+                  <TeachBackComposer
+                    lang={lang}
+                    mode={teachBackMode}
+                    onModeChange={setTeachBackMode}
+                    text={explanationText}
+                    onTextChange={setExplanationText}
+                    submitting={grading}
+                    textError={gradeError}
+                    voiceError={voiceError}
+                    onClearTextError={() => setGradeError('')}
+                    onClearVoiceError={() => setVoiceError('')}
+                    onSubmitText={handleSubmitTeachBack}
+                    onSubmitVoice={handleSubmitVoiceTeachBack}
+                    label={`${wsCopy.yourExplanationLabel} (${LANG_LABELS[lang]})`}
+                    placeholder={teachBackPlaceholder}
+                    textareaId="teach-back-input"
+                    textareaRef={teachBackInputRef}
+                    autoFocusText={focusTeachBackNext}
+                    onAutoFocusConsumed={() => setFocusTeachBackNext(false)}
+                    rows={5}
+                    submitTextLabel={wsCopy.submitExplanation}
+                    submittingTextLabel={wsCopy.checkingUnderstanding}
+                    submitVoiceLabel={voiceCopy.checkMyExplanation}
+                    submittingVoiceLabel={voiceCopy.checkingExplanation}
+                    secondaryAction={{
+                      label: wsCopy.backToSimulation,
+                      onClick: () => {
+                        if (grading) return;
+                        navigateToScreen('simulate');
+                      },
+                      icon: <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />,
+                    }}
+                    resetSignal={teachBackResetSignal}
+                  />
+                </div>
               </div>
 
-              <TeachBackComposer
-                lang={lang}
-                mode={teachBackMode}
-                onModeChange={setTeachBackMode}
-                text={explanationText}
-                onTextChange={setExplanationText}
-                submitting={grading}
-                textError={gradeError}
-                voiceError={voiceError}
-                onClearTextError={() => setGradeError('')}
-                onClearVoiceError={() => setVoiceError('')}
-                onSubmitText={handleSubmitTeachBack}
-                onSubmitVoice={handleSubmitVoiceTeachBack}
-                label={`${wsCopy.yourExplanationLabel} (${LANG_LABELS[lang]})`}
-                placeholder={teachBackPlaceholder}
-                textareaId="teach-back-input"
-                textareaRef={teachBackInputRef}
-                autoFocusText={focusTeachBackNext}
-                onAutoFocusConsumed={() => setFocusTeachBackNext(false)}
-                rows={5}
-                submitTextLabel={wsCopy.submitExplanation}
-                submittingTextLabel={wsCopy.checkingUnderstanding}
-                submitVoiceLabel={voiceCopy.checkMyExplanation}
-                submittingVoiceLabel={voiceCopy.checkingExplanation}
-                secondaryAction={{
-                  label: wsCopy.backToSimulation,
-                  onClick: () => {
-                    if (grading) return;
-                    navigateToScreen('simulate');
-                  },
-                  icon: <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />,
-                }}
-                resetSignal={teachBackResetSignal}
-              />
+              {/* Visual reference pair: enlarged uploaded diagram alongside live visualized simulation */}
+              <div className={`grid gap-5 ${imageDataUrl ? 'md:grid-cols-2' : ''}`}>
+                {imageDataUrl ? (
+                  <div className="feature-card flex flex-col overflow-hidden">
+                    <div className="flex items-center justify-between gap-2 border-b border-hairline bg-canvas-soft/70 px-4 py-2.5">
+                      <span className="inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-wide text-ink-secondary">
+                        <span className="h-2 w-2 rounded-full bg-ink-navy shrink-0" aria-hidden="true" />
+                        <span>Your notebook diagram</span>
+                      </span>
+                    </div>
+                    <div className="flex flex-1 items-center justify-center bg-surface p-3 sm:p-4">
+                      <img
+                        src={imageDataUrl}
+                        alt="Uploaded physics diagram"
+                        referrerPolicy="no-referrer"
+                        className="block h-[260px] sm:h-[310px] w-full rounded-md bg-canvas-soft object-contain"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="feature-card flex flex-col overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 border-b border-hairline bg-canvas-soft/70 px-4 py-2.5">
+                    <span className="inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-wide text-ink-secondary">
+                      <span className="h-2 w-2 rounded-full bg-accent-teal shrink-0" aria-hidden="true" />
+                      <span>Visualized diagram</span>
+                    </span>
+                    <span className="text-[13px] font-medium text-ink-muted">
+                      {activeArchetypeLabel}
+                    </span>
+                  </div>
+                  <div className="flex flex-1 items-center justify-center bg-surface">
+                    {activeArchetype === 'electric_circuit' ? (
+                      <CircuitCanvas
+                        voltageV={simVoltage}
+                        resistanceOhm={simResistance}
+                        switchClosed={simSwitchClosed}
+                        isPlaying={!prefersReducedMotion}
+                        revealOutcome={true}
+                        sketchMode={sketchMode}
+                        lang={lang}
+                        topology={isParallelCircuit ? 'parallel' : 'series'}
+                        branchResistancesOhm={isParallelCircuit ? simBranchResistances : undefined}
+                        branchKinds={isParallelCircuit ? simBranchKinds : undefined}
+                        compact
+                      />
+                    ) : (
+                      <MatterCanvas
+                        archetype={ARCHETYPE_TO_CANVAS[activeArchetype]}
+                        inclineParams={{
+                          angleDeg: simAngle,
+                          massKg: simMass,
+                          muK: simAssumedFrictionless ? 0 : simFriction,
+                        }}
+                        pendulumParams={{
+                          lengthM: simLength,
+                          angleDeg: simAngle,
+                          massKg: simMass,
+                        }}
+                        projectileParams={{
+                          velocityMs: simVelocity,
+                          angleDeg: simAngle,
+                          heightM: simHeight,
+                        }}
+                        isPlaying={!prefersReducedMotion}
+                        showVectors={true}
+                        revealOutcome={true}
+                        sketchMode={sketchMode}
+                        resetToken={resetToken}
+                        compact
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
             </section>
           );
         })()}
@@ -3714,7 +3798,7 @@ export function KalaKritiWorkspace({
 
           if (isInconclusive) {
             return (
-              <section className="mx-auto max-w-3xl space-y-6">
+              <section className="mx-auto max-w-4xl space-y-6">
                 <div>
                   <span className="badge-pill">Step 5 of 5 · Understanding Check</span>
                   <h1
@@ -3728,25 +3812,25 @@ export function KalaKritiWorkspace({
 
                 <div className="feature-card-elevated space-y-5 p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1 text-xs font-semibold text-accent-orange-deep">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1 text-[13px] font-semibold text-accent-orange-deep">
                       <AlertTriangle className="h-3.5 w-3.5 text-accent-orange" aria-hidden="true" />
                       <span>{voiceCopy.inconclusiveBadge}</span>
                     </span>
-                    <span className="text-xs text-ink-muted">
+                    <span className="text-[13px] text-ink-muted">
                       {activeArchetypeLabel} · {LANG_LABELS[lang]}
                     </span>
                   </div>
 
                   <div className="rounded-md border border-hairline bg-canvas-soft px-4 py-3.5">
                     <p className="type-eyebrow text-ink-muted">{voiceCopy.weHeardLabel}</p>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                    <p className="mt-1.5 text-[15px] leading-relaxed text-ink-secondary">
                       {teachBackResult.transcript?.trim()
                         ? teachBackResult.transcript
                         : voiceCopy.inconclusiveNoSpeech}
                     </p>
                   </div>
 
-                  <p className="text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
+                  <p className="text-[15.5px] leading-relaxed text-ink">{teachBackResult.feedback}</p>
 
                   <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                     <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -3821,10 +3905,7 @@ export function KalaKritiWorkspace({
           });
 
           return (
-            <section
-              className="mx-auto max-w-3xl space-y-6"
-              style={allow3D ? { perspective: 1100 } : undefined}
-            >
+            <section className="space-y-6">
               <div>
                 <span className="badge-pill">Step 5 of 5 · Understanding Check</span>
                 <h1 className="type-heading-1 mt-3 text-ink">
@@ -3832,429 +3913,443 @@ export function KalaKritiWorkspace({
                 </h1>
               </div>
 
-              {isVoiceResult ? (
-                <motion.div
-                  {...resultCardMotion(0)}
-                  className="feature-card space-y-3 p-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="type-eyebrow text-ink-muted">
-                      {voiceCopy.weHeardLabel}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {teachBackResult.detected_language ? (
-                        <span className="rounded-full border border-hairline bg-canvas-soft px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
-                          {voiceCopy.detectedLanguageLabels[teachBackResult.detected_language]}
-                        </span>
-                      ) : null}
-                      {teachBackResult.audio_clarity === 'partial' ? (
-                        <span className="rounded-full border border-accent-orange/35 bg-tint-orange px-2.5 py-0.5 text-[11px] font-semibold text-accent-orange-deep">
-                          {voiceCopy.partialClarityBadge}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <p className="text-sm leading-relaxed text-ink">{teachBackResult.transcript}</p>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleEditTranscriptAndRecheck}
-                      className="btn-utility min-h-10 text-xs"
-                    >
-                      <PenTool className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-                      <span>{voiceCopy.editTranscriptAndRecheck}</span>
-                    </button>
-                  </div>
-                </motion.div>
-              ) : null}
-
-              {/* Rubric Coverage Summary Card (Light Notion daylight card + SVG Score Ring) */}
-              <motion.div
-                {...resultCardMotion(isVoiceResult ? 0.08 : 0)}
-                className="feature-card-elevated px-6 py-5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    {/* Circular SVG Score Ring with count-up number */}
-                    <div
-                      className="relative flex h-16 w-16 shrink-0 items-center justify-center"
-                      aria-hidden="true"
-                    >
-                      <svg
-                        width="64"
-                        height="64"
-                        viewBox="0 0 64 64"
-                        className="-rotate-90"
-                      >
-                        <circle
-                          cx="32"
-                          cy="32"
-                          r="26"
-                          fill="none"
-                          stroke="var(--color-hairline)"
-                          strokeWidth="5"
-                        />
-                        {coveredCount > 0 ? (
-                          <motion.circle
-                            cx="32"
-                            cy="32"
-                            r="26"
-                            fill="none"
-                            stroke={
-                              coveredCount >= 2
-                                ? 'var(--color-accent-green)'
-                                : 'var(--color-marigold)'
-                            }
-                            strokeWidth="5"
-                            strokeLinecap="round"
-                            initial={
-                              prefersReducedMotion
-                                ? { pathLength: scoreRatio }
-                                : { pathLength: 0 }
-                            }
-                            animate={{ pathLength: scoreRatio }}
-                            transition={{
-                              duration: prefersReducedMotion ? 0.16 : 0.78,
-                              delay: prefersReducedMotion ? 0 : 0.12,
-                              ease: EASE_PAGE_SETTLE,
-                            }}
-                          />
-                        ) : null}
-                      </svg>
-                      <div className="absolute inset-0 flex items-center justify-center font-mono leading-none">
-                        <AnimatedNumber
-                          value={coveredCount}
-                          initialValue={0}
-                          decimals={0}
-                          duration={0.75}
-                          className="text-base font-bold text-ink"
-                        />
-                        <span className="text-xs font-medium text-ink-muted">
-                          /{totalPrinciples}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="type-eyebrow text-ink-muted">{wsCopy.rubricCoverageTitle}</p>
-                      <p className="type-heading-2 mt-1 tabular-nums text-ink">
-                        {wsCopy.principlesCountLabel(coveredCount)}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-canvas-soft px-3 py-1 text-xs font-medium text-ink-secondary">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${archetypeDotClass(
-                        activeArchetype,
-                        isParallelCircuit ? 'parallel' : 'series'
-                      )}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {activeArchetypeLabel} · {LANG_LABELS[lang]}
-                    </span>
-                  </span>
-                </div>
+              <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+                {/* Left column: Rubric Coverage Score Ring + 3-principle breakdown + Voice transcript */}
                 <div
-                  className="mt-4 grid grid-cols-3 gap-2"
-                  role="img"
-                  aria-label={`${coveredCount} of ${totalPrinciples} rubric principles covered`}
+                  className="min-w-0 space-y-5 lg:col-span-5"
+                  style={allow3D ? { perspective: 1100 } : undefined}
                 >
-                  {[0, 1, 2].map((seg) => (
-                    <div
-                      key={seg}
-                      className={`h-2 rounded-full transition-colors ${
-                        seg < coveredCount ? 'bg-accent-green' : 'bg-hairline'
-                      }`}
-                    />
-                  ))}
-                </div>
-
-                {consideredPrinciples.length > 0 ? (
-                  <div className="mt-4 border-t border-hairline pt-4">
-                    <p className="type-eyebrow text-ink-muted">{wsCopy.principlesConsideredLabel}</p>
-                    <ul className="mt-3 space-y-2.5 text-sm">
-                      {consideredPrinciples.map((item, idx) => (
-                        <li
-                          key={`${idx}-${item.principle}`}
-                          className="flex items-start justify-between gap-3"
+                  {/* Rubric Coverage Summary Card (Light Notion daylight card + SVG Score Ring) */}
+                  <motion.div
+                    {...resultCardMotion(0)}
+                    className="feature-card-elevated px-6 py-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        {/* Circular SVG Score Ring with count-up number */}
+                        <div
+                          className="relative flex h-16 w-16 shrink-0 items-center justify-center"
+                          aria-hidden="true"
                         >
-                          <div className="flex items-start gap-2.5">
-                            {item.met ? (
-                              <CheckCircle2
-                                className="mt-0.5 h-4 w-4 shrink-0 text-accent-green"
-                                aria-hidden="true"
+                          <svg
+                            width="64"
+                            height="64"
+                            viewBox="0 0 64 64"
+                            className="-rotate-90"
+                          >
+                            <circle
+                              cx="32"
+                              cy="32"
+                              r="26"
+                              fill="none"
+                              stroke="var(--color-hairline)"
+                              strokeWidth="5"
+                            />
+                            {coveredCount > 0 ? (
+                              <motion.circle
+                                cx="32"
+                                cy="32"
+                                r="26"
+                                fill="none"
+                                stroke={
+                                  coveredCount >= 2
+                                    ? 'var(--color-accent-green)'
+                                    : 'var(--color-marigold)'
+                                }
+                                strokeWidth="5"
+                                strokeLinecap="round"
+                                initial={
+                                  prefersReducedMotion
+                                    ? { pathLength: scoreRatio }
+                                    : { pathLength: 0 }
+                                }
+                                animate={{ pathLength: scoreRatio }}
+                                transition={{
+                                  duration: prefersReducedMotion ? 0.16 : 0.78,
+                                  delay: prefersReducedMotion ? 0 : 0.12,
+                                  ease: EASE_PAGE_SETTLE,
+                                }}
                               />
-                            ) : (
-                              <Circle
-                                className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className={item.met ? 'text-ink' : 'text-ink-secondary'}>
-                              {item.principle}
+                            ) : null}
+                          </svg>
+                          <div className="absolute inset-0 flex items-center justify-center font-mono leading-none">
+                            <AnimatedNumber
+                              value={coveredCount}
+                              initialValue={0}
+                              decimals={0}
+                              duration={0.75}
+                              className="text-base font-bold text-ink"
+                            />
+                            <span className="text-[13px] font-medium text-ink-muted">
+                              /{totalPrinciples}
                             </span>
                           </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-                              item.met
-                                ? 'bg-tint-green text-accent-green'
-                                : 'border border-hairline bg-canvas-soft text-ink-muted'
-                            }`}
-                          >
-                            {item.met ? wsCopy.principleCoveredBadge : wsCopy.principleNotCoveredBadge}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </motion.div>
+                        </div>
 
-              {/* Outcome card(s): side-by-side when misconception detected, full-width + quiet line when none */}
-              {detectedMisconception ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <motion.article
-                    {...resultCardMotion(isVoiceResult ? 0.16 : 0.08)}
-                    className="feature-card border-t-[3px] border-t-accent-green p-5"
-                  >
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
-                      <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
-                      <span>{wsCopy.gotRightBadge}</span>
-                    </span>
-                    <p className="mt-3 text-sm leading-relaxed text-ink">
-                      {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
-                    </p>
-                  </motion.article>
-
-                  <motion.article
-                    initial={allow3D ? { opacity: 0, x: 28 } : { opacity: 0 }}
-                    animate={allow3D ? { opacity: 1, x: 0 } : { opacity: 1 }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0.18 : 0.44,
-                      delay: prefersReducedMotion ? 0 : isVoiceResult ? 0.22 : 0.16,
-                      ease: EASE_PAGE_SETTLE,
-                    }}
-                    className="feature-card misconception-edge-light border-t-[3px] border-t-accent-orange p-5"
-                  >
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-0.5 text-xs font-semibold text-accent-orange-deep">
-                      <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
-                      <span>{wsCopy.misconceptionBadge}</span>
-                    </span>
-                    <p className="mt-3 text-sm leading-relaxed text-ink">
-                      {detectedMisconception}
-                    </p>
-                  </motion.article>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  <motion.article
-                    {...resultCardMotion(isVoiceResult ? 0.16 : 0.08)}
-                    className="feature-card border-t-[3px] border-t-accent-green p-5"
-                  >
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
-                      <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
-                      <span>{wsCopy.gotRightBadge}</span>
-                    </span>
-                    <p className="mt-3 text-sm leading-relaxed text-ink">
-                      {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
-                    </p>
-                  </motion.article>
-                  <motion.p
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{
-                      duration: prefersReducedMotion ? 0.16 : 0.36,
-                      delay: prefersReducedMotion ? 0 : isVoiceResult ? 0.22 : 0.16,
-                      ease: EASE_PAGE_SETTLE,
-                    }}
-                    className="flex items-center gap-1.5 px-1 text-xs text-ink-muted"
-                  >
-                    <InkCheckmark className="h-4 w-4 shrink-0 text-accent-green" />
-                    <span>{wsCopy.noMisconceptionFallback}</span>
-                  </motion.p>
-                </div>
-              )}
-
-              {/* Detailed feedback and follow-up / stretch question */}
-              <motion.div
-                {...resultCardMotion(isVoiceResult ? 0.24 : 0.16)}
-                className="feature-card space-y-5 p-5 sm:p-6"
-              >
-                <div>
-                  <p className="type-eyebrow text-ink-muted">{wsCopy.feedbackLabel}</p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
-                </div>
-
-                <div
-                  className={`rounded-md border border-hairline bg-canvas-soft p-4 ${
-                    teachBackResult.follow_up_question.trim() && !hasFollowUpVerdict
-                      ? 'followup-breathe-border'
-                      : ''
-                  }`}
-                >
-                  <p className="type-eyebrow text-primary">
-                    {detectedMisconception
-                      ? wsCopy.followUpQuestionLabel
-                      : wsCopy.stretchQuestionLabel}
-                  </p>
-                  <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink">
-                    {teachBackResult.follow_up_question}
-                  </p>
-
-                  {teachBackResult.follow_up_question.trim() ? (
-                    hasFollowUpVerdict && followUpResult ? (
-                      <div style={allow3D ? { perspective: 1000 } : undefined}>
-                        <motion.div
-                          role="status"
-                          initial={allow3D ? { opacity: 0, rotateY: -22, y: 8 } : { opacity: 0 }}
-                          animate={allow3D ? { opacity: 1, rotateY: 0, y: 0 } : { opacity: 1 }}
-                          transition={{
-                            duration: prefersReducedMotion ? 0.18 : 0.42,
-                            ease: EASE_PAGE_SETTLE,
-                          }}
-                          style={allow3D ? { transformOrigin: 'left center' } : undefined}
-                          className={`mt-4 space-y-2.5 rounded-md border bg-surface p-4 ${
-                            followUpResult.verdict === 'fixed'
-                              ? 'border-accent-green/35'
-                              : 'border-accent-orange/35'
-                          }`}
-                        >
-                          <div>
-                            {followUpResult.verdict === 'fixed' ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-1 text-xs font-semibold text-accent-green">
-                                <InkCheckmark className="h-3.5 w-3.5 shrink-0 text-accent-green" />
-                                <span>{wsCopy.followUpVerdictFixed}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-1 text-xs font-semibold text-accent-orange-deep">
-                                <AlertTriangle
-                                  className="h-3.5 w-3.5 shrink-0 text-accent-orange"
-                                  aria-hidden="true"
-                                />
-                                <span>{wsCopy.followUpVerdictShaky}</span>
-                              </span>
-                            )}
-                          </div>
-
-                          {followUpResult.transcript?.trim() ? (
-                            <p className="text-xs leading-relaxed text-ink-muted">
-                              <span className="font-semibold text-ink-secondary">
-                                {voiceCopy.weHeardLabel}
-                              </span>{' '}
-                              {followUpResult.transcript.trim()}
-                            </p>
-                          ) : null}
-
-                          <p className="text-sm leading-relaxed text-ink">
-                            {followUpResult.explanation}
+                        <div>
+                          <p className="type-eyebrow text-ink-muted">{wsCopy.rubricCoverageTitle}</p>
+                          <p className="type-heading-2 mt-1 tabular-nums text-ink">
+                            {wsCopy.principlesCountLabel(coveredCount)}
                           </p>
-                        </motion.div>
+                        </div>
                       </div>
-                    ) : followUpExpanded ? (
-                      <div className="mt-4">
-                        <TeachBackComposer
-                          compact
-                          lang={lang}
-                          mode={followUpMode}
-                          onModeChange={setFollowUpMode}
-                          text={followUpText}
-                          onTextChange={setFollowUpText}
-                          submitting={followUpSubmitting}
-                          textError={followUpTextError}
-                          voiceError={followUpVoiceError}
-                          onClearTextError={() => setFollowUpTextError('')}
-                          onClearVoiceError={() => setFollowUpVoiceError('')}
-                          onSubmitText={handleSubmitFollowUpText}
-                          onSubmitVoice={handleSubmitFollowUpVoice}
-                          label={`${wsCopy.followUpAnswerLabel} (${LANG_LABELS[lang]})`}
-                          placeholder={wsCopy.followUpPlaceholder}
-                          textareaId="follow-up-input"
-                          rows={3}
-                          submitTextLabel={wsCopy.followUpSubmitLabel}
-                          submittingTextLabel={wsCopy.followUpSubmittingLabel}
-                          submitVoiceLabel={wsCopy.followUpSubmitLabel}
-                          submittingVoiceLabel={wsCopy.followUpSubmittingLabel}
-                          secondaryAction={{
-                            label: wsCopy.followUpHideButton,
-                            onClick: () => {
-                              if (followUpSubmitting) return;
-                              setFollowUpVoiceError('');
-                              setFollowUpExpanded(false);
-                            },
-                            icon: <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />,
-                          }}
-                          resetSignal={followUpResetSignal}
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-canvas-soft px-3 py-1 text-[13px] font-medium text-ink-secondary">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full shrink-0 ${archetypeDotClass(
+                            activeArchetype,
+                            isParallelCircuit ? 'parallel' : 'series'
+                          )}`}
+                          aria-hidden="true"
                         />
+                        <span>
+                          {activeArchetypeLabel} · {LANG_LABELS[lang]}
+                        </span>
+                      </span>
+                    </div>
+                    <div
+                      className="mt-4 grid grid-cols-3 gap-2"
+                      role="img"
+                      aria-label={`${coveredCount} of ${totalPrinciples} rubric principles covered`}
+                    >
+                      {[0, 1, 2].map((seg) => (
+                        <div
+                          key={seg}
+                          className={`h-2 rounded-full transition-colors ${
+                            seg < coveredCount ? 'bg-accent-green' : 'bg-hairline'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    {consideredPrinciples.length > 0 ? (
+                      <div className="mt-4 border-t border-hairline pt-4">
+                        <p className="type-eyebrow text-ink-muted">{wsCopy.principlesConsideredLabel}</p>
+                        <ul className="mt-3 space-y-2.5 text-[15px] leading-relaxed">
+                          {consideredPrinciples.map((item, idx) => (
+                            <li
+                              key={`${idx}-${item.principle}`}
+                              className="flex items-start justify-between gap-3"
+                            >
+                              <div className="flex min-w-0 items-start gap-2.5">
+                                {item.met ? (
+                                  <CheckCircle2
+                                    className="mt-1 h-4 w-4 shrink-0 text-accent-green"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Circle
+                                    className="mt-1 h-4 w-4 shrink-0 text-ink-faint"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className={item.met ? 'text-ink' : 'text-ink-secondary'}>
+                                  {item.principle}
+                                </span>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap ${
+                                  item.met
+                                    ? 'bg-tint-green text-accent-green'
+                                    : 'border border-hairline bg-canvas-soft text-ink-muted'
+                                }`}
+                              >
+                                {item.met ? wsCopy.principleCoveredBadge : wsCopy.principleNotCoveredBadge}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                    ) : (
-                      <div className="mt-3.5">
+                    ) : null}
+                  </motion.div>
+
+                  {isVoiceResult ? (
+                    <motion.div
+                      {...resultCardMotion(0.08)}
+                      className="feature-card space-y-3 p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="type-eyebrow text-ink-muted">
+                          {voiceCopy.weHeardLabel}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {teachBackResult.detected_language ? (
+                            <span className="rounded-full border border-hairline bg-canvas-soft px-2.5 py-0.5 text-[13px] font-medium text-ink-secondary">
+                              {voiceCopy.detectedLanguageLabels[teachBackResult.detected_language]}
+                            </span>
+                          ) : null}
+                          {teachBackResult.audio_clarity === 'partial' ? (
+                            <span className="rounded-full border border-accent-orange/35 bg-tint-orange px-2.5 py-0.5 text-[13px] font-semibold text-accent-orange-deep">
+                              {voiceCopy.partialClarityBadge}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                      <p className="text-[15px] leading-relaxed text-ink">{teachBackResult.transcript}</p>
+                      <div>
                         <button
                           type="button"
-                          onClick={() => setFollowUpExpanded(true)}
-                          className="btn-utility min-h-10 text-xs"
+                          onClick={handleEditTranscriptAndRecheck}
+                          className="btn-utility min-h-11 text-sm"
                         >
-                          <MessageSquare
-                            className="h-3.5 w-3.5 text-ink-muted"
-                            aria-hidden="true"
-                          />
-                          <span>{wsCopy.answerFollowUpButton}</span>
-                          <ChevronDown
-                            className="h-3.5 w-3.5 text-ink-muted"
-                            aria-hidden="true"
-                          />
+                          <PenTool className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                          <span>{voiceCopy.editTranscriptAndRecheck}</span>
                         </button>
                       </div>
-                    )
+                    </motion.div>
                   ) : null}
                 </div>
 
-                {hasFollowUpVerdict ? (
-                  <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                    <MagneticButton
-                      type="button"
-                      onClick={() => {
-                        navigateToScreen('simulate');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
-                    >
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      <span>{wsCopy.followUpBackToSimulation}</span>
-                    </MagneticButton>
+                {/* Right column: Got Right / Misconception, Feedback, Follow-up & Actions */}
+                <div
+                  className="min-w-0 space-y-5 lg:col-span-7"
+                  style={allow3D ? { perspective: 1100 } : undefined}
+                >
+                  {/* Outcome card(s): side-by-side when misconception detected, full-width + quiet line when none */}
+                  {detectedMisconception ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <motion.article
+                        {...resultCardMotion(0.08)}
+                        className="feature-card border-t-[3px] border-t-accent-green p-5"
+                      >
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-[13px] font-semibold text-accent-green">
+                          <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
+                          <span>{wsCopy.gotRightBadge}</span>
+                        </span>
+                        <p className="mt-3 text-[15.5px] leading-relaxed text-ink">
+                          {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
+                        </p>
+                      </motion.article>
 
-                    <button
-                      type="button"
-                      onClick={handleTryAnotherDiagram}
-                      className="btn-secondary min-h-12 px-6 py-2.5 text-sm shrink-0"
-                    >
-                      <span>{wsCopy.tryAnotherDiagram}</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                    <MagneticButton
-                      type="button"
-                      onClick={() => {
-                        navigateToScreen('simulate');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
-                    >
-                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                      <span>{wsCopy.changeSliderTryAgain}</span>
-                    </MagneticButton>
+                      <motion.article
+                        initial={allow3D ? { opacity: 0, x: 28 } : { opacity: 0 }}
+                        animate={allow3D ? { opacity: 1, x: 0 } : { opacity: 1 }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0.18 : 0.44,
+                          delay: prefersReducedMotion ? 0 : 0.16,
+                          ease: EASE_PAGE_SETTLE,
+                        }}
+                        className="feature-card misconception-edge-light border-t-[3px] border-t-accent-orange p-5"
+                      >
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-0.5 text-[13px] font-semibold text-accent-orange-deep">
+                          <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
+                          <span>{wsCopy.misconceptionBadge}</span>
+                        </span>
+                        <p className="mt-3 text-[15.5px] leading-relaxed text-ink">
+                          {detectedMisconception}
+                        </p>
+                      </motion.article>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <motion.article
+                        {...resultCardMotion(0.08)}
+                        className="feature-card border-t-[3px] border-t-accent-green p-5"
+                      >
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-[13px] font-semibold text-accent-green">
+                          <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
+                          <span>{wsCopy.gotRightBadge}</span>
+                        </span>
+                        <p className="mt-3 text-[15.5px] leading-relaxed text-ink">
+                          {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
+                        </p>
+                      </motion.article>
+                      <motion.p
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0.16 : 0.36,
+                          delay: prefersReducedMotion ? 0 : 0.16,
+                          ease: EASE_PAGE_SETTLE,
+                        }}
+                        className="flex items-center gap-1.5 px-1 text-sm text-ink-muted"
+                      >
+                        <InkCheckmark className="h-4 w-4 shrink-0 text-accent-green" />
+                        <span>{wsCopy.noMisconceptionFallback}</span>
+                      </motion.p>
+                    </div>
+                  )}
 
-                    <button
-                      type="button"
-                      onClick={handleTryAnotherDiagram}
-                      className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  {/* Detailed feedback and follow-up / stretch question */}
+                  <motion.div
+                    {...resultCardMotion(0.18)}
+                    className="feature-card space-y-5 p-5 sm:p-6"
+                  >
+                    <div>
+                      <p className="type-eyebrow text-ink-muted">{wsCopy.feedbackLabel}</p>
+                      <p className="mt-1.5 text-[15.5px] leading-relaxed text-ink">{teachBackResult.feedback}</p>
+                    </div>
+
+                    <div
+                      className={`rounded-md border border-hairline bg-canvas-soft p-4 ${
+                        teachBackResult.follow_up_question.trim() && !hasFollowUpVerdict
+                          ? 'followup-breathe-border'
+                          : ''
+                      }`}
                     >
-                      {wsCopy.tryAnotherDiagram}
-                    </button>
-                  </div>
-                )}
-              </motion.div>
+                      <p className="type-eyebrow text-primary">
+                        {detectedMisconception
+                          ? wsCopy.followUpQuestionLabel
+                          : wsCopy.stretchQuestionLabel}
+                      </p>
+                      <p className="mt-1.5 text-[15.5px] font-medium leading-relaxed text-ink">
+                        {teachBackResult.follow_up_question}
+                      </p>
+
+                      {teachBackResult.follow_up_question.trim() ? (
+                        hasFollowUpVerdict && followUpResult ? (
+                          <div style={allow3D ? { perspective: 1000 } : undefined}>
+                            <motion.div
+                              role="status"
+                              initial={allow3D ? { opacity: 0, rotateY: -22, y: 8 } : { opacity: 0 }}
+                              animate={allow3D ? { opacity: 1, rotateY: 0, y: 0 } : { opacity: 1 }}
+                              transition={{
+                                duration: prefersReducedMotion ? 0.18 : 0.42,
+                                ease: EASE_PAGE_SETTLE,
+                              }}
+                              style={allow3D ? { transformOrigin: 'left center' } : undefined}
+                              className={`mt-4 space-y-2.5 rounded-md border bg-surface p-4 ${
+                                followUpResult.verdict === 'fixed'
+                                  ? 'border-accent-green/35'
+                                  : 'border-accent-orange/35'
+                              }`}
+                            >
+                              <div>
+                                {followUpResult.verdict === 'fixed' ? (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-1 text-[13px] font-semibold text-accent-green">
+                                    <InkCheckmark className="h-3.5 w-3.5 shrink-0 text-accent-green" />
+                                    <span>{wsCopy.followUpVerdictFixed}</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-1 text-[13px] font-semibold text-accent-orange-deep">
+                                    <AlertTriangle
+                                      className="h-3.5 w-3.5 shrink-0 text-accent-orange"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{wsCopy.followUpVerdictShaky}</span>
+                                  </span>
+                                )}
+                              </div>
+
+                              {followUpResult.transcript?.trim() ? (
+                                <p className="text-sm leading-relaxed text-ink-muted">
+                                  <span className="font-semibold text-ink-secondary">
+                                    {voiceCopy.weHeardLabel}
+                                  </span>{' '}
+                                  {followUpResult.transcript.trim()}
+                                </p>
+                              ) : null}
+
+                              <p className="text-[15.5px] leading-relaxed text-ink">
+                                {followUpResult.explanation}
+                              </p>
+                            </motion.div>
+                          </div>
+                        ) : followUpExpanded ? (
+                          <div className="mt-4">
+                            <TeachBackComposer
+                              compact
+                              lang={lang}
+                              mode={followUpMode}
+                              onModeChange={setFollowUpMode}
+                              text={followUpText}
+                              onTextChange={setFollowUpText}
+                              submitting={followUpSubmitting}
+                              textError={followUpTextError}
+                              voiceError={followUpVoiceError}
+                              onClearTextError={() => setFollowUpTextError('')}
+                              onClearVoiceError={() => setFollowUpVoiceError('')}
+                              onSubmitText={handleSubmitFollowUpText}
+                              onSubmitVoice={handleSubmitFollowUpVoice}
+                              label={`${wsCopy.followUpAnswerLabel} (${LANG_LABELS[lang]})`}
+                              placeholder={wsCopy.followUpPlaceholder}
+                              textareaId="follow-up-input"
+                              rows={3}
+                              submitTextLabel={wsCopy.followUpSubmitLabel}
+                              submittingTextLabel={wsCopy.followUpSubmittingLabel}
+                              submitVoiceLabel={wsCopy.followUpSubmitLabel}
+                              submittingVoiceLabel={wsCopy.followUpSubmittingLabel}
+                              secondaryAction={{
+                                label: wsCopy.followUpHideButton,
+                                onClick: () => {
+                                  if (followUpSubmitting) return;
+                                  setFollowUpVoiceError('');
+                                  setFollowUpExpanded(false);
+                                },
+                                icon: <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />,
+                              }}
+                              resetSignal={followUpResetSignal}
+                            />
+                          </div>
+                        ) : (
+                          <div className="mt-3.5">
+                            <button
+                              type="button"
+                              onClick={() => setFollowUpExpanded(true)}
+                              className="btn-utility min-h-11 text-sm"
+                            >
+                              <MessageSquare
+                                className="h-3.5 w-3.5 text-ink-muted"
+                                aria-hidden="true"
+                              />
+                              <span>{wsCopy.answerFollowUpButton}</span>
+                              <ChevronDown
+                                className="h-3.5 w-3.5 text-ink-muted"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        )
+                      ) : null}
+                    </div>
+
+                    {hasFollowUpVerdict ? (
+                      <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                        <MagneticButton
+                          type="button"
+                          onClick={() => {
+                            navigateToScreen('simulate');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
+                        >
+                          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                          <span>{wsCopy.followUpBackToSimulation}</span>
+                        </MagneticButton>
+
+                        <button
+                          type="button"
+                          onClick={handleTryAnotherDiagram}
+                          className="btn-secondary min-h-12 px-6 py-2.5 text-sm shrink-0"
+                        >
+                          <span>{wsCopy.tryAnotherDiagram}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                        <MagneticButton
+                          type="button"
+                          onClick={() => {
+                            navigateToScreen('simulate');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
+                        >
+                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          <span>{wsCopy.changeSliderTryAgain}</span>
+                        </MagneticButton>
+
+                        <button
+                          type="button"
+                          onClick={handleTryAnotherDiagram}
+                          className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          {wsCopy.tryAnotherDiagram}
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                </div>
+              </div>
             </section>
           );
         })()}

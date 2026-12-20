@@ -689,7 +689,7 @@ export function TactileSlider({
               animate={{ y: 0, scale: 1 }}
               exit={{ y: 3, scale: 0.92 }}
               transition={{ duration: 0.16, ease: EASE_PAGE_SETTLE }}
-              className="inline-block -translate-x-1/2 rounded-sm border border-hairline bg-ink-navy px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white shadow-soft whitespace-nowrap"
+              className="inline-block -translate-x-1/2 rounded-sm border border-hairline bg-ink-navy px-2.5 py-0.5 font-mono text-[13px] font-semibold tabular-nums text-white shadow-soft whitespace-nowrap"
             >
               {formatted}
             </motion.div>

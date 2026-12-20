@@ -797,6 +797,11 @@ export interface VoiceTeachBackCopy {
   startRecording: string;
   stopRecording: string;
   recordingNow: string;
+  listeningStatus: string;
+  voiceActiveCue: string;
+  readyToListenHint: string;
+  recordingReadyBadge: string;
+  preferTypingLink: string;
   timerHint: string;
   autoStoppedNotice: (submitLabel: string) => string;
   tooShortNotice: string;
@@ -838,6 +843,11 @@ export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
     startRecording: 'Start recording',
     stopRecording: 'Stop recording',
     recordingNow: 'Recording…',
+    listeningStatus: 'Listening…',
+    voiceActiveCue: 'Hearing you',
+    readyToListenHint: 'Tap to explain in your own words — waveform reacts live as you speak',
+    recordingReadyBadge: 'Recording ready',
+    preferTypingLink: 'Prefer typing?',
     timerHint: '3s minimum · 45s auto-stop',
     autoStoppedNotice: (submitLabel) =>
       `Stopped automatically at 45 seconds. Listen to your preview, then click "${submitLabel}".`,
@@ -875,6 +885,11 @@ export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
     startRecording: 'Record सुरू करा',
     stopRecording: 'Record थांबवा',
     recordingNow: 'Record होत आहे…',
+    listeningStatus: 'ऐकत आहे…',
+    voiceActiveCue: 'आवाज येतोय',
+    readyToListenHint: 'तुमच्या शब्दांत सांगण्यासाठी tap करा — बोलताना waveform live दिसेल',
+    recordingReadyBadge: 'Recording तयार आहे',
+    preferTypingLink: 'Type करायचंय का?',
     timerHint: 'किमान 3s · 45s ला auto-stop',
     autoStoppedNotice: (submitLabel) =>
       `45 seconds ला recording आपोआप थांबली. Preview ऐका, मग "${submitLabel}" दाबा.`,
@@ -912,6 +927,11 @@ export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
     startRecording: 'Record शुरू करें',
     stopRecording: 'Record रोकें',
     recordingNow: 'Record हो रहा है…',
+    listeningStatus: 'सुन रहे हैं…',
+    voiceActiveCue: 'आवाज़ आ रही है',
+    readyToListenHint: 'अपने शब्दों में समझाने के लिए tap करें — बोलते समय waveform live चलेगा',
+    recordingReadyBadge: 'Recording तैयार है',
+    preferTypingLink: 'Type करना चाहते हैं?',
     timerHint: 'कम से कम 3s · 45s पर auto-stop',
     autoStoppedNotice: (submitLabel) =>
       `45 seconds पर recording अपने-आप रुक गई। Preview सुनें, फिर "${submitLabel}" दबाएं।`,

@@ -75,21 +75,21 @@ function drawArrow(
   ctx.fill();
 
   if (label) {
-    ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
     const metrics = ctx.measureText(label);
-    const padX = 4;
+    const padX = 5;
     const t = ctx.getTransform();
     const lw = ctx.canvas.width / (t.a || 1);
     const lh = ctx.canvas.height / (t.d || 1);
-    const rawTx = x2 + Math.cos(angle) * 14 + labelOffset.x;
-    const rawTy = y2 + Math.sin(angle) * 14 + labelOffset.y;
+    const rawTx = x2 + Math.cos(angle) * 16 + labelOffset.x;
+    const rawTy = y2 + Math.sin(angle) * 16 + labelOffset.y;
     const minTx = padX + metrics.width / 2 + 6;
     const maxTx = Math.max(minTx, lw - padX - metrics.width / 2 - 6);
     const tx = Math.max(minTx, Math.min(maxTx, rawTx));
-    const ty = Math.max(12, Math.min(Math.max(12, lh - 10), rawTy));
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    const ty = Math.max(14, Math.min(Math.max(14, lh - 12), rawTy));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
     ctx.beginPath();
-    ctx.roundRect(tx - metrics.width / 2 - padX, ty - 9, metrics.width + padX * 2, 16, 3);
+    ctx.roundRect(tx - metrics.width / 2 - padX, ty - 11, metrics.width + padX * 2, 20, 4);
     ctx.fill();
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
@@ -463,8 +463,8 @@ export function MatterCanvas({
       // Subtle drafting border reference lines
       ctx.save();
       ctx.fillStyle = INK_MUTED;
-      ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
-      ctx.fillText(useSketch ? 'Sketch overlay' : revealed ? 'Live Matter.js stage' : 'Diagram preview', 16, 22);
+      ctx.font = '500 13px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText(useSketch ? 'Sketch overlay' : revealed ? 'Live Matter.js stage' : 'Diagram preview', 16, 24);
       ctx.restore();
 
       if (archetype === 'incline' && inclineBlock) {
@@ -521,7 +521,7 @@ export function MatterCanvas({
         ctx.arc(rampBaseRight, rampBaseY, arcR, Math.PI, Math.PI + rampAngle, false);
         ctx.stroke();
         ctx.fillStyle = PRIMARY;
-        ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'right';
         ctx.fillText(`θ = ${inclineParams.angleDeg.toFixed(0)}°`, rampBaseRight - arcR - 8, rampBaseY - 10);
         ctx.restore();
@@ -545,8 +545,8 @@ export function MatterCanvas({
         }
         ctx.fillStyle = useSketch ? INK : '#ffffff';
         ctx.font = compact
-          ? '500 11px "IBM Plex Mono", ui-monospace, monospace'
-          : '500 12px "IBM Plex Mono", ui-monospace, monospace';
+          ? '600 12.5px "IBM Plex Mono", ui-monospace, monospace'
+          : '600 13.5px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`${inclineParams.massKg.toFixed(1)} kg`, 0, 0);
@@ -637,16 +637,16 @@ export function MatterCanvas({
         if (!revealed) {
           ctx.save();
           ctx.fillStyle = INK_MUTED;
-          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.font = '500 13px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'left';
-          ctx.fillText(`μ = ${inclineParams.muK.toFixed(2)}`, 16, 40);
+          ctx.fillText(`μ = ${inclineParams.muK.toFixed(2)}`, 16, 44);
           ctx.restore();
         }
 
         // State indicator label inside canvas corner (never hue-only)
         if (revealed) {
           ctx.save();
-          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.font = '600 13px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
           ctx.fillStyle = inclineMetrics.isSliding ? ORANGE : TEAL;
           ctx.fillText(
@@ -654,7 +654,7 @@ export function MatterCanvas({
               ? `Sliding · a = ${inclineMetrics.accelMs2.toFixed(2)} m/s²`
               : `Static · θ ≤ ${inclineMetrics.criticalAngleDeg.toFixed(1)}°`,
             width - 16,
-            22
+            24
           );
           ctx.restore();
         }
@@ -718,7 +718,7 @@ export function MatterCanvas({
           ctx.stroke();
         }
         ctx.fillStyle = PRIMARY;
-        ctx.font = '500 12px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = '600 14px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = curTheta >= 0 ? 'right' : 'left';
         ctx.fillText(
           `θ = ${Math.abs((curTheta * 180) / Math.PI).toFixed(0)}°`,
@@ -748,7 +748,7 @@ export function MatterCanvas({
         // Length label near upper 28% of string on clear outer side
         ctx.save();
         ctx.fillStyle = INK_MUTED;
-        ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = '500 13px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = curTheta >= 0 ? 'left' : 'right';
         ctx.fillText(
           `L = ${pendulumParams.lengthM.toFixed(1)} m`,
@@ -767,7 +767,7 @@ export function MatterCanvas({
         ctx.strokeStyle = INK;
         ctx.stroke();
         ctx.fillStyle = useSketch ? INK : '#ffffff';
-        ctx.font = '500 10.5px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`${pendulumParams.massKg.toFixed(1)} kg`, bx, by);
@@ -830,10 +830,10 @@ export function MatterCanvas({
 
         if (revealed) {
           ctx.save();
-          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.font = '600 13px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
           ctx.fillStyle = TEAL;
-          ctx.fillText(`Oscillating · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 22);
+          ctx.fillText(`Oscillating · L = ${pendulumParams.lengthM.toFixed(1)} m`, width - 16, 24);
           ctx.restore();
         }
       } else if (archetype === 'projectile' && projBody) {
@@ -859,7 +859,7 @@ export function MatterCanvas({
           ctx.fillRect(projOriginX - 24, launchY, 28, projGroundY - launchY);
           ctx.strokeRect(projOriginX - 24, launchY, 28, projGroundY - launchY);
           ctx.fillStyle = INK_MUTED;
-          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.font = '500 13px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
           ctx.fillText(`h = ${projectileParams.heightM.toFixed(0)} m`, projOriginX - 30, (launchY + projGroundY) / 2 + 4);
           ctx.restore();
@@ -908,7 +908,7 @@ export function MatterCanvas({
           ctx.beginPath();
           ctx.arc(landX, projGroundY, 4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.font = '600 13px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'center';
           ctx.fillText(`R = ${projMetrics.rangeM.toFixed(1)} m`, landX, projGroundY + 24);
           ctx.restore();
@@ -1003,7 +1003,7 @@ export function MatterCanvas({
 
         if (revealed) {
           ctx.save();
-          ctx.font = '500 11px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.font = '600 13px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'right';
           ctx.fillStyle = projLanded ? TEAL : PRIMARY;
           ctx.fillText(
@@ -1011,7 +1011,7 @@ export function MatterCanvas({
               ? `Landed · R = ${projMetrics.rangeM.toFixed(1)} m`
               : `In flight · t = ${projTime.toFixed(2)} s`,
             width - 16,
-            22
+            24
           );
           ctx.restore();
         }

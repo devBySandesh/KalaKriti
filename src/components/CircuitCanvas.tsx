@@ -684,7 +684,7 @@ export function CircuitCanvas({
 
   const statusPill = (
     <div
-      className={`pointer-events-none inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium tabular-nums shadow-soft backdrop-blur-xs ${isParallel ? '' : 'absolute top-3 right-3 z-10'} ${statusTone}`}
+      className={`pointer-events-none inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full border px-3 py-1 font-mono text-[13px] font-medium tabular-nums shadow-soft backdrop-blur-xs ${isParallel ? '' : 'absolute top-3 right-3 z-10'} ${statusTone}`}
       role="status"
       aria-live="polite"
     >
@@ -911,22 +911,22 @@ export function CircuitCanvas({
                 −
               </text>
               <text
-                x={68}
-                y={BATTERY_Y - 6}
+                x={72}
+                y={BATTERY_Y - 7}
                 textAnchor="end"
                 fill={TEXT_MUTED}
-                fontSize="11"
+                fontSize={isCompactParallel ? 12 : 13.5}
                 fontWeight="500"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
               >
                 {copy.batteryShortLabel}
               </text>
               <text
-                x={68}
-                y={BATTERY_Y + 14}
+                x={72}
+                y={BATTERY_Y + 15}
                 textAnchor="end"
                 fill={WIRE_INK}
-                fontSize="14"
+                fontSize={isCompactParallel ? 12.5 : 14.5}
                 fontWeight="600"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
               >
@@ -1021,10 +1021,10 @@ export function CircuitCanvas({
               )}
               <text
                 x={(P_SW_LEFT_X + P_SW_RIGHT_X) / 2}
-                y="374"
+                y="372"
                 textAnchor="middle"
                 fill={TEXT_MUTED}
-                fontSize="12"
+                fontSize={isCompactParallel ? 12 : 13.5}
                 fontWeight="500"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
               >
@@ -1035,7 +1035,7 @@ export function CircuitCanvas({
                 y="394"
                 textAnchor="middle"
                 fill={switchClosed ? STATUS_GREEN : RESISTOR_ORANGE}
-                fontSize="14"
+                fontSize={isCompactParallel ? 12.5 : 14.5}
                 fontWeight="600"
                 fontFamily='"IBM Plex Mono", ui-monospace, monospace'
               >
@@ -1056,8 +1056,8 @@ export function CircuitCanvas({
                 branch.kind === 'resistor'
                   ? buildVerticalResistorPath(branch.x, P_RES_ONLY_TOP, P_RES_ONLY_BOT, parallelLayout.zigAmp)
                   : buildVerticalResistorPath(branch.x, P_RES_TOP, P_RES_BOT, parallelLayout.zigAmp);
-              const labelFontSize = isCompactParallel ? 11 : 12;
-              const valueFontSize = isCompactParallel ? 11.5 : 13;
+              const labelFontSize = isCompactParallel ? 12 : 13.5;
+              const valueFontSize = isCompactParallel ? 12.5 : 14.5;
               const currentTextColor =
                 revealOutcome && switchClosed
                   ? branch.currentA === null
@@ -1073,7 +1073,7 @@ export function CircuitCanvas({
                   {/* Branch resistance label cleanly above top rail */}
                   <text
                     x={branch.x}
-                    y="48"
+                    y="46"
                     textAnchor="middle"
                     fill={TEXT_MUTED}
                     fontSize={labelFontSize}
@@ -1160,7 +1160,7 @@ export function CircuitCanvas({
                   {/* Branch label, current readout, and On/Off pill (bulb branches only) below bottom rail */}
                   <text
                     x={branch.x}
-                    y="368"
+                    y="366"
                     textAnchor="middle"
                     fill={TEXT_MUTED}
                     fontSize={labelFontSize}
@@ -1172,10 +1172,10 @@ export function CircuitCanvas({
                   {(revealOutcome || hasBulb) && (
                     <text
                       x={branch.x}
-                      y="388"
+                      y="386"
                       textAnchor="middle"
                       fill={currentTextColor}
-                      fontSize={isCompactParallel ? 11 : 12.5}
+                      fontSize={valueFontSize}
                       fontWeight={revealOutcome ? 600 : 500}
                       fontFamily='"IBM Plex Mono", ui-monospace, monospace'
                     >
@@ -1202,21 +1202,21 @@ export function CircuitCanvas({
                   {revealOutcome && hasBulb && (
                     <g>
                       <rect
-                        x={branch.x - 22}
-                        y="397"
-                        width="44"
-                        height="16"
-                        rx="8"
+                        x={branch.x - 26}
+                        y="396"
+                        width="52"
+                        height="19"
+                        rx="9.5"
                         fill={branchShowGlow ? '#fff4ec' : SURFACE_SOFT}
                         stroke={branchShowGlow ? RESISTOR_ORANGE : BORDER_STRONG}
                         strokeWidth="1"
                       />
                       <text
                         x={branch.x}
-                        y="408.5"
+                        y="409.5"
                         textAnchor="middle"
                         fill={branchShowGlow ? ORANGE_DEEP : TEXT_MUTED}
-                        fontSize="10"
+                        fontSize="12"
                         fontWeight="600"
                         fontFamily='"IBM Plex Mono", ui-monospace, monospace'
                       >
@@ -1401,10 +1401,10 @@ export function CircuitCanvas({
           />
           <text
             x="400"
-            y="34"
+            y="32"
             textAnchor="middle"
             fill={TEXT_MUTED}
-            fontSize="12"
+            fontSize="13.5"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
           >
@@ -1465,10 +1465,10 @@ export function CircuitCanvas({
           </text>
           <text
             x={LOOP_LEFT - 48}
-            y={BATTERY_Y - 6}
+            y={BATTERY_Y - 7}
             textAnchor="end"
             fill={TEXT_MUTED}
-            fontSize="12"
+            fontSize="13.5"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
           >
@@ -1522,10 +1522,10 @@ export function CircuitCanvas({
           <circle cx={BULB_CX} cy={BULB_CY + BULB_R} r="4.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.4" />
           <text
             x={BULB_CX + BULB_R + 16}
-            y={BULB_CY - 6}
+            y={BULB_CY - 7}
             textAnchor="start"
             fill={TEXT_MUTED}
-            fontSize="12"
+            fontSize="13.5"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
           >
@@ -1536,7 +1536,7 @@ export function CircuitCanvas({
             y={BULB_CY + 16}
             textAnchor="start"
             fill={showGlow ? RESISTOR_ORANGE : TEXT_MUTED}
-            fontSize="15"
+            fontSize="16"
             fontWeight="600"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
           >
@@ -1631,10 +1631,10 @@ export function CircuitCanvas({
           )}
           <text
             x="400"
-            y="374"
+            y="373"
             textAnchor="middle"
             fill={TEXT_MUTED}
-            fontSize="12"
+            fontSize="13.5"
             fontWeight="500"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
           >
@@ -1645,7 +1645,7 @@ export function CircuitCanvas({
             y="396"
             textAnchor="middle"
             fill={switchClosed ? STATUS_GREEN : RESISTOR_ORANGE}
-            fontSize="15"
+            fontSize="16"
             fontWeight="600"
             fontFamily='"IBM Plex Mono", ui-monospace, monospace'
           >

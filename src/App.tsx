@@ -94,11 +94,7 @@ export default function App() {
 
           <SectionInkDivider />
 
-          <PipelineSection
-            copy={landingCopy}
-            ctaLabel={ctaLabels.startFlow}
-            onOpenWorkspace={openWorkspace}
-          />
+          <PipelineSection copy={landingCopy} />
 
           <SectionInkDivider />
 

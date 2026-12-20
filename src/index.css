@@ -174,9 +174,9 @@
 
   .type-body-sm {
     font-family: var(--font-sans);
-    font-size: 0.9375rem;
+    font-size: 0.96875rem;
     font-weight: 400;
-    line-height: 1.33;
+    line-height: 1.55;
     letter-spacing: 0;
   }
 
@@ -184,15 +184,15 @@
     font-family: var(--font-sans);
     font-size: 0.875rem;
     font-weight: 400;
-    line-height: 1.43;
+    line-height: 1.45;
     letter-spacing: 0;
   }
 
   .type-eyebrow {
     font-family: var(--font-sans);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    line-height: 1.33;
+    line-height: 1.35;
     letter-spacing: 0.125px;
   }
 
@@ -363,11 +363,11 @@
     border-radius: var(--radius-full);
     background-color: var(--color-surface);
     color: var(--color-primary);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    line-height: 1.33;
+    line-height: 1.35;
     letter-spacing: 0.125px;
-    padding: 4px 10px;
+    padding: 5px 12px;
     border: 1px solid var(--color-hairline);
   }
 
@@ -683,10 +683,14 @@
     box-shadow: inset 3px 0 0 rgba(232, 156, 23, 0.55), var(--shadow-soft);
   }
 
-  /* 14. Step 4 concentric sound ripple rings */
+  /* 14. Step 4 concentric sound ripple rings & live listening indicator */
   .voice-ripple-ring {
     animation: voiceRippleExpand 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     pointer-events: none;
+  }
+
+  .voice-live-dot {
+    animation: voiceLiveDotPulse 1.6s ease-in-out infinite;
   }
 }
 
@@ -743,6 +747,18 @@
   }
 }
 
+@keyframes voiceLiveDotPulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+
 @keyframes sketchFloatA {
   0% {
     transform: translate3d(0, 0, 0) rotate(-3deg);
@@ -792,7 +808,8 @@
   .marigold-edge-card::after,
   .followup-breathe-border::after,
   .verify-missing-glow > td::after,
-  .voice-ripple-ring {
+  .voice-ripple-ring,
+  .voice-live-dot {
     animation: none !important;
   }
 }

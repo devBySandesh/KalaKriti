@@ -22,7 +22,7 @@ export function ComparisonSection({ copy }: Readonly<ComparisonSectionProps>) {
     <section
       ref={sectionRef}
       id="compare"
-      className="scroll-mt-20 bg-transparent py-20 md:py-28"
+      className="scroll-mt-20 bg-transparent py-10 md:py-14"
     >
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
         <div>
@@ -31,7 +31,7 @@ export function ComparisonSection({ copy }: Readonly<ComparisonSectionProps>) {
           </h2>
         </div>
 
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
+        <div className="mt-7 grid gap-6 md:grid-cols-3">
           {copy.compareItems.map((item, index) => {
             const cardBody = (
               <div
@@ -41,16 +41,16 @@ export function ComparisonSection({ copy }: Readonly<ComparisonSectionProps>) {
                     : ''
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p
-                    className={`font-mono text-xs tabular-nums ${
+                    className={`font-mono text-[13px] tabular-nums ${
                       item.highlight ? 'font-semibold text-primary' : 'text-ink-muted'
                     }`}
                   >
                     {metaLabels[index] ?? `0${index + 1}`}
                   </p>
                   {item.highlight && (
-                    <span className="font-mono text-xs font-semibold text-primary">
+                    <span className="font-mono text-[13px] font-semibold text-primary">
                       {RECOMMENDED_LABEL}
                     </span>
                   )}
