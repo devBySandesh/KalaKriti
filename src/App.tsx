@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { KalaKritiWorkspace } from './components/KalaKritiWorkspace';
 import { SandboxSection } from './components/SandboxSection';
 import { ArchitectureSection } from './components/landing/ArchitectureSection';
@@ -8,6 +9,7 @@ import { HeroSection } from './components/landing/HeroSection';
 import { LandingFooter } from './components/landing/LandingFooter';
 import { LandingHeader } from './components/landing/LandingHeader';
 import { PipelineSection } from './components/landing/PipelineSection';
+import { SectionInkDivider } from './components/motion/MotionPrimitives';
 import {
   BRAND_NAME,
   FOOTER_META,
@@ -53,54 +55,66 @@ export default function App() {
 
   if (view === 'workspace') {
     return (
-      <KalaKritiWorkspace
-        lang={lang}
-        onLangChange={setLang}
-        onBackToLanding={backToLanding}
-      />
+      <MotionConfig reducedMotion="user">
+        <KalaKritiWorkspace
+          lang={lang}
+          onLangChange={setLang}
+          onBackToLanding={backToLanding}
+        />
+      </MotionConfig>
     );
   }
 
   return (
-    <div className="relative min-h-screen paper-grid-bg text-ink">
-      <PageFloatingDiagrams />
+    <MotionConfig reducedMotion="user">
+      <div className="relative min-h-screen paper-grid-bg text-ink">
+        <PageFloatingDiagrams />
 
-      <LandingHeader
-        brandName={BRAND_NAME}
-        navLinks={NAV_LINKS}
-        ctaLabel={ctaLabels.startFlow}
-        onOpenWorkspace={openWorkspace}
-      />
-
-      <main id="top" className="relative z-10">
-        <HeroSection
-          lang={lang}
-          copy={landingCopy}
-          ctaLabels={ctaLabels}
-          onLangChange={setLang}
-          onOpenWorkspace={openWorkspace}
-        />
-
-        <div className="border-t border-hairline bg-transparent">
-          <SandboxSection lang={lang} />
-        </div>
-
-        <PipelineSection
-          copy={landingCopy}
+        <LandingHeader
+          brandName={BRAND_NAME}
+          navLinks={NAV_LINKS}
           ctaLabel={ctaLabels.startFlow}
           onOpenWorkspace={openWorkspace}
         />
 
-        <ComparisonSection lang={lang} copy={landingCopy} />
+        <main id="top" className="relative z-10">
+          <HeroSection
+            lang={lang}
+            copy={landingCopy}
+            ctaLabels={ctaLabels}
+            onLangChange={setLang}
+            onOpenWorkspace={openWorkspace}
+          />
 
-        <ArchitectureSection copy={landingCopy} />
-      </main>
+          <SectionInkDivider />
 
-      <LandingFooter
-        brandName={BRAND_NAME}
-        metaText={FOOTER_META}
-        navLinks={NAV_LINKS}
-      />
-    </div>
+          <div className="bg-transparent">
+            <SandboxSection lang={lang} />
+          </div>
+
+          <SectionInkDivider />
+
+          <PipelineSection
+            copy={landingCopy}
+            ctaLabel={ctaLabels.startFlow}
+            onOpenWorkspace={openWorkspace}
+          />
+
+          <SectionInkDivider />
+
+          <ComparisonSection lang={lang} copy={landingCopy} />
+
+          <SectionInkDivider />
+
+          <ArchitectureSection copy={landingCopy} />
+        </main>
+
+        <LandingFooter
+          brandName={BRAND_NAME}
+          metaText={FOOTER_META}
+          navLinks={NAV_LINKS}
+        />
+      </div>
+    </MotionConfig>
   );
 }

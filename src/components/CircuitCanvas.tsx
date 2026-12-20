@@ -1,5 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { CIRCUIT_UI_COPY, type Lang } from '../lib/i18n';
+import {
+  EASE_PAGE_SETTLE,
+  SPRING_SWITCH,
+  useAnimatedNumber,
+  useMotionCapabilities,
+} from '../lib/motion';
 import { computeCircuitMetrics } from '../lib/physics';
 import type { ParallelBranchKind } from '../types/kalakriti';
 
@@ -38,7 +45,11 @@ const LOOP_HEIGHT = LOOP_BOTTOM - LOOP_TOP;
 const LOOP_PERIMETER = 2 * (LOOP_WIDTH + LOOP_HEIGHT);
 const DOT_COUNT = 16;
 const DOT_SPACING = LOOP_PERIMETER / DOT_COUNT;
+const DOT_TRAIL_LAG_PX = 10;
 const BASE_SPEED_PX_PER_SEC = 58;
+const SERIES_GLOW_BASE_R = 110;
+const SPARK_PULSE_DELAY_MS = 60;
+const SPARK_PULSE_DURATION_MS = 650;
 
 const BATTERY_Y = 210;
 const BATTERY_PLUS_Y = 196;
@@ -269,25 +280,46 @@ function getLoopPoint(rawDistance: number): { x: number; y: number } {
   return { x: LOOP_LEFT, y: LOOP_BOTTOM - (d - 2 * LOOP_WIDTH - LOOP_HEIGHT) };
 }
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
+function getParallelOuterLoopPoint(rawDistance: number, lastBranchX: number): { x: number; y: number } {
+  const w = Math.max(1, lastBranchX - P_LEFT);
+  const h = P_HEIGHT;
+  const perimeter = 2 * (w + h);
+  const d = wrapDist(rawDistance, perimeter);
+  if (d < w) {
+    return { x: P_LEFT + d, y: P_TOP };
+  }
+  if (d < w + h) {
+    return { x: lastBranchX, y: P_TOP + (d - w) };
+  }
+  if (d < 2 * w + h) {
+    return { x: lastBranchX - (d - w - h), y: P_BOTTOM };
+  }
+  return { x: P_LEFT, y: P_BOTTOM - (d - 2 * w - h) };
+}
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return reduced;
+function AnimatedSvgNumber({
+  value,
+  decimals = 2,
+  suffix = '',
+  fallback = '',
+  disabled = false,
+}: Readonly<{
+  value: number | null;
+  decimals?: number;
+  suffix?: string;
+  fallback?: string;
+  disabled?: boolean;
+}>) {
+  const tweened = useAnimatedNumber(value, { duration: 0.38, disabled });
+  if (value === null || tweened === null || !Number.isFinite(tweened)) {
+    return <>{fallback}</>;
+  }
+  return (
+    <>
+      {tweened.toFixed(decimals)}
+      {suffix}
+    </>
+  );
 }
 
 export function CircuitCanvas({
@@ -307,9 +339,12 @@ export function CircuitCanvas({
   const safeId = rawId.replace(/:/g, '');
   const glowGradId = `circuit-bulb-glow-${safeId}`;
   const glassGradId = `circuit-bulb-glass-${safeId}`;
+  const dotGlowGradId = `circuit-dot-glow-${safeId}`;
+  const dotGlowAmberGradId = `circuit-dot-glow-amber-${safeId}`;
+  const sparkGradId = `circuit-spark-glow-${safeId}`;
 
   const copy = CIRCUIT_UI_COPY[lang];
-  const prefersReducedMotion = usePrefersReducedMotion();
+  const { prefersReducedMotion, isPageVisible } = useMotionCapabilities();
   const isParallel = topology === 'parallel';
 
   const metrics = useMemo(
@@ -353,17 +388,39 @@ export function CircuitCanvas({
     revealOutcome && switchClosed && (metrics.currentA === null ? voltageV > 0 : metrics.currentA > 0);
   const showFlow = isParallel ? hasAnyFlow : revealOutcome && switchClosed && seriesCurrentA > 0;
   const showGlow = revealOutcome && switchClosed && metrics.bulbOn;
-  const shouldAnimate = showFlow && isPlaying && !prefersReducedMotion;
+  const shouldAnimate = showFlow && isPlaying && !prefersReducedMotion && isPageVisible;
 
   const phaseRef = useRef(0);
   const dotRefs = useRef<Array<SVGCircleElement | null>>([]);
+  const trailDotRefs = useRef<Array<SVGCircleElement | null>>([]);
   const speedRef = useRef(0);
   speedRef.current = BASE_SPEED_PX_PER_SEC * Math.min(6, Math.max(0.15, seriesCurrentA));
 
   const parallelPhasesRef = useRef<Record<string, number>>({});
   const parallelDotRefs = useRef<Record<string, Array<SVGCircleElement | null>>>({});
+  const parallelTrailDotRefs = useRef<Record<string, Array<SVGCircleElement | null>>>({});
   const parallelSegmentsRef = useRef<ParallelDotSegment[]>(parallelSegments);
   parallelSegmentsRef.current = parallelSegments;
+
+  const prevSwitchClosedRef = useRef(switchClosed);
+  const [sparkRunId, setSparkRunId] = useState(0);
+  const [sparkActive, setSparkActive] = useState(false);
+  const pulseBeadRef = useRef<SVGGElement | null>(null);
+
+  useEffect(() => {
+    const wasClosed = prevSwitchClosedRef.current;
+    prevSwitchClosedRef.current = switchClosed;
+
+    if (!switchClosed || !revealOutcome || prefersReducedMotion || !isPageVisible) {
+      setSparkActive(false);
+      return;
+    }
+
+    if (!wasClosed && switchClosed) {
+      setSparkRunId((id) => id + 1);
+      setSparkActive(true);
+    }
+  }, [switchClosed, revealOutcome, prefersReducedMotion, isPageVisible]);
 
   useEffect(() => {
     if (!shouldAnimate) {
@@ -387,13 +444,21 @@ export function CircuitCanvas({
           phases[seg.key] = nextPhase;
           const spacing = seg.length / seg.dotCount;
           const refs = parallelDotRefs.current[seg.key];
+          const trailRefs = parallelTrailDotRefs.current[seg.key];
           if (!refs) continue;
           for (let i = 0; i < seg.dotCount; i += 1) {
             const el = refs[i];
             if (!el) continue;
-            const pt = seg.pointAt(nextPhase + (i + 0.5) * spacing);
+            const headDist = wrapDist(nextPhase + (i + 0.5) * spacing, seg.length);
+            const pt = seg.pointAt(headDist);
             el.setAttribute('cx', pt.x.toFixed(1));
             el.setAttribute('cy', pt.y.toFixed(1));
+            const trailEl = trailRefs?.[i];
+            if (trailEl) {
+              const trailPt = seg.pointAt(Math.max(0, headDist - DOT_TRAIL_LAG_PX));
+              trailEl.setAttribute('cx', trailPt.x.toFixed(1));
+              trailEl.setAttribute('cy', trailPt.y.toFixed(1));
+            }
           }
         }
       } else {
@@ -401,9 +466,16 @@ export function CircuitCanvas({
         for (let i = 0; i < DOT_COUNT; i += 1) {
           const el = dotRefs.current[i];
           if (!el) continue;
-          const pt = getLoopPoint(phaseRef.current + i * DOT_SPACING);
+          const headDist = phaseRef.current + i * DOT_SPACING;
+          const pt = getLoopPoint(headDist);
           el.setAttribute('cx', pt.x.toFixed(1));
           el.setAttribute('cy', pt.y.toFixed(1));
+          const trailEl = trailDotRefs.current[i];
+          if (trailEl) {
+            const trailPt = getLoopPoint(headDist - DOT_TRAIL_LAG_PX);
+            trailEl.setAttribute('cx', trailPt.x.toFixed(1));
+            trailEl.setAttribute('cy', trailPt.y.toFixed(1));
+          }
         }
       }
 
@@ -416,8 +488,14 @@ export function CircuitCanvas({
     };
   }, [shouldAnimate, isParallel]);
 
-  const glowRadius = showGlow ? 46 + metrics.glowLevel * 64 : 0;
-  const glowOpacity = showGlow ? 0.3 + metrics.glowLevel * 0.65 : 0;
+  const bloomTransition = prefersReducedMotion
+    ? 'none'
+    : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)';
+  const filamentGlowTransition = prefersReducedMotion
+    ? 'none'
+    : 'opacity 420ms cubic-bezier(0.22, 1, 0.36, 1)';
+  const seriesGlowScale = showGlow ? (46 + metrics.glowLevel * 64) / SERIES_GLOW_BASE_R : 0.3;
+  const seriesGlowOpacity = showGlow ? 0.3 + metrics.glowLevel * 0.65 : 0;
   const filamentColor = showGlow ? RESISTOR_ORANGE : TEXT_MUTED;
 
   const statusTone = !revealOutcome
@@ -436,15 +514,26 @@ export function CircuitCanvas({
         ? RESISTOR_ORANGE
         : STATUS_GREEN;
 
-  const statusText = !revealOutcome
-    ? copy.statusPrePlay
-    : !switchClosed
-      ? copy.statusSwitchOpen
-      : !isPlaying
-        ? copy.statusPaused
-        : metrics.currentA !== null
-          ? `${copy.statusCurrentFlowing} · ${metrics.currentA.toFixed(2)} A`
-          : copy.statusFlowingUnknownTotals;
+  const statusContent = !revealOutcome ? (
+    copy.statusPrePlay
+  ) : !switchClosed ? (
+    copy.statusSwitchOpen
+  ) : !isPlaying ? (
+    copy.statusPaused
+  ) : metrics.currentA !== null ? (
+    <>
+      {copy.statusCurrentFlowing} ·{' '}
+      <AnimatedSvgNumber
+        value={metrics.currentA}
+        decimals={2}
+        suffix=" A"
+        fallback={copy.unknownValue}
+        disabled={prefersReducedMotion}
+      />
+    </>
+  ) : (
+    copy.statusFlowingUnknownTotals
+  );
 
   const resistorPath = [
     `M ${RESISTOR_START_X} ${LOOP_TOP}`,
@@ -470,7 +559,13 @@ export function CircuitCanvas({
 
   const initialDots = useMemo(() => {
     const base = phaseRef.current;
-    return Array.from({ length: DOT_COUNT }, (_, i) => getLoopPoint(base + i * DOT_SPACING));
+    return Array.from({ length: DOT_COUNT }, (_, i) => {
+      const headDist = base + i * DOT_SPACING;
+      return {
+        head: getLoopPoint(headDist),
+        trail: getLoopPoint(headDist - DOT_TRAIL_LAG_PX),
+      };
+    });
     // Recompute initial positions whenever dots become visible again so they start cleanly at phaseRef.current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showFlow, isParallel]);
@@ -484,9 +579,13 @@ export function CircuitCanvas({
         key: seg.key,
         active: seg.active,
         qualitative: seg.qualitative,
-        points: Array.from({ length: seg.dotCount }, (_, i) =>
-          seg.pointAt(base + (i + 0.5) * spacing),
-        ),
+        points: Array.from({ length: seg.dotCount }, (_, i) => {
+          const headDist = wrapDist(base + (i + 0.5) * spacing, seg.length);
+          return {
+            head: seg.pointAt(headDist),
+            trail: seg.pointAt(Math.max(0, headDist - DOT_TRAIL_LAG_PX)),
+          };
+        }),
       };
     });
     // Recompute initial positions whenever dots become visible again, branch layout changes, or segment known/unknown state changes.
@@ -498,16 +597,13 @@ export function CircuitCanvas({
     const bulbCy = b.kind === 'bulb_only' ? P_BULB_ONLY_CY : P_BULB_CY;
     return {
       key: `b${idx + 1}`,
+      sub,
       x: parallelLayout.xs[idx],
       resLabel: `R${sub}`,
       resOhm: b.resistanceOhm,
       kind: b.kind,
       bulbCy,
       branchLabel: copy.branchShortLabel(idx + 1),
-      currentLabel:
-        b.currentA === null
-          ? `I${sub} = ${copy.unknownValue}`
-          : `I${sub} = ${b.currentA.toFixed(2)} A`,
       currentA: b.currentA,
       bulbOn: b.bulbOn,
       glowLevel: b.glowLevel,
@@ -517,6 +613,64 @@ export function CircuitCanvas({
 
   const isCompactParallel = parallelBranches.length >= 4;
   const lastBranchX = parallelLayout.xs[parallelLayout.xs.length - 1];
+
+  useEffect(() => {
+    if (!sparkActive || sparkRunId === 0 || !switchClosed || !revealOutcome || prefersReducedMotion || !isPageVisible) {
+      return;
+    }
+
+    let rafId = 0;
+    const startTime = performance.now();
+    const parallelW = Math.max(1, lastBranchX - P_LEFT);
+    const parallelPerimeter = 2 * (parallelW + P_HEIGHT);
+    const parallelStartDist = parallelW + P_HEIGHT + (lastBranchX - P_SW_RIGHT_X);
+    const seriesStartDist = LOOP_WIDTH + LOOP_HEIGHT + (LOOP_RIGHT - SWITCH_RIGHT_X);
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const beadEl = pulseBeadRef.current;
+
+      if (elapsed < SPARK_PULSE_DELAY_MS) {
+        if (beadEl) {
+          beadEl.style.opacity = '0';
+        }
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      const t = Math.min(1, (elapsed - SPARK_PULSE_DELAY_MS) / SPARK_PULSE_DURATION_MS);
+      const eased = 1 - Math.pow(1 - t, 2.2);
+      const pt = isParallel
+        ? getParallelOuterLoopPoint(parallelStartDist + eased * parallelPerimeter, lastBranchX)
+        : getLoopPoint(seriesStartDist + eased * LOOP_PERIMETER);
+
+      const opacity =
+        t < 0.08
+          ? t / 0.08
+          : t > 0.72
+            ? Math.max(0, (1 - t) / 0.28)
+            : 1;
+
+      if (beadEl) {
+        beadEl.style.transform = `translate(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px)`;
+        beadEl.style.opacity = opacity.toFixed(3);
+      }
+
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        if (beadEl) {
+          beadEl.style.opacity = '0';
+        }
+        setSparkActive(false);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [sparkActive, sparkRunId, isParallel, lastBranchX, switchClosed, revealOutcome, prefersReducedMotion, isPageVisible]);
 
   const ariaLabel = isParallel
     ? `${copy.batteryShortLabel} ${formatCompact(voltageV)} V, ${parallelBranches
@@ -530,7 +684,7 @@ export function CircuitCanvas({
 
   const statusPill = (
     <div
-      className={`pointer-events-none inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium shadow-soft backdrop-blur-xs ${isParallel ? '' : 'absolute top-3 right-3 z-10'} ${statusTone}`}
+      className={`pointer-events-none inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium tabular-nums shadow-soft backdrop-blur-xs ${isParallel ? '' : 'absolute top-3 right-3 z-10'} ${statusTone}`}
       role="status"
       aria-live="polite"
     >
@@ -539,7 +693,7 @@ export function CircuitCanvas({
         style={{ backgroundColor: statusDotColor }}
         aria-hidden="true"
       />
-      <span>{statusText}</span>
+      <span>{statusContent}</span>
     </div>
   );
 
@@ -555,9 +709,26 @@ export function CircuitCanvas({
       >
         <defs>
           <radialGradient id={glowGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ffe8a3" stopOpacity="0.95" />
-            <stop offset="45%" stopColor="#f5b841" stopOpacity="0.58" />
-            <stop offset="100%" stopColor="#f5b841" stopOpacity="0" />
+            <stop offset="0%" stopColor="#fff0b8" stopOpacity="0.96" />
+            <stop offset="44%" stopColor="#f5b841" stopOpacity="0.6" />
+            <stop offset="74%" stopColor="#e89c17" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#e89c17" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={dotGlowGradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#62aef0" stopOpacity="0.95" />
+            <stop offset="50%" stopColor="#0075de" stopOpacity="0.52" />
+            <stop offset="100%" stopColor="#0075de" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={dotGlowAmberGradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#e89c17" stopOpacity="0.95" />
+            <stop offset="50%" stopColor="#a05e37" stopOpacity="0.52" />
+            <stop offset="100%" stopColor="#a05e37" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={sparkGradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+            <stop offset="35%" stopColor="#ffe082" stopOpacity="0.92" />
+            <stop offset="68%" stopColor="#e89c17" stopOpacity="0.48" />
+            <stop offset="100%" stopColor="#0075de" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={glassGradId} cx="42%" cy="38%" r="65%">
             <stop offset="0%" stopColor="#fff9e6" stopOpacity={0.35 + metrics.glowLevel * 0.65} />
@@ -629,19 +800,30 @@ export function CircuitCanvas({
               </g>
             )}
 
-            {/* Bulb glow halos behind all parallel bulb envelopes */}
+            {/* Bulb glow halos behind all parallel bulb envelopes (always mounted for smooth radial bloom) */}
             {parallelBranches.map((branch) => {
               if (branch.kind === 'resistor') return null;
               const branchShowGlow = revealOutcome && switchClosed && branch.bulbOn;
-              if (!branchShowGlow) return null;
+              const maxBranchGlowR = parallelLayout.bulbR + 10 + parallelLayout.bulbR * 1.5;
+              const branchGlowScale = branchShowGlow
+                ? (parallelLayout.bulbR + 10 + branch.glowLevel * (parallelLayout.bulbR * 1.5)) / maxBranchGlowR
+                : 0.28;
+              const branchGlowOpacity = branchShowGlow ? 0.3 + branch.glowLevel * 0.65 : 0;
               return (
                 <circle
                   key={`glow-${branch.key}`}
                   cx={branch.x}
                   cy={branch.bulbCy}
-                  r={parallelLayout.bulbR + 10 + branch.glowLevel * (parallelLayout.bulbR * 1.5)}
+                  r={maxBranchGlowR}
                   fill={`url(#${glowGradId})`}
-                  opacity={0.3 + branch.glowLevel * 0.65}
+                  pointerEvents="none"
+                  style={{
+                    transformBox: 'fill-box',
+                    transformOrigin: 'center',
+                    transform: `scale(${branchGlowScale.toFixed(3)})`,
+                    opacity: branchGlowOpacity,
+                    transition: bloomTransition,
+                  }}
                 />
               );
             })}
@@ -752,30 +934,91 @@ export function CircuitCanvas({
               </text>
             </g>
 
-            {/* Bottom trunk: Main Hinged Switch */}
+            {/* Bottom trunk: Main Hinged Switch (mechanical 3D spring lever + contact spark) */}
             <g>
-              {!switchClosed && (
-                <path
-                  d={`M ${P_SW_RIGHT_X - 8} ${P_BOTTOM - 2} A ${P_SW_LEN} ${P_SW_LEN} 0 0 0 ${P_SW_OPEN_TIP_X.toFixed(1)} ${P_SW_OPEN_TIP_Y.toFixed(1)}`}
-                  fill="none"
-                  stroke={TEXT_MUTED}
-                  strokeWidth="1.25"
-                  strokeDasharray="4 4"
-                  opacity="0.45"
-                />
-              )}
-              <line
-                x1={P_SW_LEFT_X}
-                y1={P_BOTTOM}
-                x2={switchClosed ? P_SW_RIGHT_X : P_SW_OPEN_TIP_X}
-                y2={switchClosed ? P_BOTTOM : P_SW_OPEN_TIP_Y}
-                stroke={switchClosed ? STATUS_GREEN : WIRE_INK}
-                strokeWidth="4.2"
-                strokeLinecap="round"
+              <path
+                d={`M ${P_SW_RIGHT_X - 8} ${P_BOTTOM - 2} A ${P_SW_LEN} ${P_SW_LEN} 0 0 0 ${P_SW_OPEN_TIP_X.toFixed(1)} ${P_SW_OPEN_TIP_Y.toFixed(1)}`}
+                fill="none"
+                stroke={TEXT_MUTED}
+                strokeWidth="1.25"
+                strokeDasharray="4 4"
+                style={{
+                  opacity: switchClosed ? 0 : 0.45,
+                  transition: filamentGlowTransition,
+                }}
               />
+              <g transform={`translate(${P_SW_LEFT_X}, ${P_BOTTOM})`}>
+                <motion.g
+                  initial={false}
+                  animate={{
+                    rotate: switchClosed ? 0 : -35,
+                    scaleY: switchClosed ? 1 : 0.94,
+                  }}
+                  transition={prefersReducedMotion ? { duration: 0 } : SPRING_SWITCH}
+                  style={{
+                    originX: '0px',
+                    originY: '0px',
+                    transformBox: 'view-box',
+                  }}
+                >
+                  <line
+                    x1={0}
+                    y1={2}
+                    x2={P_SW_LEN}
+                    y2={2}
+                    stroke="rgba(20, 33, 61, 0.16)"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={0}
+                    y1={0}
+                    x2={P_SW_LEN}
+                    y2={0}
+                    stroke={switchClosed ? STATUS_GREEN : WIRE_INK}
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    cx={P_SW_LEN * 0.72}
+                    cy={0}
+                    r="2.8"
+                    fill={switchClosed ? STATUS_GREEN : WIRE_INK}
+                  />
+                </motion.g>
+              </g>
               <circle cx={P_SW_LEFT_X} cy={P_BOTTOM} r="6.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.8" />
               <circle cx={P_SW_LEFT_X} cy={P_BOTTOM} r="2" fill={WIRE_INK} />
               <circle cx={P_SW_RIGHT_X} cy={P_BOTTOM} r="6.5" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="2.8" />
+              {sparkActive && (
+                <g
+                  key={`p-spark-${sparkRunId}`}
+                  transform={`translate(${P_SW_RIGHT_X}, ${P_BOTTOM})`}
+                  pointerEvents="none"
+                >
+                  <motion.circle
+                    cx={0}
+                    cy={0}
+                    r={11}
+                    fill={`url(#${sparkGradId})`}
+                    initial={{ scale: 0.25, opacity: 0 }}
+                    animate={{ scale: [0.25, 1.5, 0.4], opacity: [0, 1, 0] }}
+                    transition={{ duration: 0.34, delay: 0.06, ease: EASE_PAGE_SETTLE }}
+                    style={{ originX: '0px', originY: '0px', transformBox: 'view-box' }}
+                  />
+                  <motion.g
+                    initial={{ scale: 0.3, opacity: 0 }}
+                    animate={{ scale: [0.3, 1.3], opacity: [0, 0.95, 0] }}
+                    transition={{ duration: 0.32, delay: 0.06, ease: EASE_PAGE_SETTLE }}
+                    style={{ originX: '0px', originY: '0px', transformBox: 'view-box' }}
+                  >
+                    <line x1="-10" y1="-8" x2="-4" y2="-3" stroke="#e89c17" strokeWidth="1.8" strokeLinecap="round" />
+                    <line x1="10" y1="-8" x2="4" y2="-3" stroke="#62aef0" strokeWidth="1.8" strokeLinecap="round" />
+                    <line x1="0" y1="-13" x2="0" y2="-6" stroke="#ffe082" strokeWidth="1.8" strokeLinecap="round" />
+                    <line x1="9" y1="7" x2="4" y2="3" stroke="#e89c17" strokeWidth="1.5" strokeLinecap="round" />
+                  </motion.g>
+                </g>
+              )}
               <text
                 x={(P_SW_LEFT_X + P_SW_RIGHT_X) / 2}
                 y="374"
@@ -875,17 +1118,18 @@ export function CircuitCanvas({
                         stroke={branchShowGlow ? RESISTOR_ORANGE : WIRE_INK}
                         strokeWidth={isCompactParallel ? 2.4 : 2.8}
                       />
-                      {branchShowGlow && (
-                        <path
-                          d={branchFilamentPath}
-                          fill="none"
-                          stroke="#f5b841"
-                          strokeWidth={(isCompactParallel ? 3.2 : 4) + branch.glowLevel * 2.6}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          opacity={0.45 + branch.glowLevel * 0.4}
-                        />
-                      )}
+                      <path
+                        d={branchFilamentPath}
+                        fill="none"
+                        stroke="#f5b841"
+                        strokeWidth={(isCompactParallel ? 3.2 : 4) + branch.glowLevel * 2.6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{
+                          opacity: branchShowGlow ? 0.45 + branch.glowLevel * 0.4 : 0,
+                          transition: filamentGlowTransition,
+                        }}
+                      />
                       <path
                         d={branchFilamentPath}
                         fill="none"
@@ -935,7 +1179,24 @@ export function CircuitCanvas({
                       fontWeight={revealOutcome ? 600 : 500}
                       fontFamily='"IBM Plex Mono", ui-monospace, monospace'
                     >
-                      {revealOutcome ? branch.currentLabel : copy.bulbOff}
+                      {revealOutcome ? (
+                        branch.currentA === null ? (
+                          `I${branch.sub} = ${copy.unknownValue}`
+                        ) : (
+                          <>
+                            I{branch.sub} ={' '}
+                            <AnimatedSvgNumber
+                              value={branch.currentA}
+                              decimals={2}
+                              suffix=" A"
+                              fallback={copy.unknownValue}
+                              disabled={prefersReducedMotion}
+                            />
+                          </>
+                        )
+                      ) : (
+                        copy.bulbOff
+                      )}
                     </text>
                   )}
                   {revealOutcome && hasBulb && (
@@ -967,30 +1228,69 @@ export function CircuitCanvas({
               );
             })}
 
-            {/* Animated per-segment current dots: trunk, inter-junction rails, and each branch */}
+            {/* Animated per-segment current dots with soft radial afterglow trails */}
             {hasAnyFlow && (
               <g pointerEvents="none">
-                {initialParallelDots.map(
-                  (seg) =>
-                    seg.active &&
-                    seg.points.map((pt, i) => (
-                      <circle
-                        key={`${seg.key}-${i}`}
-                        ref={(el) => {
-                          if (!parallelDotRefs.current[seg.key]) {
-                            parallelDotRefs.current[seg.key] = [];
-                          }
-                          parallelDotRefs.current[seg.key][i] = el;
-                        }}
-                        cx={pt.x.toFixed(1)}
-                        cy={pt.y.toFixed(1)}
-                        r={isCompactParallel ? 4 : 4.4}
-                        fill={seg.qualitative ? QUALITATIVE_FLOW_AMBER : FLOW_BLUE}
-                        stroke={BULB_OFF_FILL}
-                        strokeWidth="1.5"
-                      />
-                    )),
-                )}
+                <g>
+                  {initialParallelDots.map(
+                    (seg) =>
+                      seg.active &&
+                      seg.points.map((pt, i) => (
+                        <circle
+                          key={`${seg.key}-trail-${i}`}
+                          ref={(el) => {
+                            if (!parallelTrailDotRefs.current[seg.key]) {
+                              parallelTrailDotRefs.current[seg.key] = [];
+                            }
+                            parallelTrailDotRefs.current[seg.key][i] = el;
+                          }}
+                          cx={pt.trail.x.toFixed(1)}
+                          cy={pt.trail.y.toFixed(1)}
+                          r={isCompactParallel ? 7 : 7.8}
+                          fill={`url(#${seg.qualitative ? dotGlowAmberGradId : dotGlowGradId})`}
+                          opacity="0.36"
+                        />
+                      )),
+                  )}
+                </g>
+                <g>
+                  {initialParallelDots.map(
+                    (seg) =>
+                      seg.active &&
+                      seg.points.map((pt, i) => (
+                        <circle
+                          key={`${seg.key}-${i}`}
+                          ref={(el) => {
+                            if (!parallelDotRefs.current[seg.key]) {
+                              parallelDotRefs.current[seg.key] = [];
+                            }
+                            parallelDotRefs.current[seg.key][i] = el;
+                          }}
+                          cx={pt.head.x.toFixed(1)}
+                          cy={pt.head.y.toFixed(1)}
+                          r={isCompactParallel ? 4 : 4.4}
+                          fill={seg.qualitative ? QUALITATIVE_FLOW_AMBER : FLOW_BLUE}
+                          stroke={BULB_OFF_FILL}
+                          strokeWidth="1.5"
+                        />
+                      )),
+                  )}
+                </g>
+              </g>
+            )}
+
+            {/* Single glowing light bead surging around conducting loop on switch close */}
+            {sparkActive && (
+              <g
+                ref={pulseBeadRef}
+                pointerEvents="none"
+                style={{
+                  transform: `translate(${P_SW_RIGHT_X}px, ${P_BOTTOM}px)`,
+                  opacity: 0,
+                }}
+              >
+                <circle cx="0" cy="0" r="13" fill={`url(#${sparkGradId})`} opacity="0.88" />
+                <circle cx="0" cy="0" r="4.5" fill="#ffffff" stroke="#e89c17" strokeWidth="1.5" />
               </g>
             )}
 
@@ -1047,16 +1347,21 @@ export function CircuitCanvas({
           </g>
         )}
 
-        {/* Bulb glow halo behind the bulb envelope */}
-        {showGlow && (
-          <circle
-            cx={BULB_CX}
-            cy={BULB_CY}
-            r={glowRadius}
-            fill={`url(#${glowGradId})`}
-            opacity={glowOpacity}
-          />
-        )}
+        {/* Bulb glow halo behind the bulb envelope (always mounted for smooth radial bloom) */}
+        <circle
+          cx={BULB_CX}
+          cy={BULB_CY}
+          r={SERIES_GLOW_BASE_R}
+          fill={`url(#${glowGradId})`}
+          pointerEvents="none"
+          style={{
+            transformBox: 'fill-box',
+            transformOrigin: 'center',
+            transform: `scale(${seriesGlowScale.toFixed(3)})`,
+            opacity: seriesGlowOpacity,
+            transition: bloomTransition,
+          }}
+        />
 
         {/* Main rectangular conducting loop wires */}
         <g fill="none" stroke={WIRE_INK} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1193,17 +1498,18 @@ export function CircuitCanvas({
             stroke={showGlow ? RESISTOR_ORANGE : WIRE_INK}
             strokeWidth="3"
           />
-          {showGlow && (
-            <path
-              d={filamentPath}
-              fill="none"
-              stroke="#f5b841"
-              strokeWidth={5 + metrics.glowLevel * 3.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity={0.45 + metrics.glowLevel * 0.4}
-            />
-          )}
+          <path
+            d={filamentPath}
+            fill="none"
+            stroke="#f5b841"
+            strokeWidth={5 + metrics.glowLevel * 3.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              opacity: showGlow ? 0.45 + metrics.glowLevel * 0.4 : 0,
+              transition: filamentGlowTransition,
+            }}
+          />
           <path
             d={filamentPath}
             fill="none"
@@ -1238,30 +1544,91 @@ export function CircuitCanvas({
           </text>
         </g>
 
-        {/* Bottom component: Hinged Switch */}
+        {/* Bottom component: Hinged Switch (mechanical 3D spring lever + contact spark) */}
         <g>
-          {!switchClosed && (
-            <path
-              d={`M ${SWITCH_RIGHT_X - 8} ${LOOP_BOTTOM - 2} A ${SWITCH_LEN} ${SWITCH_LEN} 0 0 0 ${SWITCH_OPEN_TIP_X.toFixed(1)} ${SWITCH_OPEN_TIP_Y.toFixed(1)}`}
-              fill="none"
-              stroke={TEXT_MUTED}
-              strokeWidth="1.25"
-              strokeDasharray="4 4"
-              opacity="0.45"
-            />
-          )}
-          <line
-            x1={SWITCH_LEFT_X}
-            y1={LOOP_BOTTOM}
-            x2={switchClosed ? SWITCH_RIGHT_X : SWITCH_OPEN_TIP_X}
-            y2={switchClosed ? LOOP_BOTTOM : SWITCH_OPEN_TIP_Y}
-            stroke={switchClosed ? STATUS_GREEN : WIRE_INK}
-            strokeWidth="4.5"
-            strokeLinecap="round"
+          <path
+            d={`M ${SWITCH_RIGHT_X - 8} ${LOOP_BOTTOM - 2} A ${SWITCH_LEN} ${SWITCH_LEN} 0 0 0 ${SWITCH_OPEN_TIP_X.toFixed(1)} ${SWITCH_OPEN_TIP_Y.toFixed(1)}`}
+            fill="none"
+            stroke={TEXT_MUTED}
+            strokeWidth="1.25"
+            strokeDasharray="4 4"
+            style={{
+              opacity: switchClosed ? 0 : 0.45,
+              transition: filamentGlowTransition,
+            }}
           />
+          <g transform={`translate(${SWITCH_LEFT_X}, ${LOOP_BOTTOM})`}>
+            <motion.g
+              initial={false}
+              animate={{
+                rotate: switchClosed ? 0 : -35,
+                scaleY: switchClosed ? 1 : 0.94,
+              }}
+              transition={prefersReducedMotion ? { duration: 0 } : SPRING_SWITCH}
+              style={{
+                originX: '0px',
+                originY: '0px',
+                transformBox: 'view-box',
+              }}
+            >
+              <line
+                x1={0}
+                y1={2.2}
+                x2={SWITCH_LEN}
+                y2={2.2}
+                stroke="rgba(20, 33, 61, 0.16)"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+              <line
+                x1={0}
+                y1={0}
+                x2={SWITCH_LEN}
+                y2={0}
+                stroke={switchClosed ? STATUS_GREEN : WIRE_INK}
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+              <circle
+                cx={SWITCH_LEN * 0.72}
+                cy={0}
+                r="3.2"
+                fill={switchClosed ? STATUS_GREEN : WIRE_INK}
+              />
+            </motion.g>
+          </g>
           <circle cx={SWITCH_LEFT_X} cy={LOOP_BOTTOM} r="7" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="3" />
           <circle cx={SWITCH_LEFT_X} cy={LOOP_BOTTOM} r="2.2" fill={WIRE_INK} />
           <circle cx={SWITCH_RIGHT_X} cy={LOOP_BOTTOM} r="7" fill={BULB_OFF_FILL} stroke={WIRE_INK} strokeWidth="3" />
+          {sparkActive && (
+            <g
+              key={`s-spark-${sparkRunId}`}
+              transform={`translate(${SWITCH_RIGHT_X}, ${LOOP_BOTTOM})`}
+              pointerEvents="none"
+            >
+              <motion.circle
+                cx={0}
+                cy={0}
+                r={12}
+                fill={`url(#${sparkGradId})`}
+                initial={{ scale: 0.25, opacity: 0 }}
+                animate={{ scale: [0.25, 1.55, 0.4], opacity: [0, 1, 0] }}
+                transition={{ duration: 0.34, delay: 0.06, ease: EASE_PAGE_SETTLE }}
+                style={{ originX: '0px', originY: '0px', transformBox: 'view-box' }}
+              />
+              <motion.g
+                initial={{ scale: 0.3, opacity: 0 }}
+                animate={{ scale: [0.3, 1.35], opacity: [0, 0.95, 0] }}
+                transition={{ duration: 0.32, delay: 0.06, ease: EASE_PAGE_SETTLE }}
+                style={{ originX: '0px', originY: '0px', transformBox: 'view-box' }}
+              >
+                <line x1="-11" y1="-9" x2="-4.5" y2="-3.5" stroke="#e89c17" strokeWidth="1.9" strokeLinecap="round" />
+                <line x1="11" y1="-9" x2="4.5" y2="-3.5" stroke="#62aef0" strokeWidth="1.9" strokeLinecap="round" />
+                <line x1="0" y1="-14" x2="0" y2="-6.5" stroke="#ffe082" strokeWidth="1.9" strokeLinecap="round" />
+                <line x1="10" y1="8" x2="4.5" y2="3.5" stroke="#e89c17" strokeWidth="1.6" strokeLinecap="round" />
+              </motion.g>
+            </g>
+          )}
           <text
             x="400"
             y="374"
@@ -1286,23 +1653,55 @@ export function CircuitCanvas({
           </text>
         </g>
 
-        {/* Evenly spaced conserved current dots (hidden when !revealOutcome or !switchClosed) */}
+        {/* Evenly spaced conserved current dots with soft radial glow trails */}
         {showFlow && (
           <g pointerEvents="none">
-            {initialDots.map((pt, i) => (
-              <circle
-                key={i}
-                ref={(el) => {
-                  dotRefs.current[i] = el;
-                }}
-                cx={pt.x.toFixed(1)}
-                cy={pt.y.toFixed(1)}
-                r="4.5"
-                fill={FLOW_BLUE}
-                stroke={BULB_OFF_FILL}
-                strokeWidth="1.6"
-              />
-            ))}
+            <g>
+              {initialDots.map((pt, i) => (
+                <circle
+                  key={`trail-${i}`}
+                  ref={(el) => {
+                    trailDotRefs.current[i] = el;
+                  }}
+                  cx={pt.trail.x.toFixed(1)}
+                  cy={pt.trail.y.toFixed(1)}
+                  r="8.2"
+                  fill={`url(#${dotGlowGradId})`}
+                  opacity="0.36"
+                />
+              ))}
+            </g>
+            <g>
+              {initialDots.map((pt, i) => (
+                <circle
+                  key={i}
+                  ref={(el) => {
+                    dotRefs.current[i] = el;
+                  }}
+                  cx={pt.head.x.toFixed(1)}
+                  cy={pt.head.y.toFixed(1)}
+                  r="4.5"
+                  fill={FLOW_BLUE}
+                  stroke={BULB_OFF_FILL}
+                  strokeWidth="1.6"
+                />
+              ))}
+            </g>
+          </g>
+        )}
+
+        {/* Single glowing light bead surging around conducting loop on switch close */}
+        {sparkActive && (
+          <g
+            ref={pulseBeadRef}
+            pointerEvents="none"
+            style={{
+              transform: `translate(${SWITCH_RIGHT_X}px, ${LOOP_BOTTOM}px)`,
+              opacity: 0,
+            }}
+          >
+            <circle cx="0" cy="0" r="14" fill={`url(#${sparkGradId})`} opacity="0.88" />
+            <circle cx="0" cy="0" r="4.8" fill="#ffffff" stroke="#e89c17" strokeWidth="1.6" />
           </g>
         )}
           </>

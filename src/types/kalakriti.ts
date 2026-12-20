@@ -118,13 +118,29 @@ export type AudioClarity = 'clear' | 'partial' | 'inconclusive';
 
 export type DetectedLanguage = 'en' | 'hi' | 'mr' | 'mixed';
 
+export interface RubricPrincipleEvaluation {
+  principle: string;
+  met: boolean;
+}
+
 export interface TeachBackResponse {
   correct_point: string | null;
   misconception: string | null;
   rubric_coverage: number | null;
   principles_met: string[];
+  principles_considered?: RubricPrincipleEvaluation[];
   follow_up_question: string;
   feedback: string;
+  transcript?: string;
+  audio_clarity?: AudioClarity;
+  detected_language?: DetectedLanguage;
+}
+
+export type FollowUpVerdict = 'fixed' | 'still_shaky' | 'inconclusive';
+
+export interface FollowUpTeachBackResponse {
+  verdict: FollowUpVerdict;
+  explanation: string;
   transcript?: string;
   audio_clarity?: AudioClarity;
   detected_language?: DetectedLanguage;

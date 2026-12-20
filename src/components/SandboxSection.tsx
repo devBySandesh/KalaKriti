@@ -1,16 +1,42 @@
-import { useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  useRef,
+  useState,
+} from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useInView,
+  useMotionTemplate,
+  useMotionValue,
+  useSpring,
+  useTransform,
+} from 'motion/react';
 import {
   Play,
   Pause,
   RotateCcw,
   PenTool,
   ArrowUpRight,
-  CheckCircle2,
   AlertTriangle,
   HelpCircle,
 } from 'lucide-react';
 import { CircuitCanvas } from './CircuitCanvas';
 import { MatterCanvas } from './MatterCanvas';
+import {
+  AnimatedNumber,
+  InkCheckmark,
+  MagneticButton,
+  TactileSlider,
+  TiltCard,
+} from './motion/MotionPrimitives';
+import {
+  EASE_GRAVITY,
+  EASE_PAGE_SETTLE,
+  SPRING_INTERACTIVE,
+  useMotionCapabilities,
+} from '../lib/motion';
 import {
   type SandboxArchetypeId,
   type CircuitParams,
@@ -24,6 +50,17 @@ import {
   evaluateOfflineCheck,
 } from '../lib/physics';
 import { CIRCUIT_UI_COPY, COPY, PARAM_LOCAL_HINTS, type Lang } from '../lib/i18n';
+
+const ARCHETYPE_IDS: readonly SandboxArchetypeId[] = [
+  'incline',
+  'pendulum',
+  'projectile',
+  'circuit',
+];
+
+type ReadoutItem =
+  | { label: string; kind: 'number'; value: number; decimals: number; suffix: string }
+  | { label: string; kind: 'text'; value: string };
 
 export interface SandboxSectionProps {
   readonly lang: Lang;
@@ -94,17 +131,548 @@ function ParamRow({
           ) : null}
         </div>
       </div>
-      <input
+      <TactileSlider
         id={id}
-        type="range"
         min={min}
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="kk-slider"
+        onChange={onChange}
+        formatValue={(v) => (unit ? `${v} ${unit}` : String(v))}
       />
     </div>
+  );
+}
+
+function ArchetypeIllustration({
+  id,
+  active,
+  index,
+  inView,
+  prefersReducedMotion,
+}: Readonly<{
+  id: SandboxArchetypeId;
+  active: boolean;
+  index: number;
+  inView: boolean;
+  prefersReducedMotion: boolean;
+}>) {
+  const baseDelay = prefersReducedMotion ? 0 : index * 0.08;
+  const inkStroke = active ? '#14213d' : '#31302e';
+  const accentStroke = active ? '#0075de' : '#2a9d99';
+  const marigold = '#e89c17';
+  const orange = '#dd5b00';
+
+  const drawInitial = prefersReducedMotion ? false : { pathLength: 0, opacity: 0.25 };
+  const drawAnimate =
+    prefersReducedMotion || inView ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 0.25 };
+  const drawTransition = (duration: number, extraDelay = 0) =>
+    prefersReducedMotion
+      ? { duration: 0.01 }
+      : {
+          pathLength: { duration, delay: baseDelay + extraDelay, ease: EASE_PAGE_SETTLE },
+          opacity: { duration: Math.min(0.22, duration * 0.35), delay: baseDelay + extraDelay },
+        };
+
+  if (id === 'incline') {
+    return (
+      <svg viewBox="0 0 120 72" fill="none" aria-hidden="true" className="h-14 w-full overflow-visible">
+        {/* Horizontal ground & dashed vertical height reference */}
+        <motion.path
+          d="M 14 58 L 106 58"
+          stroke={inkStroke}
+          strokeWidth="2"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.62, 0)}
+        />
+        <motion.path
+          d="M 18 58 L 18 18"
+          stroke={inkStroke}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeDasharray="3 3"
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
+          animate={prefersReducedMotion || inView ? { opacity: 0.45 } : { opacity: 0 }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0.01 }
+              : { duration: 0.45, delay: baseDelay + 0.15, ease: EASE_PAGE_SETTLE }
+          }
+        />
+        {/* Inclined ramp hypotenuse (draws in ~650ms) */}
+        <motion.path
+          d="M 18 18 L 102 58"
+          stroke={inkStroke}
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.65, 0)}
+        />
+        {/* Angle arc theta */}
+        <motion.path
+          d="M 83 58 A 19 19 0 0 1 84.85 49.83"
+          stroke={marigold}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.42, 0.34)}
+        />
+        {/* Block sitting flush on slope — slides down ONCE using EASE_GRAVITY after slope draws */}
+        <g transform="translate(25.22, 21.44) rotate(25.4633)">
+          <motion.g
+            initial={prefersReducedMotion ? { x: 32, opacity: 1 } : { x: 0, opacity: 0 }}
+            animate={
+              prefersReducedMotion
+                ? { x: 32, opacity: 1 }
+                : inView
+                  ? { x: 44, opacity: 1 }
+                  : { x: 0, opacity: 0 }
+            }
+            transition={
+              prefersReducedMotion
+                ? { duration: 0.01 }
+                : {
+                    opacity: { duration: 0.16, delay: 0.56, ease: EASE_PAGE_SETTLE },
+                    x: { duration: 0.72, delay: 0.66, ease: EASE_GRAVITY },
+                  }
+            }
+          >
+            <rect
+              x="0"
+              y="-13"
+              width="19"
+              height="13"
+              rx="2.2"
+              fill={active ? '#eef6fd' : '#fff8e6'}
+              stroke={accentStroke}
+              strokeWidth="1.9"
+            />
+            <line
+              x1="4.5"
+              y1="-6.5"
+              x2="14.5"
+              y2="-6.5"
+              stroke={marigold}
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 21 -6.5 L 30 -6.5 M 27 -9.2 L 30.2 -6.5 L 27 -3.8"
+              stroke={orange}
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </motion.g>
+        </g>
+      </svg>
+    );
+  }
+
+  if (id === 'pendulum') {
+    return (
+      <svg viewBox="0 0 120 72" fill="none" aria-hidden="true" className="h-14 w-full overflow-visible">
+        {/* Ceiling anchor bar + hatching */}
+        <motion.path
+          d="M 32 12 L 88 12"
+          stroke={inkStroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.62, 0)}
+        />
+        <motion.path
+          d="M 38 12 L 42 7 M 50 12 L 54 7 M 62 12 L 66 7 M 74 12 L 78 7"
+          stroke={inkStroke}
+          strokeWidth="1.2"
+          strokeOpacity="0.45"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.6, 0.08)}
+        />
+        {/* Equilibrium dashed vertical */}
+        <motion.path
+          d="M 60 12 L 60 61"
+          stroke={inkStroke}
+          strokeWidth="1.3"
+          strokeDasharray="3 3"
+          strokeLinecap="round"
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
+          animate={prefersReducedMotion || inView ? { opacity: 0.38 } : { opacity: 0 }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0.01 }
+              : { duration: 0.45, delay: baseDelay + 0.16, ease: EASE_PAGE_SETTLE }
+          }
+        />
+        {/* Curved swing arc */}
+        <motion.path
+          d="M 34 46 Q 60 59 86 46"
+          stroke={marigold}
+          strokeWidth="1.7"
+          strokeOpacity="0.82"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.76, 0.16)}
+        />
+        {/* String & angle arc */}
+        <motion.path
+          d="M 60 12 L 80 46"
+          stroke={inkStroke}
+          strokeWidth="2"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.66, 0.06)}
+        />
+        <motion.path
+          d="M 60 28 A 16 16 0 0 0 68.1 25.8"
+          stroke={accentStroke}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.6, 0.22)}
+        />
+        {/* Pivot & pendulum bob */}
+        <circle cx="60" cy="12" r="2.4" fill={inkStroke} />
+        <motion.circle
+          cx="80"
+          cy="46"
+          r="7.5"
+          fill={active ? '#eef6fd' : '#fff8e6'}
+          stroke={accentStroke}
+          strokeWidth="2.1"
+          initial={prefersReducedMotion ? false : { pathLength: 0, fillOpacity: 0, opacity: 0.3 }}
+          animate={
+            prefersReducedMotion || inView
+              ? { pathLength: 1, fillOpacity: 1, opacity: 1 }
+              : { pathLength: 0, fillOpacity: 0, opacity: 0.3 }
+          }
+          transition={
+            prefersReducedMotion
+              ? { duration: 0.01 }
+              : {
+                  pathLength: { duration: 0.64, delay: baseDelay + 0.16, ease: EASE_PAGE_SETTLE },
+                  fillOpacity: { duration: 0.28, delay: baseDelay + 0.42, ease: EASE_PAGE_SETTLE },
+                  opacity: { duration: 0.2, delay: baseDelay + 0.16 },
+                }
+          }
+        />
+      </svg>
+    );
+  }
+
+  if (id === 'projectile') {
+    return (
+      <svg viewBox="0 0 120 72" fill="none" aria-hidden="true" className="h-14 w-full overflow-visible">
+        {/* Ground baseline & launch ledge */}
+        <motion.path
+          d="M 14 58 L 106 58"
+          stroke={inkStroke}
+          strokeWidth="2"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.64, 0)}
+        />
+        <motion.path
+          d="M 14 58 L 14 42 L 28 42 L 28 58"
+          stroke={inkStroke}
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.64, 0.06)}
+        />
+        {/* Parabolic trajectory arc */}
+        <motion.path
+          d="M 28 42 Q 62 0 98 58"
+          stroke={accentStroke}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.8, 0.1)}
+        />
+        {/* Tangent launch velocity vector */}
+        <motion.path
+          d="M 28 42 L 40.6 26.5 M 35.5 27.6 L 40.6 26.5 L 39.9 31.7"
+          stroke={orange}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.62, 0.2)}
+        />
+        {/* Gravity arrow at exact parabolic apex */}
+        <motion.path
+          d="M 57 30.5 L 57 40.5 M 54.5 37.7 L 57 40.7 L 59.5 37.7"
+          stroke={inkStroke}
+          strokeWidth="1.4"
+          strokeOpacity="0.65"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={drawInitial}
+          animate={drawAnimate}
+          transition={drawTransition(0.6, 0.28)}
+        />
+        {/* Projectile sphere at exact parabolic apex */}
+        <motion.circle
+          cx="57"
+          cy="24.4"
+          r="5"
+          fill={marigold}
+          stroke={inkStroke}
+          strokeWidth="1.6"
+          initial={prefersReducedMotion ? false : { scale: 0.4, opacity: 0 }}
+          animate={
+            prefersReducedMotion || inView ? { scale: 1, opacity: 1 } : { scale: 0.4, opacity: 0 }
+          }
+          transition={
+            prefersReducedMotion
+              ? { duration: 0.01 }
+              : { duration: 0.34, delay: baseDelay + 0.36, ease: EASE_PAGE_SETTLE }
+          }
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 120 72" fill="none" aria-hidden="true" className="h-14 w-full overflow-visible">
+      {/* Main circuit loop wires */}
+      <motion.path
+        d="M 24 31 L 24 18 L 44 18 M 76 18 L 96 18 L 96 27 M 96 45 L 96 54 L 72 54 M 48 54 L 24 54 L 24 41"
+        stroke={inkStroke}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={drawInitial}
+        animate={drawAnimate}
+        transition={drawTransition(0.84, 0)}
+      />
+      {/* Battery (+ long thin, - short thick) */}
+      <motion.path
+        d="M 15 31 L 33 31"
+        stroke={accentStroke}
+        strokeWidth="2"
+        strokeLinecap="round"
+        initial={drawInitial}
+        animate={drawAnimate}
+        transition={drawTransition(0.6, 0.1)}
+      />
+      <motion.path
+        d="M 19 41 L 29 41"
+        stroke={inkStroke}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        initial={drawInitial}
+        animate={drawAnimate}
+        transition={drawTransition(0.6, 0.14)}
+      />
+      {/* Top zig-zag resistor */}
+      <motion.path
+        d="M 44 18 L 48 12 L 54 24 L 60 12 L 66 24 L 72 12 L 76 18"
+        stroke={orange}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={drawInitial}
+        animate={drawAnimate}
+        transition={drawTransition(0.72, 0.14)}
+      />
+      {/* Right bulb envelope + filament */}
+      <motion.circle
+        cx="96"
+        cy="36"
+        r="9"
+        fill="#fff8e6"
+        stroke={marigold}
+        strokeWidth="2"
+        initial={prefersReducedMotion ? false : { pathLength: 0, fillOpacity: 0, opacity: 0.3 }}
+        animate={
+          prefersReducedMotion || inView
+            ? { pathLength: 1, fillOpacity: 0.9, opacity: 1 }
+            : { pathLength: 0, fillOpacity: 0, opacity: 0.3 }
+        }
+        transition={
+          prefersReducedMotion
+            ? { duration: 0.01 }
+            : {
+                pathLength: { duration: 0.68, delay: baseDelay + 0.18, ease: EASE_PAGE_SETTLE },
+                fillOpacity: { duration: 0.3, delay: baseDelay + 0.44, ease: EASE_PAGE_SETTLE },
+                opacity: { duration: 0.2, delay: baseDelay + 0.18 },
+              }
+        }
+      />
+      <motion.path
+        d="M 96 27 L 96 32 L 93 34.5 L 99 37.5 L 96 40 L 96 45"
+        stroke={orange}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={drawInitial}
+        animate={drawAnimate}
+        transition={drawTransition(0.62, 0.22)}
+      />
+      {/* Bottom switch lever + terminals */}
+      <motion.path
+        d="M 48 54 L 70 46"
+        stroke={active ? '#1aae39' : inkStroke}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        initial={drawInitial}
+        animate={drawAnimate}
+        transition={drawTransition(0.6, 0.24)}
+      />
+      <circle cx="48" cy="54" r="2.3" fill="#ffffff" stroke={inkStroke} strokeWidth="1.6" />
+      <circle cx="72" cy="54" r="2.3" fill="#ffffff" stroke={inkStroke} strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+interface ArchetypeCardProps {
+  readonly id: SandboxArchetypeId;
+  readonly index: number;
+  readonly name: string;
+  readonly paramsLine: string;
+  readonly active: boolean;
+  readonly inView: boolean;
+  readonly buttonRef: (el: HTMLButtonElement | null) => void;
+  readonly onSelect: () => void;
+  readonly onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => void;
+}
+
+function ArchetypeCard({
+  id,
+  index,
+  name,
+  paramsLine,
+  active,
+  inView,
+  buttonRef,
+  onSelect,
+  onKeyDown,
+}: Readonly<ArchetypeCardProps>) {
+  const { allowPointerEffects, prefersReducedMotion } = useMotionCapabilities();
+
+  const rawDx = useMotionValue(0);
+  const rawDy = useMotionValue(0);
+  const rawBlur = useMotionValue(4);
+  const rawAlpha = useMotionValue(0.08);
+
+  const smoothDx = useSpring(rawDx, SPRING_INTERACTIVE);
+  const smoothDy = useSpring(rawDy, SPRING_INTERACTIVE);
+  const smoothBlur = useSpring(rawBlur, SPRING_INTERACTIVE);
+  const smoothAlpha = useSpring(rawAlpha, SPRING_INTERACTIVE);
+
+  const shadowX = useTransform(smoothDx, [-1, 1], [6, -6]);
+  const shadowY = useTransform(smoothDy, [-1, 1], [8, 2]);
+  const liftedDropShadow = useMotionTemplate`drop-shadow(${shadowX}px ${shadowY}px ${smoothBlur}px rgba(20, 33, 61, ${smoothAlpha}))`;
+
+  const handleMouseMove = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (!allowPointerEffects) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / (rect.width || 1) - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / (rect.height || 1) - 0.5) * 2;
+    rawDx.set(Math.max(-1, Math.min(1, nx)));
+    rawDy.set(Math.max(-1, Math.min(1, ny)));
+  };
+
+  const handleMouseEnter = () => {
+    if (!allowPointerEffects) return;
+    rawBlur.set(11);
+    rawAlpha.set(0.2);
+  };
+
+  const handleMouseLeave = () => {
+    rawDx.set(0);
+    rawDy.set(0);
+    rawBlur.set(4);
+    rawAlpha.set(0.08);
+  };
+
+  return (
+    <TiltCard
+      maxTilt={6}
+      marigoldBorder={true}
+      pressable={true}
+      activeHighlight={active}
+      className="rounded-lg"
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onClick={onSelect}
+        onKeyDown={onKeyDown}
+        onMouseMove={handleMouseMove}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        style={allowPointerEffects ? { transformStyle: 'preserve-3d' } : undefined}
+        className={`group flex h-full min-h-11 w-full cursor-pointer flex-col justify-between rounded-lg border p-3.5 text-left transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+          active
+            ? 'border-primary bg-primary-tint/55 shadow-soft'
+            : 'border-hairline bg-surface hover:border-hairline-strong hover:bg-canvas-soft/60'
+        }`}
+      >
+        {/* Lifted 3D ink-draw illustration container (translateZ(30px) + opposing drop shadow) */}
+        <motion.div
+          style={
+            allowPointerEffects
+              ? {
+                  transform: 'translateZ(30px)',
+                  transformStyle: 'preserve-3d',
+                  filter: liftedDropShadow,
+                }
+              : undefined
+          }
+          className={`mb-3 flex items-center justify-center rounded-md border px-2 py-2 transition-colors duration-150 ${
+            active
+              ? 'border-primary/20 bg-surface/95'
+              : 'border-hairline/80 bg-canvas-soft/75 group-hover:bg-surface/90'
+          }`}
+        >
+          <ArchetypeIllustration
+            id={id}
+            active={active}
+            index={index}
+            inView={inView}
+            prefersReducedMotion={prefersReducedMotion}
+          />
+        </motion.div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`text-sm font-semibold leading-snug tracking-[-0.01em] ${
+                active ? 'text-primary' : 'text-ink'
+              }`}
+            >
+              {name}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 shrink-0 rounded-full transition-colors duration-150 ${
+                active ? 'bg-marigold ring-2 ring-marigold/30' : 'bg-hairline-strong'
+              }`}
+            />
+          </div>
+          <p className="text-xs leading-snug text-ink-muted">{paramsLine}</p>
+        </div>
+      </button>
+    </TiltCard>
   );
 }
 
@@ -112,6 +680,11 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
   const t = COPY[lang];
   const circuitCopy = CIRCUIT_UI_COPY[lang];
   const paramHints = PARAM_LOCAL_HINTS[lang];
+  const { allow3D, prefersReducedMotion } = useMotionCapabilities();
+
+  const archetypeGridRef = useRef<HTMLDivElement | null>(null);
+  const archetypeGridInView = useInView(archetypeGridRef, { once: true, amount: 0.25 });
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const [archetype, setArchetype] = useState<SandboxArchetypeId>('incline');
   const [isPlaying, setIsPlaying] = useState(true);
@@ -156,6 +729,25 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
     setResetToken((n) => n + 1);
   };
 
+  const handleTabKeyDown = (index: number, e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIndex = (index + 1) % ARCHETYPE_IDS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIndex = (index - 1 + ARCHETYPE_IDS.length) % ARCHETYPE_IDS.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = ARCHETYPE_IDS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      handleArchetypeChange(ARCHETYPE_IDS[nextIndex]);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
+
   const handleReset = () => {
     setResetToken((n) => n + 1);
     setIsPlaying(true);
@@ -173,37 +765,51 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
       )
     : null;
 
-  const readouts =
+  const readouts: ReadoutItem[] =
     archetype === 'incline'
       ? [
-          { label: 'mg sin θ', value: `${inclineMetrics.parallelN.toFixed(1)} N` },
-          { label: 'Normal N', value: `${inclineMetrics.normalN.toFixed(1)} N` },
-          { label: 'Friction', value: `${inclineMetrics.frictionN.toFixed(1)} N` },
-          { label: 'Acceleration', value: `${inclineMetrics.accelMs2.toFixed(2)} m/s²` },
+          { label: 'mg sin θ', kind: 'number', value: inclineMetrics.parallelN, decimals: 1, suffix: ' N' },
+          { label: 'Normal N', kind: 'number', value: inclineMetrics.normalN, decimals: 1, suffix: ' N' },
+          { label: 'Friction', kind: 'number', value: inclineMetrics.frictionN, decimals: 1, suffix: ' N' },
+          { label: 'Acceleration', kind: 'number', value: inclineMetrics.accelMs2, decimals: 2, suffix: ' m/s²' },
         ]
       : archetype === 'pendulum'
         ? [
-            { label: 'Period T', value: `${pendulumMetrics.periodS.toFixed(2)} s` },
-            { label: 'Peak speed', value: `${pendulumMetrics.maxSpeedMs.toFixed(2)} m/s` },
-            { label: 'Max tension', value: `${pendulumMetrics.maxTensionN.toFixed(1)} N` },
-            { label: 'Drop height', value: `${pendulumMetrics.releaseHeightM.toFixed(2)} m` },
+            { label: 'Period T', kind: 'number', value: pendulumMetrics.periodS, decimals: 2, suffix: ' s' },
+            { label: 'Peak speed', kind: 'number', value: pendulumMetrics.maxSpeedMs, decimals: 2, suffix: ' m/s' },
+            { label: 'Max tension', kind: 'number', value: pendulumMetrics.maxTensionN, decimals: 1, suffix: ' N' },
+            { label: 'Drop height', kind: 'number', value: pendulumMetrics.releaseHeightM, decimals: 2, suffix: ' m' },
           ]
         : archetype === 'projectile'
           ? [
-              { label: 'Flight time', value: `${projectileMetrics.timeOfFlightS.toFixed(2)} s` },
-              { label: 'Max height', value: `${projectileMetrics.maxHeightM.toFixed(1)} m` },
-              { label: 'Range R', value: `${projectileMetrics.rangeM.toFixed(1)} m` },
-              { label: 'Impact speed', value: `${projectileMetrics.impactSpeedMs.toFixed(1)} m/s` },
+              { label: 'Flight time', kind: 'number', value: projectileMetrics.timeOfFlightS, decimals: 2, suffix: ' s' },
+              { label: 'Max height', kind: 'number', value: projectileMetrics.maxHeightM, decimals: 1, suffix: ' m' },
+              { label: 'Range R', kind: 'number', value: projectileMetrics.rangeM, decimals: 1, suffix: ' m' },
+              { label: 'Impact speed', kind: 'number', value: projectileMetrics.impactSpeedMs, decimals: 1, suffix: ' m/s' },
             ]
           : [
-              { label: circuitCopy.currentLabel, value: `${(circuitMetrics.currentA ?? 0).toFixed(2)} A` },
-              { label: circuitCopy.powerLabel, value: `${(circuitMetrics.powerW ?? 0).toFixed(2)} W` },
+              {
+                label: circuitCopy.currentLabel,
+                kind: 'number',
+                value: circuitMetrics.currentA ?? 0,
+                decimals: 2,
+                suffix: ' A',
+              },
+              {
+                label: circuitCopy.powerLabel,
+                kind: 'number',
+                value: circuitMetrics.powerW ?? 0,
+                decimals: 2,
+                suffix: ' W',
+              },
               {
                 label: circuitCopy.bulbStateLabel,
+                kind: 'text',
                 value: circuitMetrics.bulbOn ? circuitCopy.bulbOn : circuitCopy.bulbOff,
               },
               {
                 label: circuitCopy.switchStateLabel,
+                kind: 'text',
                 value: circuitParams.switchClosed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
               },
             ];
@@ -219,39 +825,38 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
           <p className="type-body-md mt-3 text-ink-secondary">{t.sandboxSub}</p>
         </div>
 
-        {/* Archetype segmented switcher + toolbar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 md:flex-nowrap">
+        {/* 4 Interactive Archetype Cards (role="tablist") + canvas overlay toolbar */}
+        <div className="mb-6 space-y-4">
           <div
-            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface p-1 sm:flex-nowrap"
+            ref={archetypeGridRef}
+            className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
             role="tablist"
             aria-label="Physics archetypes"
           >
-            {(['incline', 'pendulum', 'projectile', 'circuit'] as SandboxArchetypeId[]).map((id) => {
-              const active = archetype === id;
-              return (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => handleArchetypeChange(id)}
-                  className={`min-h-10 rounded-sm px-4 py-2 text-sm font-medium transition-colors duration-150 ease-out whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                    active
-                      ? 'bg-primary text-on-primary'
-                      : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
-                  }`}
-                >
-                  {t.archetypes[id].name}
-                </button>
-              );
-            })}
+            {ARCHETYPE_IDS.map((id, idx) => (
+              <ArchetypeCard
+                key={id}
+                id={id}
+                index={idx}
+                name={t.archetypes[id].name}
+                paramsLine={t.archetypes[id].paramsLine}
+                active={archetype === id}
+                inView={archetypeGridInView}
+                buttonRef={(el) => {
+                  tabRefs.current[idx] = el;
+                }}
+                onSelect={() => handleArchetypeChange(id)}
+                onKeyDown={(e) => handleTabKeyDown(idx, e)}
+              />
+            ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
             <button
               type="button"
               onClick={() => setSketchMode((v) => !v)}
               aria-pressed={sketchMode}
-              className={`btn-utility min-h-10 gap-2 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 ${
+              className={`btn-utility min-h-11 gap-2 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 ${
                 sketchMode
                   ? 'border-primary bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint'
                   : 'text-ink-secondary hover:text-ink'
@@ -266,7 +871,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                 type="button"
                 onClick={() => setShowVectors((v) => !v)}
                 aria-pressed={showVectors}
-                className={`btn-utility min-h-10 gap-2 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 ${
+                className={`btn-utility min-h-11 gap-2 px-3.5 py-2 text-xs whitespace-nowrap shrink-0 ${
                   showVectors
                     ? 'border-primary bg-primary-tint text-primary hover:border-primary hover:bg-primary-tint'
                     : 'text-ink-secondary hover:text-ink'
@@ -310,10 +915,10 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
               {/* Playback + formula strip */}
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline bg-surface px-5 py-3.5 md:flex-nowrap">
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <button
+                  <MagneticButton
                     type="button"
                     onClick={() => setIsPlaying((p) => !p)}
-                    className="btn-primary min-h-10 px-4 py-2 text-sm shrink-0"
+                    className="btn-primary min-h-11 px-4 py-2 text-sm shrink-0"
                   >
                     {isPlaying ? (
                       <Pause className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -321,11 +926,11 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                       <Play className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     )}
                     {isPlaying ? t.pauseLabel : t.playLabel}
-                  </button>
+                  </MagneticButton>
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="btn-utility min-h-10 gap-2 px-3.5 py-2 text-sm shrink-0"
+                    className="btn-utility min-h-11 gap-2 px-3.5 py-2 text-sm shrink-0"
                   >
                     <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                     {t.resetLabel}
@@ -338,9 +943,20 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
               {/* Tabular live readout strip */}
               <div className="grid grid-cols-2 divide-x divide-y divide-hairline border-t border-hairline bg-canvas-soft sm:grid-cols-4 sm:divide-y-0">
                 {readouts.map((r) => (
-                  <div key={r.label} className="px-4 py-3.5">
+                  <div key={`${archetype}-${r.label}`} className="px-4 py-3.5">
                     <p className="text-xs font-medium text-ink-muted whitespace-nowrap">{r.label}</p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink whitespace-nowrap">{r.value}</p>
+                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink whitespace-nowrap">
+                      {r.kind === 'number' ? (
+                        <AnimatedNumber
+                          key={`${archetype}-${r.label}`}
+                          value={r.value}
+                          decimals={r.decimals}
+                          suffix={r.suffix}
+                        />
+                      ) : (
+                        r.value
+                      )}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -521,7 +1137,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                           type="button"
                           onClick={() => setCircuitParams((p) => ({ ...p, switchClosed: false }))}
                           aria-pressed={!circuitParams.switchClosed}
-                          className={`min-h-10 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`min-h-11 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             !circuitParams.switchClosed
                               ? 'bg-primary text-on-primary'
                               : 'text-ink-secondary hover:bg-surface hover:text-ink'
@@ -533,7 +1149,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                           type="button"
                           onClick={() => setCircuitParams((p) => ({ ...p, switchClosed: true }))}
                           aria-pressed={circuitParams.switchClosed}
-                          className={`min-h-10 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`min-h-11 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             circuitParams.switchClosed
                               ? 'bg-primary text-on-primary'
                               : 'text-ink-secondary hover:bg-surface hover:text-ink'
@@ -574,7 +1190,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedOption(opt.id)}
-                      className={`w-full rounded-md border px-3.5 py-3 text-left text-xs leading-relaxed transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      className={`min-h-11 w-full rounded-md border px-3.5 py-3 text-left text-xs leading-relaxed transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         active
                           ? 'border-primary bg-primary-tint font-medium text-ink'
                           : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:bg-canvas-soft hover:text-ink'
@@ -586,47 +1202,59 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                 })}
               </div>
 
-              {evaluation && (
-                <div
-                  className={`mt-4 rounded-md border p-4 text-xs leading-relaxed ${
-                    evaluation.verdict === 'demonstrated'
-                      ? 'border-accent-green/35 bg-tint-green text-ink'
-                      : 'border-accent-orange/35 bg-tint-orange text-ink'
-                  }`}
-                >
-                  <div
-                    className={`mb-2 flex items-center gap-2 font-semibold ${
-                      evaluation.verdict === 'demonstrated' ? 'text-ink' : 'text-accent-orange-deep'
-                    }`}
-                  >
-                    {evaluation.verdict === 'demonstrated' && (
-                      <CheckCircle2
-                        className="h-4 w-4 shrink-0 text-accent-green"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {evaluation.verdict === 'partial' && (
-                      <HelpCircle
-                        className="h-4 w-4 shrink-0 text-accent-orange"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {evaluation.verdict === 'misconception' && (
-                      <AlertTriangle
-                        className="h-4 w-4 shrink-0 text-accent-orange"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>{t.verdictLabels[evaluation.verdict]}</span>
-                  </div>
-                  <p className="font-medium text-ink">{evaluation.summary}</p>
-                  <p className="mt-1 text-ink-secondary">{evaluation.correction}</p>
-                  <p className="mt-2.5 border-t border-hairline pt-2 font-medium text-ink">{evaluation.nextStep}</p>
-                </div>
-              )}
+              <div style={allow3D ? { perspective: 950 } : undefined}>
+                <AnimatePresence mode="wait">
+                  {evaluation && (
+                    <motion.div
+                      key={`${archetype}-${selectedOption}`}
+                      initial={
+                        allow3D
+                          ? { opacity: 0, rotateX: -18, y: -6, transformOrigin: 'top center' }
+                          : { opacity: 0 }
+                      }
+                      animate={allow3D ? { opacity: 1, rotateX: 0, y: 0 } : { opacity: 1 }}
+                      exit={allow3D ? { opacity: 0, rotateX: 10, y: -4 } : { opacity: 0 }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0.16 : 0.36,
+                        ease: EASE_PAGE_SETTLE,
+                      }}
+                      className={`mt-4 rounded-md border p-4 text-xs leading-relaxed ${
+                        evaluation.verdict === 'demonstrated'
+                          ? 'border-accent-green/35 bg-tint-green text-ink'
+                          : 'border-accent-orange/35 bg-tint-orange text-ink'
+                      }`}
+                    >
+                      <div
+                        className={`mb-2 flex items-center gap-2 font-semibold ${
+                          evaluation.verdict === 'demonstrated' ? 'text-ink' : 'text-accent-orange-deep'
+                        }`}
+                      >
+                        {evaluation.verdict === 'demonstrated' && (
+                          <InkCheckmark className="h-4 w-4 shrink-0 text-accent-green" />
+                        )}
+                        {evaluation.verdict === 'partial' && (
+                          <HelpCircle
+                            className="h-4 w-4 shrink-0 text-accent-orange"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {evaluation.verdict === 'misconception' && (
+                          <AlertTriangle
+                            className="h-4 w-4 shrink-0 text-accent-orange"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{t.verdictLabels[evaluation.verdict]}</span>
+                      </div>
+                      <p className="font-medium text-ink">{evaluation.summary}</p>
+                      <p className="mt-1 text-ink-secondary">{evaluation.correction}</p>
+                      <p className="mt-2.5 border-t border-hairline pt-2 font-medium text-ink">{evaluation.nextStep}</p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </div>
         </div>

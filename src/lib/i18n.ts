@@ -111,7 +111,7 @@ const COPY_EN: CopyBundle = {
   heroTitleAccent: 'move',
   heroTitleEnd: ' — and explain itself',
   heroSub:
-    'KalaKriti turns a handwritten mechanics sketch into a live, vernacular-first Matter.js physics experiment',
+    'KalaKritii turns a handwritten mechanics sketch into a live, vernacular-first Matter.js physics experiment',
   heroGapLead: 'The gap:',
   heroGapBody:
     'students memorize formulas, never see forces become motion, and nobody checks whether the idea landed',
@@ -190,7 +190,7 @@ const COPY_EN: CopyBundle = {
       ],
     },
   },
-  pipelineKicker: 'How KalaKriti works',
+  pipelineKicker: 'How KalaKritii works',
   pipelineTitle: 'From notebook sketch to real understanding in five steps',
   pipelineSub: 'Snap your diagram, test how forces behave in real time, and explain the idea back in your own words.',
   pipelineNote:
@@ -206,7 +206,7 @@ const COPY_EN: CopyBundle = {
     {
       step: '02 · Read',
       title: 'Understand your labels',
-      body: 'KalaKriti recognizes the setup, reads your written angles and numbers, and explains it simply in your language.',
+      body: 'KalaKritii recognizes the setup, reads your written angles and numbers, and explains it simply in your language.',
       tag: 'Plain-language breakdown',
       tone: 'copper',
     },
@@ -251,18 +251,18 @@ const COPY_EN: CopyBundle = {
       body: 'They hand over the final numerical answer in seconds. The student stays passive and the underlying misconception stays hidden.',
     },
     {
-      name: 'KalaKriti',
+      name: 'KalaKritii',
       body: 'Your own sketch → deterministic live physics → teach-back in English, Marathi + English, or Hindi + English. Built so students test their own intuition.',
       highlight: true,
     },
   ],
   archKicker: 'System design and trust',
   archTitle: 'Gemini 4 for intelligence, deterministic code for correctness',
-  ctaTitle: 'Bring KalaKriti to your classroom or study group',
+  ctaTitle: 'Bring KalaKritii to your classroom or study group',
   ctaSub: 'No student login required. Leave your email to request the sprint demo kit or pilot updates.',
   ctaPlaceholder: 'teacher@school.edu',
   ctaButton: 'Request demo access',
-  ctaSuccess: 'Thanks — we recorded your interest for the next KalaKriti pilot cohort',
+  ctaSuccess: 'Thanks — we recorded your interest for the next KalaKritii pilot cohort',
   ctaError: 'Enter a valid email address',
 };
 
@@ -531,7 +531,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     ambiguousTitle: 'Diagram looks ambiguous',
     unsupportedTitle: 'Diagram type not supported in this MVP',
     unsupportedFallback:
-      'KalaKriti currently supports inclined plane, simple pendulum, projectile motion, and series or parallel electric circuits (up to 5 branches). Circuits with 6+ branches, mixed series-parallel circuits, and other components are not supported yet.',
+      'KalaKritii currently supports inclined plane, simple pendulum, projectile motion, and series or parallel electric circuits (up to 5 branches). Circuits with 6+ branches, mixed series-parallel circuits, and other components are not supported yet.',
     chooseAnother: 'Choose another image',
     geminiReadingPrefix: 'Gemini reading',
     provenance: {
@@ -573,7 +573,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     ambiguousTitle: 'Diagram नीट clear दिसत नाही',
     unsupportedTitle: 'हा diagram type सध्या supported नाही',
     unsupportedFallback:
-      'KalaKriti मध्ये सध्या Inclined plane, Simple pendulum, Projectile motion आणि Series किंवा Parallel electric circuit (5 branches पर्यंत) supported आहेत. 6+ branches, mixed series-parallel circuits आणि इतर components सध्या supported नाहीत.',
+      'KalaKritii मध्ये सध्या Inclined plane, Simple pendulum, Projectile motion आणि Series किंवा Parallel electric circuit (5 branches पर्यंत) supported आहेत. 6+ branches, mixed series-parallel circuits आणि इतर components सध्या supported नाहीत.',
     chooseAnother: 'दुसरा photo निवडा',
     geminiReadingPrefix: 'Gemini reading',
     provenance: {
@@ -616,7 +616,7 @@ export const VERIFY_COPY: Record<Lang, VerifyLocaleCopy> = {
     ambiguousTitle: 'Diagram साफ नहीं दिख रहा',
     unsupportedTitle: 'यह diagram type अभी supported नहीं है',
     unsupportedFallback:
-      'KalaKriti अभी Inclined plane, Simple pendulum, Projectile motion और Series या Parallel electric circuit (5 branches तक) support करता है। 6+ branches, mixed series-parallel circuits और बाकी components अभी supported नहीं हैं।',
+      'KalaKritii अभी Inclined plane, Simple pendulum, Projectile motion और Series या Parallel electric circuit (5 branches तक) support करता है। 6+ branches, mixed series-parallel circuits और बाकी components अभी supported नहीं हैं।',
     chooseAnother: 'दूसरी photo चुनें',
     geminiReadingPrefix: 'Gemini reading',
     provenance: {
@@ -798,7 +798,7 @@ export interface VoiceTeachBackCopy {
   stopRecording: string;
   recordingNow: string;
   timerHint: string;
-  autoStoppedNotice: string;
+  autoStoppedNotice: (submitLabel: string) => string;
   tooShortNotice: string;
   fileTooLargeNotice: string;
   previewLabel: string;
@@ -834,13 +834,13 @@ export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
     typeTab: 'Type',
     speakTab: 'Speak',
     privacyLine:
-      'Your voice is sent to Google Gemini to transcribe and check your explanation. KalaKriti does not store your recording.',
+      'Your voice is sent to Google Gemini to transcribe and check your explanation. KalaKritii does not store your recording.',
     startRecording: 'Start recording',
     stopRecording: 'Stop recording',
     recordingNow: 'Recording…',
     timerHint: '3s minimum · 45s auto-stop',
-    autoStoppedNotice:
-      'Stopped automatically at 45 seconds. Listen to your preview, then click "Check my explanation".',
+    autoStoppedNotice: (submitLabel) =>
+      `Stopped automatically at 45 seconds. Listen to your preview, then click "${submitLabel}".`,
     tooShortNotice: 'Please speak for at least 3 seconds so we can hear your explanation clearly.',
     fileTooLargeNotice:
       'This recording exceeds the 5 MB limit. Please record a shorter explanation or switch to Type.',
@@ -871,13 +871,13 @@ export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
     typeTab: 'Type करा',
     speakTab: 'बोला',
     privacyLine:
-      'तुमचा आवाज transcribe करून तुमचं explanation check करण्यासाठी Google Gemini ला पाठवला जातो. KalaKriti तुमची recording save करत नाही.',
+      'तुमचा आवाज transcribe करून तुमचं explanation check करण्यासाठी Google Gemini ला पाठवला जातो. KalaKritii तुमची recording save करत नाही.',
     startRecording: 'Record सुरू करा',
     stopRecording: 'Record थांबवा',
     recordingNow: 'Record होत आहे…',
     timerHint: 'किमान 3s · 45s ला auto-stop',
-    autoStoppedNotice:
-      '45 seconds ला recording आपोआप थांबली. Preview ऐका, मग "माझं explanation check करा" दाबा.',
+    autoStoppedNotice: (submitLabel) =>
+      `45 seconds ला recording आपोआप थांबली. Preview ऐका, मग "${submitLabel}" दाबा.`,
     tooShortNotice: 'कृपया किमान 3 seconds तरी बोला म्हणजे तुमचं explanation नीट ऐकू येईल.',
     fileTooLargeNotice:
       'ही recording 5 MB limit पेक्षा मोठी आहे. कृपया जरा short बोला किंवा Type करा.',
@@ -908,13 +908,13 @@ export const VOICE_TEACH_BACK_COPY: Record<Lang, VoiceTeachBackCopy> = {
     typeTab: 'Type करें',
     speakTab: 'बोलें',
     privacyLine:
-      'आपकी आवाज़ transcribe करके आपका explanation check करने के लिए Google Gemini को भेजी जाती है। KalaKriti आपकी recording save नहीं करता।',
+      'आपकी आवाज़ transcribe करके आपका explanation check करने के लिए Google Gemini को भेजी जाती है। KalaKritii आपकी recording save नहीं करता।',
     startRecording: 'Record शुरू करें',
     stopRecording: 'Record रोकें',
     recordingNow: 'Record हो रहा है…',
     timerHint: 'कम से कम 3s · 45s पर auto-stop',
-    autoStoppedNotice:
-      '45 seconds पर recording अपने-आप रुक गई। Preview सुनें, फिर "मेरा explanation check करें" दबाएं।',
+    autoStoppedNotice: (submitLabel) =>
+      `45 seconds पर recording अपने-आप रुक गई। Preview सुनें, फिर "${submitLabel}" दबाएं।`,
     tooShortNotice: 'कृपया कम से कम 3 seconds बोलें ताकि आपका explanation साफ सुन सकें।',
     fileTooLargeNotice:
       'यह recording 5 MB limit से बड़ी है। कृपया थोड़ा short बोलें या Type करें।',
@@ -994,8 +994,22 @@ export interface WorkspaceLocaleCopy {
   noMisconceptionFallback: string;
   feedbackLabel: string;
   principlesDemonstratedLabel: string;
+  principlesConsideredLabel: string;
+  principleCoveredBadge: string;
+  principleNotCoveredBadge: string;
   followUpQuestionLabel: string;
+  stretchQuestionLabel: string;
   changeSliderTryAgain: string;
+  answerFollowUpButton: string;
+  followUpAnswerLabel: string;
+  followUpPlaceholder: string;
+  followUpSubmitLabel: string;
+  followUpSubmittingLabel: string;
+  followUpHideButton: string;
+  followUpVerdictFixed: string;
+  followUpVerdictShaky: string;
+  followUpErrorSaved: string;
+  followUpBackToSimulation: string;
 }
 
 export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
@@ -1011,12 +1025,12 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
     readingDiagramButton: 'Reading diagram…',
     captureCameraButton: 'Capture with Camera',
     privacyNote:
-      'The image is sent to Google Gemini for structured extraction and is not stored by KalaKriti.',
+      'The image is sent to Google Gemini for structured extraction and is not stored by KalaKritii.',
     sessionKicker: 'How your session works · 5 quick steps',
     sessionSteps: [
       {
         lead: '1. Read:',
-        body: 'KalaKriti reads mechanics values (angles, mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state) without inventing missing numbers.',
+        body: 'KalaKritii reads mechanics values (angles, mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state) without inventing missing numbers.',
       },
       {
         lead: '2. Verify:',
@@ -1032,7 +1046,7 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
       },
       {
         lead: '5. Understanding Check:',
-        body: 'See 3-principle rubric coverage, one misconception to fix, and a follow-up experiment.',
+        body: 'See 3-principle rubric coverage, any misconception to fix, and a follow-up experiment.',
       },
     ],
     samplesHeading: 'Or start with a sample notebook diagram',
@@ -1076,11 +1090,25 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
     gotRightBadge: 'One thing you got right',
     gotRightFallback: 'You shared your observation of the physics simulation.',
     misconceptionBadge: 'Biggest misconception',
-    noMisconceptionFallback: 'No major misconception found',
+    noMisconceptionFallback: 'No misconception detected',
     feedbackLabel: 'Feedback',
     principlesDemonstratedLabel: 'Principles demonstrated',
+    principlesConsideredLabel: 'Principles considered',
+    principleCoveredBadge: 'Covered',
+    principleNotCoveredBadge: 'Not covered',
     followUpQuestionLabel: 'Follow-up question',
+    stretchQuestionLabel: 'Stretch question',
     changeSliderTryAgain: 'Change a slider & try again',
+    answerFollowUpButton: 'Answer this follow-up (optional)',
+    followUpAnswerLabel: 'Your follow-up answer',
+    followUpPlaceholder: 'Answer the follow-up question in 1–2 sentences...',
+    followUpSubmitLabel: 'Check follow-up answer',
+    followUpSubmittingLabel: 'Checking follow-up…',
+    followUpHideButton: 'Hide',
+    followUpVerdictFixed: 'That fixes it',
+    followUpVerdictShaky: 'Still shaky',
+    followUpErrorSaved: 'Could not check that, your answer is saved here',
+    followUpBackToSimulation: 'Back to simulation',
   },
   mr: {
     backToOverview: 'Overview वर परत जा',
@@ -1094,12 +1122,12 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
     readingDiagramButton: 'Diagram वाचत आहे…',
     captureCameraButton: 'Camera ने photo घ्या',
     privacyNote:
-      'हा photo values वाचण्यासाठी Google Gemini ला पाठवला जातो; KalaKriti तुमचा photo save करत नाही.',
+      'हा photo values वाचण्यासाठी Google Gemini ला पाठवला जातो; KalaKritii तुमचा photo save करत नाही.',
     sessionKicker: 'Session कसं चालतं · 5 सोपे steps',
     sessionSteps: [
       {
         lead: '1. Read:',
-        body: 'KalaKriti तुमच्या diagram मधले mechanics values (angle, mass, length, velocity, friction) आणि circuit values (voltage, resistance, switch state) वाचतो — missing numbers guess करत नाही.',
+        body: 'KalaKritii तुमच्या diagram मधले mechanics values (angle, mass, length, velocity, friction) आणि circuit values (voltage, resistance, switch state) वाचतो — missing numbers guess करत नाही.',
       },
       {
         lead: '2. Verify:',
@@ -1115,7 +1143,7 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
       },
       {
         lead: '5. Understanding Check:',
-        body: '3 key physics ideas पैकी काय cover झालं, कोणता गैरसमज सुधारता येईल आणि पुढे काय try करायचं ते पहा.',
+        body: '3 key physics ideas पैकी काय cover झालं, असल्यास कोणता गैरसमज सुधारता येईल आणि पुढे काय try करायचं ते पहा.',
       },
     ],
     samplesHeading: 'किंवा sample notebook diagram ने सुरू करा',
@@ -1158,11 +1186,25 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
     gotRightBadge: 'एक गोष्ट तुम्ही बरोबर सांगितली',
     gotRightFallback: 'तुम्ही simulation मध्ये जे पाहिलं ते नीट सांगितलं.',
     misconceptionBadge: 'सुधारण्यासारखा गैरसमज',
-    noMisconceptionFallback: 'मोठा गैरसमज आढळला नाही',
+    noMisconceptionFallback: 'कोणताही गैरसमज आढळला नाही',
     feedbackLabel: 'Feedback',
     principlesDemonstratedLabel: 'बरोबर आलेले physics ideas',
+    principlesConsideredLabel: 'Check केलेले 3 principles',
+    principleCoveredBadge: 'Cover झालं',
+    principleNotCoveredBadge: 'राहून गेलं',
     followUpQuestionLabel: 'पुढे करून पहा (Follow-up)',
+    stretchQuestionLabel: 'अजून पुढे विचार करा (Stretch question)',
     changeSliderTryAgain: 'Slider बदलून पुन्हा try करा',
+    answerFollowUpButton: 'हा follow-up answer करा (optional)',
+    followUpAnswerLabel: 'तुमचं follow-up उत्तर',
+    followUpPlaceholder: 'Follow-up प्रश्नाचं उत्तर 1–2 वाक्यांत लिहा...',
+    followUpSubmitLabel: 'Follow-up उत्तर check करा',
+    followUpSubmittingLabel: 'Follow-up check करत आहे…',
+    followUpHideButton: 'लपवा',
+    followUpVerdictFixed: 'आता concept clear झाला',
+    followUpVerdictShaky: 'अजून थोडं shaky आहे',
+    followUpErrorSaved: 'हे आत्ता check करता आलं नाही, तुमचं उत्तर इथेच save आहे',
+    followUpBackToSimulation: 'Simulation वर परत जा',
   },
   hi: {
     backToOverview: 'Overview पर वापस जाएं',
@@ -1176,12 +1218,12 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
     readingDiagramButton: 'Diagram पढ़ रहे हैं…',
     captureCameraButton: 'Camera से photo लें',
     privacyNote:
-      'यह photo values पढ़ने के लिए Google Gemini को भेजी जाती है; KalaKriti आपकी photo save नहीं करता।',
+      'यह photo values पढ़ने के लिए Google Gemini को भेजी जाती है; KalaKritii आपकी photo save नहीं करता।',
     sessionKicker: 'Session कैसे चलता है · 5 आसान steps',
     sessionSteps: [
       {
         lead: '1. Read:',
-        body: 'KalaKriti आपके diagram से mechanics values (angle, mass, length, velocity, friction) और circuit values (voltage, resistance, switch state) पढ़ता है — missing numbers guess नहीं करता।',
+        body: 'KalaKritii आपके diagram से mechanics values (angle, mass, length, velocity, friction) और circuit values (voltage, resistance, switch state) पढ़ता है — missing numbers guess नहीं करता।',
       },
       {
         lead: '2. Verify:',
@@ -1197,7 +1239,7 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
       },
       {
         lead: '5. Understanding Check:',
-        body: 'देखें 3 key physics ideas में से क्या cover हुआ, कौन सी गलतफहमी सुधारनी है और आगे क्या try करना है।',
+        body: 'देखें 3 key physics ideas में से क्या cover हुआ, अगर कोई गलतफहमी हो तो उसे सुधारें और आगे क्या try करना है।',
       },
     ],
     samplesHeading: 'या sample notebook diagram से शुरू करें',
@@ -1240,10 +1282,24 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
     gotRightBadge: 'एक बात जो आपने सही बताई',
     gotRightFallback: 'आपने simulation में जो देखा उसे अच्छे से बताया।',
     misconceptionBadge: 'सुधारने लायक गलतफहमी',
-    noMisconceptionFallback: 'कोई बड़ी गलतफहमी नहीं मिली',
+    noMisconceptionFallback: 'कोई गलतफहमी नहीं मिली',
     feedbackLabel: 'Feedback',
     principlesDemonstratedLabel: 'सही बताए गए physics ideas',
+    principlesConsideredLabel: 'Check किए गए 3 principles',
+    principleCoveredBadge: 'Cover हुआ',
+    principleNotCoveredBadge: 'छूट गया',
     followUpQuestionLabel: 'आगे try करें (Follow-up)',
+    stretchQuestionLabel: 'थोड़ा आगे सोचें (Stretch question)',
     changeSliderTryAgain: 'Slider बदलकर फिर से try करें',
+    answerFollowUpButton: 'इस follow-up का जवाब दें (optional)',
+    followUpAnswerLabel: 'आपका follow-up जवाब',
+    followUpPlaceholder: 'Follow-up सवाल का जवाब 1–2 वाक्यों में लिखें...',
+    followUpSubmitLabel: 'Follow-up जवाब check करें',
+    followUpSubmittingLabel: 'Follow-up check हो रहा है…',
+    followUpHideButton: 'छुपाएं',
+    followUpVerdictFixed: 'अब concept clear है',
+    followUpVerdictShaky: 'अभी थोड़ा shaky है',
+    followUpErrorSaved: 'यह अभी check नहीं हो सका, आपका जवाब यहीं save है',
+    followUpBackToSimulation: 'Simulation पर वापस जाएं',
   },
 };

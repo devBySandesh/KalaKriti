@@ -32,6 +32,9 @@
   --color-accent-teal: #2a9d99;
   --color-accent-green: #1aae39;
   --color-accent-brown: #523410;
+  --color-ink-navy: #14213d;
+  --color-marigold: #e89c17;
+  --color-marigold-soft: #fff8e6;
 
   --color-tint-green: #eef9f1;
   --color-tint-orange: #fff4ec;
@@ -432,17 +435,14 @@
   /* Subtle compositor-only drift for floating hand-drawn diagrams */
   .sketch-float-a {
     animation: sketchFloatA 7.5s ease-in-out infinite alternate;
-    will-change: transform;
   }
 
   .sketch-float-b {
     animation: sketchFloatB 8.8s ease-in-out infinite alternate;
-    will-change: transform;
   }
 
   .sketch-float-c {
     animation: sketchFloatC 9.6s ease-in-out infinite alternate;
-    will-change: transform;
   }
 
   /* Notion-styled parameter range slider */
@@ -524,6 +524,223 @@
     border-color: var(--color-primary-active);
     transform: scale(0.95);
   }
+
+  /* TactileSlider: transparent native track + thumb when custom GPU visuals render */
+  input[type="range"].kk-slider-tactile:not(:disabled)::-webkit-slider-runnable-track {
+    background: transparent;
+  }
+
+  input[type="range"].kk-slider-tactile:not(:disabled)::-webkit-slider-thumb {
+    opacity: 0;
+    height: 28px;
+    width: 28px;
+    margin-top: -12px;
+  }
+
+  input[type="range"].kk-slider-tactile:not(:disabled)::-moz-range-track {
+    background: transparent;
+  }
+
+  input[type="range"].kk-slider-tactile:not(:disabled)::-moz-range-thumb {
+    opacity: 0;
+    height: 28px;
+    width: 28px;
+  }
+
+  /* 9. Ink-fill sweep on magnetic primary buttons (GPU scaleX only) */
+  .ink-sweep-btn {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .ink-sweep-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(105deg, var(--color-ink-navy) 0%, #004c94 60%, var(--color-primary-active) 100%);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 340ms var(--ease-notion);
+    pointer-events: none;
+  }
+
+  .ink-sweep-btn:hover:not(:disabled)::before,
+  .ink-sweep-btn:focus-visible:not(:disabled)::before {
+    transform: scaleX(1);
+  }
+
+  .ink-unlock-pulse::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(100deg, rgba(232, 156, 23, 0.45) 0%, rgba(42, 157, 153, 0.4) 50%, rgba(0, 117, 222, 0) 100%);
+    transform-origin: left center;
+    animation: inkUnlockSweep 640ms var(--ease-notion) forwards;
+    pointer-events: none;
+  }
+
+  /* 6 & 12. Traveling marigold edge light on hover / selected cards */
+  .marigold-edge-card {
+    position: relative;
+  }
+
+  .marigold-edge-card::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: conic-gradient(
+      from var(--marigold-angle, 0deg),
+      rgba(232, 156, 23, 0) 0deg,
+      rgba(232, 156, 23, 0.92) 48deg,
+      rgba(42, 157, 153, 0.52) 86deg,
+      rgba(232, 156, 23, 0) 132deg,
+      rgba(232, 156, 23, 0) 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 260ms var(--ease-notion);
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  .marigold-edge-card:hover::after,
+  .marigold-edge-card.marigold-edge-active::after {
+    opacity: 1;
+    animation: marigoldOrbit 2.8s linear infinite;
+  }
+
+  /* 4. Ruled notebook sheet & blueprint grid ghost layers for Hero 3D stack */
+  .notebook-ruled-sheet {
+    background-color: #fbf9f4;
+    background-image:
+      linear-gradient(90deg, transparent 28px, rgba(221, 91, 0, 0.2) 28px, rgba(221, 91, 0, 0.2) 29px, transparent 29px),
+      repeating-linear-gradient(
+        180deg,
+        transparent 0px,
+        transparent 25px,
+        rgba(20, 33, 61, 0.1) 25px,
+        rgba(20, 33, 61, 0.1) 26px
+      );
+  }
+
+  .blueprint-grid-sheet {
+    background-color: #f3f8fb;
+    background-image:
+      linear-gradient(to right, rgba(42, 157, 153, 0.13) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(42, 157, 153, 0.13) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  /* 10. Step 1 marching dashes on drag-over */
+  .dropzone-marching-dash {
+    animation: marchingDash 0.85s linear infinite;
+  }
+
+  /* 11. Step 2 gentle breathing amber glow on missing values (on td for Safari/WebKit table safety) */
+  .verify-missing-glow > td {
+    position: relative;
+    background-color: rgba(255, 244, 236, 0.72);
+  }
+
+  .verify-missing-glow > td::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(232, 156, 23, 0.14) 0%, rgba(232, 156, 23, 0.05) 65%, rgba(232, 156, 23, 0.02) 100%);
+    opacity: 0.45;
+    animation: calmAmberBreathe 2.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* 15. Step 5 follow-up subtle breathing border */
+  .followup-breathe-border {
+    position: relative;
+  }
+
+  .followup-breathe-border::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    border: 1.5px solid rgba(232, 156, 23, 0.52);
+    opacity: 0.25;
+    animation: calmAmberBreathe 3.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* 15. Step 5 misconception card amber edge-light */
+  .misconception-edge-light {
+    position: relative;
+    box-shadow: inset 3px 0 0 rgba(232, 156, 23, 0.55), var(--shadow-soft);
+  }
+
+  /* 14. Step 4 concentric sound ripple rings */
+  .voice-ripple-ring {
+    animation: voiceRippleExpand 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    pointer-events: none;
+  }
+}
+
+@keyframes inkUnlockSweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@property --marigold-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes marigoldOrbit {
+  from {
+    --marigold-angle: 0deg;
+  }
+  to {
+    --marigold-angle: 360deg;
+  }
+}
+
+@keyframes marchingDash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes calmAmberBreathe {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes voiceRippleExpand {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.78);
+    opacity: 0;
+  }
 }
 
 @keyframes sketchFloatA {
@@ -553,6 +770,12 @@
   }
 }
 
+@media (hover: none), (pointer: coarse) {
+  .marigold-edge-card::after {
+    animation: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -564,5 +787,12 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .marigold-edge-card::after,
+  .followup-breathe-border::after,
+  .verify-missing-glow > td::after,
+  .voice-ripple-ring {
+    animation: none !important;
   }
 }

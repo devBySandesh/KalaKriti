@@ -27,7 +27,7 @@ export interface ScopeVerifiedItem {
   readonly detail: string;
 }
 
-export const BRAND_NAME = 'KalaKriti';
+export const BRAND_NAME = 'KalaKritii';
 
 export const FOOTER_META = 'By Sandesh Torkad · English · Marathi + English · Hindi + English';
 

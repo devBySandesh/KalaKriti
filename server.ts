@@ -5,10 +5,16 @@ import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import {
-  TEACH_BACK_FALLBACK_DEFAULTS,
+  FOLLOW_UP_TEXT_SCHEMA,
+  FOLLOW_UP_VOICE_SCHEMA,
+  TEXT_TEACH_BACK_SCHEMA,
   VOICE_TEACH_BACK_SCHEMA,
   VOICE_TEACH_BACK_TIMEOUT_MS,
+  normalizeFollowUpTextResult,
+  normalizeFollowUpVoiceResult,
+  normalizeTextTeachBackResult,
   normalizeVoiceTeachBackResult,
+  validateFollowUpRequest,
   validateTeachBackInput,
 } from './src/lib/voiceTeachBack.ts';
 import { MAX_PARALLEL_BRANCHES } from './src/types/kalakriti.ts';
@@ -188,9 +194,10 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   };
 }
 
-async function createVoiceTeachBackInteraction(
+async function createSchemaTeachBackInteraction(
   ai: GoogleGenAI,
   input: Parameters<GoogleGenAI['interactions']['create']>[0]['input'],
+  schema: Record<string, unknown>,
   timeoutMs: number
 ) {
   const controller = new AbortController();
@@ -206,7 +213,7 @@ async function createVoiceTeachBackInteraction(
           response_format: {
             type: 'text',
             mime_type: 'application/json',
-            schema: VOICE_TEACH_BACK_SCHEMA,
+            schema,
           },
           store: false,
         },
@@ -232,7 +239,7 @@ async function createVoiceTeachBackInteraction(
           response_format: {
             type: 'text',
             mime_type: 'application/json',
-            schema: VOICE_TEACH_BACK_SCHEMA,
+            schema,
           },
           store: false,
         },
@@ -581,6 +588,20 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
       return;
     }
 
+    const isFollowUpMode = body.followUpMode === true;
+    let followUpMeta: { followUpQuestion: string; originalMisconception: string | null } | null = null;
+    if (isFollowUpMode) {
+      const validatedFollowUp = validateFollowUpRequest(body);
+      if (!validatedFollowUp.ok) {
+        res.status(400).json({ error: validatedFollowUp.error });
+        return;
+      }
+      followUpMeta = {
+        followUpQuestion: validatedFollowUp.followUpQuestion,
+        originalMisconception: validatedFollowUp.originalMisconception,
+      };
+    }
+
     const validated = validateTeachBackInput(body);
     if (!validated.ok) {
       res.status(400).json({ error: validated.error });
@@ -604,6 +625,145 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
           : 'inclined_plane';
 
     const confirmedParamsJson = JSON.stringify(confirmedParams);
+    const languageInstruction = getTeachBackLanguageInstruction(language);
+
+    if (isFollowUpMode && followUpMeta) {
+      const hasSimulationOutcome =
+        body.simulationOutcome !== undefined &&
+        body.simulationOutcome !== null &&
+        (typeof body.simulationOutcome === 'string'
+          ? body.simulationOutcome.trim().length > 0
+          : typeof body.simulationOutcome !== 'object' ||
+            Object.keys(body.simulationOutcome as Record<string, unknown>).length > 0);
+      const simulationOutcomeSection = hasSimulationOutcome
+        ? `\nSimulation outcome:\n${JSON.stringify(body.simulationOutcome)}`
+        : '';
+      const misconceptionLine = followUpMeta.originalMisconception
+        ? followUpMeta.originalMisconception
+        : 'None — no misconception was detected in the student’s initial explanation. This follow-up is a stretch question; grade whether the student’s follow-up answer accurately answers it using the diagram parameters.';
+
+      if (validated.mode === 'voice') {
+        const followUpVoicePrompt = `You are doing a brief, terminal follow-up understanding check on a student's spoken physics answer for a ${diagramType.replace(/_/g, ' ')} simulation.
+
+Diagram parameters:
+${confirmedParamsJson}${simulationOutcomeSection}
+Original misconception from the initial check:
+${misconceptionLine}
+Follow-up question asked to the student:
+${followUpMeta.followUpQuestion}
+
+${languageInstruction}
+(Apply this Language & style rule to explanation — keep transcript in Step 1 strictly faithful to the exact words spoken.)
+
+Step 1 — Listen & Transcribe Faithfully:
+- First verify whether actual intelligible human speech is present in the audio.
+- Produce a faithful transcript of ONLY the words actually spoken in the audio.
+- NEVER invent, guess, or hallucinate unheard words or physics ideas from the diagram parameters, original misconception, or follow-up question above.
+- Do not write placeholder tags like "[silence]" or "(no audio)" in transcript; use "" when no speech is heard.
+- Code-switching between English, Hindi, and Marathi is completely normal: preserve English physics terms (such as voltage, resistance, current, friction, gravity, angle, pendulum, switch, series, parallel, closed loop, mg sin θ, Ohm's law) verbatim in the transcript rather than translating or rewriting them.
+- Set detected_language to "en", "hi", "mr", or "mixed" (use "mixed" when the student code-switches between languages).
+
+Step 2 — Handle Silence, Noise, or Unintelligible Audio:
+- If the audio is silent, contains only background noise/static/breathing, or is too quiet or garbled to reliably tell what the student answered:
+  * Set audio_clarity to "inconclusive".
+  * Set verdict to "inconclusive".
+  * Set transcript to "" (or only the tiny fragment genuinely heard, never guessed words).
+  * Write a warm, non-judgmental retry explanation (1–2 concise sentences) following the Language & style rule above asking the student to record again in a quieter spot or switch to typing. NEVER mark inconclusive audio as wrong.
+
+Step 3 — Grade Follow-Up Concept Only (when audio_clarity is "clear" or "partial"):
+- Grade ONLY this follow-up answer against the follow-up question and the original misconception (if any) using the diagram parameters.
+- Do NOT grade accent, pronunciation, grammar, script choice, or fluency. Credit valid conceptual explanations expressed in everyday English, Hindi, Marathi, or code-switched phrasing.
+- Set verdict to "fixed" if the student's answer conceptually resolves the follow-up question / fixes the original misconception (if any), or "still_shaky" if the misconception persists or the reasoning is still incomplete/wrong.
+- Write 1 or 2 concise sentences in explanation saying why, following the Language & style rule above.
+- NEVER generate a new follow-up question and do NOT end explanation with a question. This is a terminal check with no further loop.
+
+Return strict JSON matching the schema only.`;
+
+        try {
+          const interaction = await createSchemaTeachBackInteraction(
+            ai,
+            [
+              {
+                type: 'audio',
+                mime_type: validated.audioMimeType,
+                data: validated.audioBase64,
+              },
+              {
+                type: 'text',
+                text: followUpVoicePrompt,
+              },
+            ],
+            FOLLOW_UP_VOICE_SCHEMA,
+            VOICE_TEACH_BACK_TIMEOUT_MS
+          );
+          const outputText = interaction.output_text?.trim();
+          if (!outputText) {
+            res.status(502).json({ error: 'Empty response received from Gemini follow-up check.' });
+            return;
+          }
+          const parsed = parseJsonResponse(outputText);
+          res.json(normalizeFollowUpVoiceResult(parsed, language));
+        } catch (err) {
+          // Never log audio payloads or full SDK request objects.
+          console.error(
+            '[/api/teach-back follow-up voice error]',
+            err instanceof Error ? err.message : 'Unknown error'
+          );
+          const { status, message } = formatGeminiError(err);
+          res.status(status).json({ error: message });
+        }
+        return;
+      }
+
+      const followUpTextPrompt = `You are doing a brief, terminal follow-up understanding check on a student's written physics answer for a ${diagramType.replace(/_/g, ' ')} simulation.
+
+Diagram parameters:
+${confirmedParamsJson}${simulationOutcomeSection}
+Original misconception from the initial check:
+${misconceptionLine}
+Follow-up question asked to the student:
+${followUpMeta.followUpQuestion}
+Student's follow-up answer:
+${validated.explanationText}
+
+${languageInstruction}
+Apply this Language & style rule to explanation.
+
+Rules:
+- Grade ONLY this follow-up answer against the follow-up question and the original misconception (if any) using the diagram parameters.
+- Do NOT grade accent, pronunciation, grammar, or fluency. Credit valid conceptual explanations expressed in everyday English, Hindi, Marathi, or code-switched phrasing.
+- Set verdict to "fixed" if the student's answer conceptually resolves the follow-up question / fixes the original misconception (if any), or "still_shaky" if the misconception persists or the reasoning is still incomplete/wrong.
+- Write 1 or 2 concise sentences in explanation saying why, following the Language & style rule above.
+- NEVER generate a new follow-up question and do NOT end explanation with a question. This is a terminal check with no further loop.
+
+Return strict JSON matching the schema only.`;
+
+      try {
+        const interaction = await createSchemaTeachBackInteraction(
+          ai,
+          followUpTextPrompt,
+          FOLLOW_UP_TEXT_SCHEMA,
+          VOICE_TEACH_BACK_TIMEOUT_MS
+        );
+        const outputText = interaction.output_text?.trim();
+        if (!outputText) {
+          res.status(502).json({ error: 'Empty response received from Gemini follow-up check.' });
+          return;
+        }
+        const parsed = parseJsonResponse(outputText);
+        res.json(normalizeFollowUpTextResult(parsed, language));
+      } catch (err) {
+        // Never log full SDK request objects.
+        console.error(
+          '[/api/teach-back follow-up text error]',
+          err instanceof Error ? err.message : 'Unknown error'
+        );
+        const { status, message } = formatGeminiError(err);
+        res.status(status).json({ error: message });
+      }
+      return;
+    }
+
     const simulationOutcomeJson = JSON.stringify(body.simulationOutcome ?? {});
     const fallbackRubric =
       diagramType === 'electric_circuit' &&
@@ -614,8 +774,6 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
       ? body.rubricPrinciples.filter((p): p is string => typeof p === 'string').slice(0, 3)
       : fallbackRubric;
     const effectiveRubric = rubricPrinciples.length > 0 ? rubricPrinciples : fallbackRubric;
-
-    const languageInstruction = getTeachBackLanguageInstruction(language);
 
     if (validated.mode === 'voice') {
       const voiceTeachBackPrompt = `You are checking a student's spoken physics explanation for a ${diagramType.replace('_', ' ')} simulation.
@@ -628,7 +786,7 @@ Rubric principles (3 total):
 ${JSON.stringify(effectiveRubric)}
 
 ${languageInstruction}
-(Apply this Language & style rule to feedback, follow_up_question, correct_point, misconception, and principles_met — keep transcript in Step 1 strictly faithful to the exact words spoken.)
+(Apply this Language & style rule to feedback, follow_up_question, correct_point, misconception, principles_met, and principles_considered — keep transcript in Step 1 strictly faithful to the exact words spoken.)
 
 Step 1 — Listen & Transcribe Faithfully:
 - First verify whether actual intelligible human speech is present in the audio.
@@ -646,21 +804,28 @@ Step 2 — Handle Silence, Noise, or Unintelligible Audio:
   * Set misconception to null.
   * Set correct_point to null.
   * Set principles_met to [].
+  * Set principles_considered to [].
   * Write warm, non-judgmental feedback and follow_up_question following the Language & style rule above asking the student to record again or switch to typing. NEVER mark inconclusive audio as wrong.
 
 Step 3 — Grade Concepts Only (when audio_clarity is "clear" or "partial"):
 - Grade ONLY physics concepts demonstrated against the 3 rubric principles and the simulation outcome. NEVER grade accent, pronunciation, grammar, script choice, or fluency.
 - Credit valid conceptual explanations expressed in everyday English, Hindi, Marathi, or code-switched phrasing.
 - For an open electric circuit (switch_closed: false), accurately explaining that the open switch breaks the loop so no current flows (I = 0) and the bulb stays off directly demonstrates the closed-loop principle and must be credited in correct_point, principles_met, and rubric_coverage.
-- rubric_coverage MUST be an integer 0, 1, 2, or 3 counting how many of the 3 rubric principles the student demonstrated (NOT a percentage).
-- principles_met MUST list only the rubric principles demonstrated (0 to 3 items), phrased following the Language & style rule above.
-- misconception MUST name the single biggest physics misconception stated by the student (or null if no major misconception was stated), phrased following the Language & style rule above.
-- Write correct_point, misconception (if any), follow_up_question, feedback (2–3 encouraging sentences, without simply giving away the full answer), and principles_met following the Language & style rule above.
+- principles_considered MUST be an array of all 3 rubric principles in order, each as { "principle": string, "met": boolean } (phrased following the Language & style rule above), showing every principle considered and whether the student demonstrated it.
+- rubric_coverage MUST be an integer 0, 1, 2, or 3 matching the exact count of items in principles_considered with met: true (NOT a percentage).
+- principles_met MUST list only the rubric principles from principles_considered where met is true (0 to 3 items), phrased following the Language & style rule above.
+- misconception is nullable (string | null) and MUST be populated ONLY when the student actually stated an incorrect physics idea (an active wrong claim), phrased following the Language & style rule above.
+- A missing or omitted rubric principle is a gap (already tracked by met: false in principles_considered), NOT a misconception. NEVER invent, stretch, or fabricate a flaw, and NEVER report "did not mention X" or "forgot to explain Y" as a misconception.
+- If everything the student stated is physically accurate (even if incomplete, e.g., 1/3 or 2/3 principles), set misconception to JSON null (NOT a sentence like "No misconception found").
+- follow_up_question rules:
+  * When misconception is non-null: ask a focused correction question targeting that specific misconception.
+  * When misconception is null: ask a stretch question — a deeper "what if", parameter-change, or transfer question extending the concept beyond what the student already said (NOT a correction question).
+- Write correct_point, misconception (when non-null), follow_up_question, feedback (2–3 encouraging sentences, without simply giving away the full answer), principles_met, and principles_considered following the Language & style rule above.
 
 Return strict JSON matching the schema only.`;
 
       try {
-        const interaction = await createVoiceTeachBackInteraction(
+        const interaction = await createSchemaTeachBackInteraction(
           ai,
           [
             {
@@ -673,6 +838,7 @@ Return strict JSON matching the schema only.`;
               text: voiceTeachBackPrompt,
             },
           ],
+          VOICE_TEACH_BACK_SCHEMA,
           VOICE_TEACH_BACK_TIMEOUT_MS
         );
         const outputText = interaction.output_text?.trim();
@@ -681,7 +847,7 @@ Return strict JSON matching the schema only.`;
           return;
         }
         const parsed = parseJsonResponse(outputText);
-        res.json(normalizeVoiceTeachBackResult(parsed, language));
+        res.json(normalizeVoiceTeachBackResult(parsed, language, effectiveRubric));
       } catch (err) {
         // Never log audio payloads or full SDK request objects.
         console.error('[/api/teach-back voice error]', err instanceof Error ? err.message : 'Unknown error');
@@ -692,37 +858,41 @@ Return strict JSON matching the schema only.`;
     }
 
     const studentExplanation = validated.explanationText;
-    const teachBackPrompt = `You are checking a student's understanding of a ${diagramType.replace('_', ' ')} physics simulation.
+    const teachBackPrompt = `You are checking a student's understanding of a ${diagramType.replace(/_/g, ' ')} physics simulation.
 Confirmed parameters:
 ${confirmedParamsJson}
 Simulation outcome:
 ${simulationOutcomeJson}
-Rubric principles:
+Rubric principles (3 total):
 ${JSON.stringify(effectiveRubric)}
 Student explanation:
 ${studentExplanation}
 
 ${languageInstruction}
-Apply this Language & style rule to correct_point, misconception (if any), follow_up_question, feedback, and principles_met.
+Apply this Language & style rule to correct_point, misconception (when non-null), follow_up_question, feedback, principles_met, and principles_considered.
 
-Return valid JSON only with this exact structure:
-{
-  "correct_point": "one thing the student got right",
-  "misconception": null,
-  "rubric_coverage": 0,
-  "principles_met": [],
-  "follow_up_question": "one question that helps the student fix or deepen the idea",
-  "feedback": "two or three encouraging sentences"
-}
 Rules:
-- Write correct_point, misconception (if any), follow_up_question, feedback, and principles_met following the Language & style rule above.
-- misconception must be the single biggest misconception as a string, or null if no major misconception is found.
-- rubric_coverage must be an integer from 0 to 3.
-- principles_met must be an array of the rubric principles demonstrated.
-- Do not grade accent, grammar or fluency. If the explanation is too unclear to judge, say so instead of marking it wrong. Do not simply give the full answer.`;
+- Grade ONLY physics concepts demonstrated against the 3 rubric principles and the simulation outcome. Do not grade accent, grammar or fluency. If the explanation is too unclear to judge, say so instead of marking it wrong. Do not simply give the full answer.
+- principles_considered MUST include all 3 rubric principles in order, each as { "principle": string, "met": boolean } (phrased following the Language & style rule above), indicating whether the student demonstrated each one.
+- rubric_coverage MUST be an integer from 0 to 3 matching the exact count of items in principles_considered with met: true.
+- principles_met MUST be an array of the principle strings from principles_considered where met is true.
+- misconception is nullable (string | null) and MUST be populated ONLY when the student actually stated an incorrect physics idea (an active wrong claim), phrased following the Language & style rule above.
+- A missing or omitted rubric principle is a gap (already tracked by met: false in principles_considered), NOT a misconception. NEVER invent, stretch, or fabricate a flaw, and NEVER report "did not mention X" or "forgot to explain Y" as a misconception.
+- If everything the student stated is physically accurate (even if incomplete, e.g., 1/3 or 2/3 principles), set misconception to JSON null (NOT a sentence like "No misconception found").
+- follow_up_question rules:
+  * When misconception is non-null: ask a focused correction question targeting that specific misconception.
+  * When misconception is null: ask a stretch question — a deeper "what if", parameter-change, or transfer question extending the concept beyond what the student already said (NOT a correction question).
+- Write correct_point, misconception (when non-null), follow_up_question, feedback (2–3 encouraging sentences), principles_met, and principles_considered following the Language & style rule above.
+
+Return strict JSON matching the schema only.`;
 
     try {
-      const interaction = await createJsonInteractionWithFallback(ai, teachBackPrompt);
+      const interaction = await createSchemaTeachBackInteraction(
+        ai,
+        teachBackPrompt,
+        TEXT_TEACH_BACK_SCHEMA,
+        VOICE_TEACH_BACK_TIMEOUT_MS
+      );
       const outputText = interaction.output_text?.trim();
       if (!outputText) {
         res.status(502).json({ error: 'Empty response received from Gemini understanding check.' });
@@ -730,43 +900,9 @@ Rules:
       }
 
       const parsed = parseJsonResponse(outputText);
-      const rawCoverage = Number(parsed.rubric_coverage);
-      const rubricCoverage = Number.isFinite(rawCoverage)
-        ? Math.min(3, Math.max(0, Math.round(rawCoverage)))
-        : 0;
-
-      const rawMisconception = parsed.misconception;
-      const misconception =
-        typeof rawMisconception === 'string' &&
-        rawMisconception.trim() !== '' &&
-        rawMisconception.trim().toLowerCase() !== 'null' &&
-        rawMisconception.trim().toLowerCase() !== 'none'
-          ? rawMisconception.trim()
-          : null;
-
-      const textFallbacks = TEACH_BACK_FALLBACK_DEFAULTS[language];
-
-      res.json({
-        correct_point:
-          typeof parsed.correct_point === 'string' && parsed.correct_point.trim()
-            ? parsed.correct_point.trim()
-            : textFallbacks.correct_point,
-        misconception,
-        rubric_coverage: rubricCoverage,
-        principles_met: Array.isArray(parsed.principles_met)
-          ? parsed.principles_met.filter((p): p is string => typeof p === 'string').slice(0, 3)
-          : [],
-        follow_up_question:
-          typeof parsed.follow_up_question === 'string' && parsed.follow_up_question.trim()
-            ? parsed.follow_up_question.trim()
-            : textFallbacks.follow_up_question,
-        feedback:
-          typeof parsed.feedback === 'string' && parsed.feedback.trim()
-            ? parsed.feedback.trim()
-            : textFallbacks.feedback,
-      });
+      res.json(normalizeTextTeachBackResult(parsed, language, effectiveRubric));
     } catch (err) {
-      console.error('[/api/teach-back error]', err);
+      console.error('[/api/teach-back error]', err instanceof Error ? err.message : 'Unknown error');
       const { status, message } = formatGeminiError(err);
       res.status(status).json({ error: message });
     }
@@ -797,7 +933,7 @@ Rules:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`KalaKriti server listening on http://0.0.0.0:${PORT}`);
+    console.log(`KalaKritii server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

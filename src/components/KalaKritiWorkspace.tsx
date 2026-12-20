@@ -1,4 +1,14 @@
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,18 +16,37 @@ import {
   ArrowUpRight,
   Camera,
   CheckCircle2,
-  Loader2,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  MessageSquare,
   Mic,
   Pause,
   PenTool,
   Play,
   RotateCcw,
   ShieldCheck,
-  Square,
   Upload,
 } from 'lucide-react';
 import { CircuitCanvas } from './CircuitCanvas';
 import { MatterCanvas } from './MatterCanvas';
+import { TeachBackComposer, type TeachBackVoicePayload } from './TeachBackComposer';
+import {
+  AnimatedNumber,
+  BrandLogoMark,
+  InkCheckmark,
+  InkStatusNib,
+  MagneticButton,
+  PaperAlert,
+  TactileSlider,
+  TiltCard,
+  WorkspacePageFlip,
+} from './motion/MotionPrimitives';
+import {
+  EASE_PAGE_SETTLE,
+  SPRING_INTERACTIVE,
+  useMotionCapabilities,
+} from '../lib/motion';
 import {
   computeCircuitMetrics,
   computeInclineMetrics,
@@ -49,16 +78,15 @@ import {
   type ParamHintKey,
 } from '../lib/i18n';
 import {
-  MAX_AUDIO_BYTES,
-  MAX_RECORDING_SECONDS,
   MIN_RECORDING_SECONDS,
-  formatRecordingTime,
-  pickSupportedAudioMimeType,
+  normalizeMisconception,
+  normalizePrinciplesConsidered,
 } from '../lib/voiceTeachBack';
 import type {
   CircuitTopology,
   ConfirmedParameters,
   ExtractionResponse,
+  FollowUpTeachBackResponse,
   LanguageOption,
   ParallelBranchKind,
   SupportedArchetype,
@@ -163,6 +191,54 @@ function sourceToneClass(tone: 'vector' | 'copper' | 'ink'): string {
   return 'font-medium text-ink';
 }
 
+function ProvenanceChip({
+  label,
+  tone,
+  prefersReducedMotion,
+}: Readonly<{
+  label: string;
+  tone: 'vector' | 'copper' | 'ink';
+  prefersReducedMotion: boolean;
+}>) {
+  return (
+    <motion.span
+      key={label}
+      initial={prefersReducedMotion ? { opacity: 0.7 } : { opacity: 0.65, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={SPRING_INTERACTIVE}
+      className={`inline-block ${sourceToneClass(tone)}`}
+    >
+      {label}
+    </motion.span>
+  );
+}
+
+function MissingInkInputWrap({
+  highlighted,
+  prefersReducedMotion,
+  children,
+}: Readonly<{
+  highlighted: boolean;
+  prefersReducedMotion: boolean;
+  children: ReactNode;
+}>) {
+  return (
+    <span className="relative inline-block">
+      {children}
+      {highlighted ? (
+        <motion.span
+          aria-hidden="true"
+          initial={prefersReducedMotion ? { opacity: 0 } : { scaleX: 0, opacity: 0.9 }}
+          animate={prefersReducedMotion ? { opacity: 1 } : { scaleX: 1, opacity: 1 }}
+          transition={{ duration: prefersReducedMotion ? 0.16 : 0.42, ease: EASE_PAGE_SETTLE }}
+          style={{ transformOrigin: 'left center' }}
+          className="pointer-events-none absolute right-0 -bottom-0.5 left-0 h-[2px] rounded-full bg-gradient-to-r from-marigold via-accent-orange to-primary"
+        />
+      ) : null}
+    </span>
+  );
+}
+
 function sampleStickerStyle(spec: SampleDiagramSpec): { pill: string; dot: string } {
   if (spec.archetype === 'inclined_plane') {
     return {
@@ -239,11 +315,18 @@ export function KalaKritiWorkspace({
   const circuitCopy = CIRCUIT_UI_COPY[lang];
   const voiceCopy = VOICE_TEACH_BACK_COPY[lang];
   const wsCopy = WORKSPACE_COPY[lang];
+  const dropzoneMaskId = `dropzone-mask-${useId().replace(/:/g, '')}`;
+  const { prefersReducedMotion, allow3D, allowPointerEffects } = useMotionCapabilities();
 
   const [screen, setScreen] = useState<WorkspaceScreen>('start');
+  const [flipDirection, setFlipDirection] = useState<1 | -1>(1);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [extractError, setExtractError] = useState('');
+  const [extractErrorNudge, setExtractErrorNudge] = useState(0);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [confirmUnlockSignal, setConfirmUnlockSignal] = useState(0);
+  const [focusTeachBackNext, setFocusTeachBackNext] = useState(false);
   const [extraction, setExtraction] = useState<ExtractionResponse | null>(null);
 
   // Step 2 editable verification inputs
@@ -292,115 +375,60 @@ export function KalaKritiWorkspace({
   const [explanationText, setExplanationText] = useState('');
   const [grading, setGrading] = useState(false);
   const [gradeError, setGradeError] = useState('');
-  const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'recorded'>('idle');
-  const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
-  const [recordedDurationSec, setRecordedDurationSec] = useState(0);
-  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
-  const [recordedMimeType, setRecordedMimeType] = useState('');
-  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
-  const [voiceNoticeKey, setVoiceNoticeKey] = useState<'auto_stopped' | 'too_short' | null>(null);
-  const [voiceBlockReason, setVoiceBlockReason] = useState<
-    'unsupported' | 'permission_denied' | 'mic_unavailable' | null
-  >(null);
   const [voiceError, setVoiceError] = useState('');
+  const [teachBackResetSignal, setTeachBackResetSignal] = useState(0);
 
-  // Step 5 understanding check state
+  // Step 5 understanding check & optional follow-up state
   const [teachBackResult, setTeachBackResult] = useState<TeachBackResponse | null>(null);
+  const [followUpExpanded, setFollowUpExpanded] = useState(false);
+  const [followUpMode, setFollowUpMode] = useState<'type' | 'speak'>('type');
+  const [followUpText, setFollowUpText] = useState('');
+  const [followUpSubmitting, setFollowUpSubmitting] = useState(false);
+  const [followUpTextError, setFollowUpTextError] = useState('');
+  const [followUpVoiceError, setFollowUpVoiceError] = useState('');
+  const [followUpResult, setFollowUpResult] = useState<FollowUpTeachBackResponse | null>(null);
+  const [followUpResetSignal, setFollowUpResetSignal] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const teachBackInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const recordingTimerRef = useRef<number | null>(null);
-  const recordingStartedAtRef = useRef<number>(0);
-  const autoStoppedRef = useRef(false);
-  const discardOnStopRef = useRef(false);
-  const isMountedRef = useRef(true);
+  const followUpRequestIdRef = useRef(0);
+  const dragDepthRef = useRef(0);
+  const prevVerifyStateRef = useRef<{
+    extraction: ExtractionResponse | null;
+    canProceed: boolean;
+  }>({
+    extraction: null,
+    canProceed: false,
+  });
 
-  const supportedVoiceMimeType = useMemo(() => {
-    if (
-      typeof window === 'undefined' ||
-      typeof MediaRecorder === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia
-    ) {
-      return null;
-    }
-    return pickSupportedAudioMimeType(MediaRecorder);
-  }, []);
-
-  const clearRecordingTimer = () => {
-    if (recordingTimerRef.current !== null) {
-      window.clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
+  const navigateToScreen = (next: WorkspaceScreen) => {
+    setScreen((prev) => {
+      const prevIdx = STEP_LIST.findIndex((s) => s.id === prev);
+      const nextIdx = STEP_LIST.findIndex((s) => s.id === next);
+      if (prevIdx !== nextIdx) {
+        setFlipDirection(nextIdx >= prevIdx ? 1 : -1);
+      }
+      return next;
+    });
   };
 
-  const stopMicTracks = () => {
-    const stream = mediaStreamRef.current;
-    if (stream) {
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
-      mediaStreamRef.current = null;
-    }
+  const reportExtractError = (message: string) => {
+    setExtractError(message);
+    setExtractErrorNudge((n) => n + 1);
   };
 
-  const cancelActiveRecording = () => {
-    discardOnStopRef.current = true;
-    clearRecordingTimer();
-    const recorder = mediaRecorderRef.current;
-    mediaRecorderRef.current = null;
-    if (recorder && recorder.state !== 'inactive') {
-      try {
-        recorder.stop();
-      } catch {
-        // Ignore if already inactive.
-      }
-    }
-    stopMicTracks();
-    audioChunksRef.current = [];
+  const resetFollowUpState = () => {
+    followUpRequestIdRef.current += 1;
+    setFollowUpExpanded(false);
+    setFollowUpMode('type');
+    setFollowUpText('');
+    setFollowUpResult(null);
+    setFollowUpTextError('');
+    setFollowUpVoiceError('');
+    setFollowUpSubmitting(false);
+    setFollowUpResetSignal((n) => n + 1);
   };
-
-  const resetVoiceRecording = () => {
-    cancelActiveRecording();
-    setVoiceState('idle');
-    setRecordingElapsedSec(0);
-    setRecordedDurationSec(0);
-    setRecordedBlob(null);
-    setRecordedMimeType('');
-    setAudioPreviewUrl(null);
-    setVoiceNoticeKey(null);
-    setVoiceError('');
-  };
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      cancelActiveRecording();
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (audioPreviewUrl) {
-        URL.revokeObjectURL(audioPreviewUrl);
-      }
-    };
-  }, [audioPreviewUrl]);
-
-  useEffect(() => {
-    if (screen !== 'teachBack' || teachBackMode !== 'speak') {
-      discardOnStopRef.current = true;
-      if (mediaRecorderRef.current || mediaStreamRef.current) {
-        cancelActiveRecording();
-        setVoiceState((prev) => (prev === 'recording' ? 'idle' : prev));
-        setRecordingElapsedSec(0);
-      }
-    }
-  }, [screen, teachBackMode]);
 
   const currentStepIndex = STEP_LIST.findIndex((s) => s.id === screen);
 
@@ -503,8 +531,10 @@ export function KalaKritiWorkspace({
     setTeachBackResult(null);
     setExplanationText('');
     setTeachBackMode('type');
-    setVoiceBlockReason(null);
-    resetVoiceRecording();
+    setGradeError('');
+    setVoiceError('');
+    setTeachBackResetSignal((n) => n + 1);
+    resetFollowUpState();
     resetPredictionState();
     try {
       const response = await fetch('/api/extract', {
@@ -536,20 +566,16 @@ export function KalaKritiWorkspace({
       setAssumedFrictionless(init.assumedFrictionless);
       setAssumedUnitMass(init.assumedUnitMass);
       setAssumedGroundLevel(init.assumedGroundLevel);
-      setScreen('verify');
+      navigateToScreen('verify');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setExtractError(err instanceof Error ? err.message : circuitCopy.extractFailed);
+      reportExtractError(err instanceof Error ? err.message : circuitCopy.extractFailed);
     } finally {
       setExtracting(false);
     }
   };
 
-  const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
+  const processSelectedFile = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result !== 'string') return;
@@ -573,14 +599,52 @@ export function KalaKritiWorkspace({
         void runExtraction(compressedUrl, 'image/jpeg');
       };
       img.onerror = () => {
-        setExtractError(wsCopy.decodeImageError);
+        reportExtractError(wsCopy.decodeImageError);
       };
       img.src = rawDataUrl;
     };
     reader.onerror = () => {
-      setExtractError(wsCopy.readImageError);
+      reportExtractError(wsCopy.readImageError);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    processSelectedFile(file);
+  };
+
+  const handleDropZoneDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (extracting) return;
+    dragDepthRef.current += 1;
+    setIsDragOver(true);
+  };
+
+  const handleDropZoneDragOver = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (extracting) return;
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDropZoneDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDropZoneDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragOver(false);
+    if (extracting) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    processSelectedFile(file);
   };
 
   const handleSampleClick = async (spec: SampleDiagramSpec) => {
@@ -591,7 +655,7 @@ export function KalaKritiWorkspace({
       await runExtraction(pngUrl, 'image/png');
     } catch (err) {
       setExtracting(false);
-      setExtractError(err instanceof Error ? err.message : wsCopy.loadSampleError);
+      reportExtractError(err instanceof Error ? err.message : wsCopy.loadSampleError);
     }
   };
 
@@ -630,6 +694,18 @@ export function KalaKritiWorkspace({
       assumedGroundLevel,
     ]
   );
+
+  useEffect(() => {
+    const prev = prevVerifyStateRef.current;
+    if (screen === 'verify' && extraction) {
+      if (prev.extraction === extraction && !prev.canProceed && verificationStatus.canProceed) {
+        setConfirmUnlockSignal((n) => n + 1);
+      }
+      prevVerifyStateRef.current = { extraction, canProceed: verificationStatus.canProceed };
+    } else {
+      prevVerifyStateRef.current = { extraction: null, canProceed: false };
+    }
+  }, [screen, extraction, verificationStatus.canProceed]);
 
   const handleConfirmValues = () => {
     if (!extraction || !verificationStatus.canProceed || !isSupportedArchetype(extraction.diagram_type)) {
@@ -755,7 +831,7 @@ export function KalaKritiWorkspace({
 
     resetPredictionState();
     setResetToken((n) => n + 1);
-    setScreen('simulate');
+    navigateToScreen('simulate');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -771,177 +847,20 @@ export function KalaKritiWorkspace({
     setIsPlaying(hasPlayedOnce);
   };
 
-  // Step 4: Voice Recording (MediaRecorder -> inline audio to Gemini)
-  const handleStopRecording = (wasAutoStop = false) => {
-    clearRecordingTimer();
-    autoStoppedRef.current = wasAutoStop;
-    const recorder = mediaRecorderRef.current;
-    if (recorder && recorder.state !== 'inactive') {
-      try {
-        recorder.stop();
-      } catch {
-        stopMicTracks();
-        setVoiceState('idle');
-      }
-    } else {
-      stopMicTracks();
-      setVoiceState('idle');
-    }
-  };
-
-  const handleStartRecording = async () => {
-    if (grading || voiceState === 'recording') return;
-    if (!supportedVoiceMimeType || !navigator.mediaDevices?.getUserMedia) {
-      setVoiceBlockReason('unsupported');
-      return;
-    }
-
-    resetVoiceRecording();
-    setVoiceBlockReason(null);
-    discardOnStopRef.current = false;
-
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      stopMicTracks();
-      const errName = err instanceof DOMException || err instanceof Error ? err.name : '';
-      const errMsg = err instanceof Error ? err.message : String(err);
-      console.warn('[VoiceTeachBack] getUserMedia failed:', errName, errMsg);
-      if (
-        errName === 'NotAllowedError' ||
-        errName === 'PermissionDeniedError' ||
-        errName === 'SecurityError'
-      ) {
-        setVoiceBlockReason('permission_denied');
-      } else {
-        setVoiceBlockReason('mic_unavailable');
-      }
-      return;
-    }
-
-    if (!isMountedRef.current || discardOnStopRef.current) {
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
-      return;
-    }
-
-    try {
-      mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
-      autoStoppedRef.current = false;
-      discardOnStopRef.current = false;
-
-      let recorder: MediaRecorder;
-      try {
-        recorder = new MediaRecorder(stream, { mimeType: supportedVoiceMimeType });
-      } catch {
-        recorder = new MediaRecorder(stream);
-      }
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (event: BlobEvent) => {
-        if (event.data && event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onerror = () => {
-        clearRecordingTimer();
-        mediaRecorderRef.current = null;
-        stopMicTracks();
-        audioChunksRef.current = [];
-        if (isMountedRef.current) {
-          setVoiceState('idle');
-          setRecordingElapsedSec(0);
-          setVoiceBlockReason('mic_unavailable');
-        }
-      };
-
-      recorder.onstop = () => {
-        clearRecordingTimer();
-        mediaRecorderRef.current = null;
-        stopMicTracks();
-
-        const chunks = audioChunksRef.current;
-        audioChunksRef.current = [];
-
-        if (discardOnStopRef.current || !isMountedRef.current) {
-          return;
-        }
-
-        const elapsedSec = Math.min(
-          MAX_RECORDING_SECONDS,
-          Math.max(0, (Date.now() - recordingStartedAtRef.current) / 1000)
-        );
-        const mimeType = recorder.mimeType || supportedVoiceMimeType;
-        const blob = new Blob(chunks, { type: mimeType });
-
-        if (elapsedSec < MIN_RECORDING_SECONDS || blob.size === 0) {
-          setVoiceState('idle');
-          setRecordingElapsedSec(0);
-          setRecordedDurationSec(0);
-          setRecordedBlob(null);
-          setAudioPreviewUrl(null);
-          setVoiceNoticeKey('too_short');
-          return;
-        }
-
-        if (blob.size > MAX_AUDIO_BYTES) {
-          setVoiceState('idle');
-          setRecordingElapsedSec(0);
-          setRecordedDurationSec(0);
-          setRecordedBlob(null);
-          setAudioPreviewUrl(null);
-          setVoiceError(voiceCopy.fileTooLargeNotice);
-          return;
-        }
-
-        const roundedDuration = Number(elapsedSec.toFixed(2));
-        setRecordedBlob(blob);
-        setRecordedMimeType(mimeType);
-        setRecordedDurationSec(roundedDuration);
-        setRecordingElapsedSec(roundedDuration);
-        setAudioPreviewUrl(URL.createObjectURL(blob));
-        setVoiceNoticeKey(autoStoppedRef.current ? 'auto_stopped' : null);
-        setVoiceState('recorded');
-      };
-
-      recordingStartedAtRef.current = Date.now();
-      setRecordingElapsedSec(0);
-      setVoiceState('recording');
-      recorder.start(250);
-
-      recordingTimerRef.current = window.setInterval(() => {
-        const elapsedSec = (Date.now() - recordingStartedAtRef.current) / 1000;
-        if (elapsedSec >= MAX_RECORDING_SECONDS) {
-          setRecordingElapsedSec(MAX_RECORDING_SECONDS);
-          handleStopRecording(true);
-        } else {
-          setRecordingElapsedSec(elapsedSec);
-        }
-      }, 200);
-    } catch (err) {
-      console.warn(
-        '[VoiceTeachBack] MediaRecorder start failed:',
-        err instanceof Error ? `${err.name}: ${err.message}` : String(err)
-      );
-      cancelActiveRecording();
-      setVoiceState('idle');
-      setVoiceBlockReason('mic_unavailable');
-    }
-  };
-
-  const handleSubmitVoiceTeachBack = async () => {
-    if (!recordedBlob || recordedDurationSec < MIN_RECORDING_SECONDS || grading) {
+  // Step 4: Voice teach-back submission
+  const handleSubmitVoiceTeachBack = async ({
+    blob,
+    mimeType,
+    durationSeconds,
+  }: TeachBackVoicePayload) => {
+    if (durationSeconds < MIN_RECORDING_SECONDS || grading) {
       return;
     }
     setGrading(true);
     setVoiceError('');
 
     try {
-      const audioBase64 = await blobToBase64(recordedBlob, wsCopy.readAudioError);
+      const audioBase64 = await blobToBase64(blob, wsCopy.readAudioError);
       const response = await fetch('/api/teach-back', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -951,8 +870,8 @@ export function KalaKritiWorkspace({
           simulationOutcome: currentOutcomePayload,
           rubricPrinciples: extraction?.rubric_principles ?? [],
           audioBase64,
-          audioMimeType: recordedMimeType,
-          durationSeconds: recordedDurationSec,
+          audioMimeType: mimeType,
+          durationSeconds,
           language,
         }),
       });
@@ -965,8 +884,9 @@ export function KalaKritiWorkspace({
               : wsCopy.genericGradeError)
         );
       }
+      resetFollowUpState();
       setTeachBackResult(payload);
-      setScreen('understandingCheck');
+      navigateToScreen('understandingCheck');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setVoiceError(
@@ -982,15 +902,14 @@ export function KalaKritiWorkspace({
   };
 
   const handleEditTranscriptAndRecheck = () => {
+    resetFollowUpState();
     setExplanationText(teachBackResult?.transcript ?? '');
     setTeachBackMode('type');
     setGradeError('');
     setVoiceError('');
-    setScreen('teachBack');
+    setFocusTeachBackNext(true);
+    navigateToScreen('teachBack');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    window.requestAnimationFrame(() => {
-      teachBackInputRef.current?.focus();
-    });
   };
 
   const currentOutcomePayload = useMemo(() => {
@@ -1119,8 +1038,9 @@ export function KalaKritiWorkspace({
               : wsCopy.genericGradeError)
         );
       }
+      resetFollowUpState();
       setTeachBackResult(payload);
-      setScreen('understandingCheck');
+      navigateToScreen('understandingCheck');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setGradeError(
@@ -1135,8 +1055,177 @@ export function KalaKritiWorkspace({
     }
   };
 
+  // Step 5: Optional follow-up answer submission (text or voice; never mutates teachBackResult)
+  const handleSubmitFollowUpText = async () => {
+    if (!teachBackResult || followUpSubmitting || followUpResult) {
+      return;
+    }
+    if (followUpText.trim().length < 3) {
+      setFollowUpTextError(wsCopy.shortExplanationError);
+      return;
+    }
+
+    const reqId = ++followUpRequestIdRef.current;
+    setFollowUpSubmitting(true);
+    setFollowUpTextError('');
+
+    try {
+      const response = await fetch('/api/teach-back', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          followUpMode: true,
+          diagramType: activeArchetype,
+          confirmedParameters: confirmedParams ?? currentOutcomePayload,
+          simulationOutcome: currentOutcomePayload,
+          originalMisconception: normalizeMisconception(teachBackResult.misconception),
+          followUpQuestion: teachBackResult.follow_up_question,
+          studentExplanation: followUpText.trim(),
+          language,
+        }),
+      });
+      if (followUpRequestIdRef.current !== reqId) return;
+
+      if (!response.ok) {
+        throw new Error('follow-up text request failed');
+      }
+
+      const payload = (await response.json()) as Partial<FollowUpTeachBackResponse> | null;
+      if (followUpRequestIdRef.current !== reqId) return;
+
+      if (!payload || typeof payload !== 'object') {
+        throw new Error('invalid follow-up text response');
+      }
+
+      if (payload.verdict === 'inconclusive') {
+        const msg =
+          typeof payload.explanation === 'string' && payload.explanation.trim()
+            ? payload.explanation.trim()
+            : wsCopy.followUpErrorSaved;
+        setFollowUpTextError(msg);
+        return;
+      }
+
+      if (
+        (payload.verdict !== 'fixed' && payload.verdict !== 'still_shaky') ||
+        typeof payload.explanation !== 'string' ||
+        !payload.explanation.trim()
+      ) {
+        throw new Error('invalid follow-up verdict');
+      }
+
+      setFollowUpResult({
+        verdict: payload.verdict,
+        explanation: payload.explanation.trim(),
+        transcript:
+          typeof payload.transcript === 'string' && payload.transcript.trim()
+            ? payload.transcript.trim()
+            : undefined,
+        audio_clarity: payload.audio_clarity,
+        detected_language: payload.detected_language,
+      });
+      setFollowUpExpanded(false);
+    } catch {
+      if (followUpRequestIdRef.current !== reqId) return;
+      setFollowUpTextError(wsCopy.followUpErrorSaved);
+    } finally {
+      if (followUpRequestIdRef.current === reqId) {
+        setFollowUpSubmitting(false);
+      }
+    }
+  };
+
+  const handleSubmitFollowUpVoice = async ({
+    blob,
+    mimeType,
+    durationSeconds,
+  }: TeachBackVoicePayload) => {
+    if (
+      !teachBackResult ||
+      followUpSubmitting ||
+      followUpResult ||
+      durationSeconds < MIN_RECORDING_SECONDS
+    ) {
+      return;
+    }
+
+    const reqId = ++followUpRequestIdRef.current;
+    setFollowUpSubmitting(true);
+    setFollowUpVoiceError('');
+
+    try {
+      const audioBase64 = await blobToBase64(blob, wsCopy.readAudioError);
+      if (followUpRequestIdRef.current !== reqId) return;
+
+      const response = await fetch('/api/teach-back', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          followUpMode: true,
+          diagramType: activeArchetype,
+          confirmedParameters: confirmedParams ?? currentOutcomePayload,
+          simulationOutcome: currentOutcomePayload,
+          originalMisconception: normalizeMisconception(teachBackResult.misconception),
+          followUpQuestion: teachBackResult.follow_up_question,
+          audioBase64,
+          audioMimeType: mimeType,
+          durationSeconds,
+          language,
+        }),
+      });
+      if (followUpRequestIdRef.current !== reqId) return;
+
+      if (!response.ok) {
+        throw new Error('follow-up voice request failed');
+      }
+
+      const payload = (await response.json()) as Partial<FollowUpTeachBackResponse> | null;
+      if (followUpRequestIdRef.current !== reqId) return;
+
+      if (!payload || typeof payload !== 'object') {
+        throw new Error('invalid follow-up voice response');
+      }
+
+      if (payload.verdict === 'inconclusive') {
+        const msg =
+          typeof payload.explanation === 'string' && payload.explanation.trim()
+            ? payload.explanation.trim()
+            : voiceCopy.inconclusiveNoSpeech;
+        setFollowUpVoiceError(msg);
+        return;
+      }
+
+      if (
+        (payload.verdict !== 'fixed' && payload.verdict !== 'still_shaky') ||
+        typeof payload.explanation !== 'string' ||
+        !payload.explanation.trim()
+      ) {
+        throw new Error('invalid follow-up verdict');
+      }
+
+      setFollowUpResult({
+        verdict: payload.verdict,
+        explanation: payload.explanation.trim(),
+        transcript:
+          typeof payload.transcript === 'string' && payload.transcript.trim()
+            ? payload.transcript.trim()
+            : undefined,
+        audio_clarity: payload.audio_clarity,
+        detected_language: payload.detected_language,
+      });
+      setFollowUpExpanded(false);
+    } catch {
+      if (followUpRequestIdRef.current !== reqId) return;
+      setFollowUpVoiceError(wsCopy.followUpErrorSaved);
+    } finally {
+      if (followUpRequestIdRef.current === reqId) {
+        setFollowUpSubmitting(false);
+      }
+    }
+  };
+
   const handleTryAnotherDiagram = () => {
-    setScreen('start');
+    navigateToScreen('start');
     setExtraction(null);
     setImageDataUrl(null);
     setConfirmedParams(null);
@@ -1152,8 +1241,9 @@ export function KalaKritiWorkspace({
     setTeachBackResult(null);
     setExplanationText('');
     setTeachBackMode('type');
-    setVoiceBlockReason(null);
-    resetVoiceRecording();
+    setVoiceError('');
+    setTeachBackResetSignal((n) => n + 1);
+    resetFollowUpState();
     resetPredictionState();
     setExtractError('');
     setGradeError('');
@@ -1223,7 +1313,7 @@ export function KalaKritiWorkspace({
     [confirmedParams, prediction, hasPlayedOnce, lang]
   );
 
-  const liveReadouts =
+  const liveReadouts: Array<{ label: string; value: ReactNode; localHint?: string }> =
     activeArchetype === 'inclined_plane'
       ? [
           { label: 'mg sin θ', value: `${inclineMetrics.parallelN.toFixed(1)} N` },
@@ -1243,42 +1333,76 @@ export function KalaKritiWorkspace({
             ? [
                 {
                   label: circuitCopy.totalCurrentLabel,
-                  value:
-                    circuitMetrics.currentA === null
-                      ? circuitCopy.unknownValue
-                      : `${circuitMetrics.currentA.toFixed(2)} A`,
+                  value: (
+                    <AnimatedNumber
+                      value={circuitMetrics.currentA}
+                      decimals={2}
+                      suffix=" A"
+                      fallback={circuitCopy.unknownValue}
+                    />
+                  ),
                 },
                 {
                   label: circuitCopy.branchCurrentsLabel,
-                  value: circuitMetrics.branches
-                    .map((b) =>
-                      b.currentA === null ? circuitCopy.unknownValue : `${b.currentA.toFixed(2)} A`
-                    )
-                    .join(' / '),
+                  value: (
+                    <span className="inline-flex flex-wrap items-center gap-x-1">
+                      {circuitMetrics.branches.map((b, i) => (
+                        <span key={`branch-cur-${i}`} className="inline-flex items-center">
+                          {i > 0 ? <span className="mr-1 text-ink-faint">/</span> : null}
+                          <AnimatedNumber
+                            value={b.currentA}
+                            decimals={2}
+                            suffix=" A"
+                            fallback={circuitCopy.unknownValue}
+                          />
+                        </span>
+                      ))}
+                    </span>
+                  ),
                 },
                 {
                   label: circuitCopy.eqResistanceLabel,
-                  value:
-                    circuitMetrics.equivalentResistanceOhm === null
-                      ? circuitCopy.unknownValue
-                      : `${circuitMetrics.equivalentResistanceOhm.toFixed(2)} Ω`,
+                  value: (
+                    <AnimatedNumber
+                      value={circuitMetrics.equivalentResistanceOhm}
+                      decimals={2}
+                      suffix=" Ω"
+                      fallback={circuitCopy.unknownValue}
+                    />
+                  ),
                 },
                 {
                   label: circuitCopy.powerLabel,
-                  value:
-                    circuitMetrics.powerW === null
-                      ? circuitCopy.unknownValue
-                      : `${circuitMetrics.powerW.toFixed(2)} W`,
+                  value: (
+                    <AnimatedNumber
+                      value={circuitMetrics.powerW}
+                      decimals={2}
+                      suffix=" W"
+                      fallback={circuitCopy.unknownValue}
+                    />
+                  ),
                 },
               ]
             : [
                 {
                   label: circuitCopy.currentLabel,
-                  value: `${(circuitMetrics.currentA ?? 0).toFixed(2)} A`,
+                  value: (
+                    <AnimatedNumber
+                      value={circuitMetrics.currentA ?? 0}
+                      decimals={2}
+                      suffix=" A"
+                    />
+                  ),
                 },
                 {
                   label: circuitCopy.powerLabel,
-                  value: `${(circuitMetrics.powerW ?? 0).toFixed(2)} W`,
+                  value: (
+                    <AnimatedNumber
+                      value={circuitMetrics.powerW ?? 0}
+                      decimals={2}
+                      suffix=" W"
+                    />
+                  ),
                 },
                 {
                   label: circuitCopy.bulbStateLabel,
@@ -1296,6 +1420,16 @@ export function KalaKritiWorkspace({
               { label: 'Impact speed', value: `${projectileMetrics.impactSpeedMs.toFixed(1)} m/s` },
             ];
 
+  const verifyRowMotion = (idx: number) => ({
+    initial: allow3D ? { opacity: 0, x: -16, rotateY: 5 } : { opacity: 0 },
+    animate: allow3D ? { opacity: 1, x: 0, rotateY: 0 } : { opacity: 1 },
+    transition: {
+      duration: prefersReducedMotion ? 0.18 : 0.34,
+      delay: prefersReducedMotion ? 0 : idx * 0.055,
+      ease: EASE_PAGE_SETTLE,
+    },
+  });
+
   return (
     <div className="min-h-screen paper-grid-bg text-ink">
       {/* Top Bar Contract: 3 clean zones (Notion nav-bar) */}
@@ -1306,27 +1440,8 @@ export function KalaKritiWorkspace({
             onClick={onBackToLanding}
             className="inline-flex items-center gap-2.5 rounded-xs text-[17px] font-bold tracking-[-0.025em] text-ink whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <rect
-                x="2.25"
-                y="2.25"
-                width="15.5"
-                height="15.5"
-                rx="3.5"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              />
-              <path d="M6.5 2.5V17.5" stroke="currentColor" strokeWidth="1.4" />
-              <path d="M9.5 13L12.75 7.25L15 13H9.5Z" fill="#0075de" />
-            </svg>
-            <span>KalaKriti</span>
+            <BrandLogoMark animateOnMount={true} />
+            <span>KalaKritii</span>
           </button>
 
           {/* 5-step progress breadcrumb */}
@@ -1346,7 +1461,7 @@ export function KalaKritiWorkspace({
                   key={step.id}
                   type="button"
                   disabled={!canJump}
-                  onClick={() => canJump && setScreen(step.id)}
+                  onClick={() => canJump && navigateToScreen(step.id)}
                   className={`inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-xs ${
                     isCurrent
                       ? 'border-b-2 border-primary font-semibold text-primary'
@@ -1429,6 +1544,7 @@ export function KalaKritiWorkspace({
           ) : null}
         </div>
 
+        <WorkspacePageFlip stepKey={screen} direction={flipDirection}>
         {/* STEP 1 — START: UPLOAD OR CHOOSE SAMPLE */}
         {screen === 'start' && (
           <section className="space-y-12">
@@ -1474,62 +1590,138 @@ export function KalaKritiWorkspace({
                   </div>
                 </div>
 
-                {/* Upload & Camera buttons */}
-                <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleFileSelected}
-                    className="hidden"
-                  />
-                  <input
-                    ref={cameraInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleFileSelected}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    disabled={extracting}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="btn-primary min-h-12 px-6 py-3 text-sm shrink-0"
+                {/* Interactive Drag-and-Drop Zone wrapping Upload & Camera buttons */}
+                <div
+                  style={allow3D ? { perspective: 1000 } : undefined}
+                  className="mt-7"
+                >
+                  <motion.div
+                    onDragEnter={handleDropZoneDragEnter}
+                    onDragOver={handleDropZoneDragOver}
+                    onDragLeave={handleDropZoneDragLeave}
+                    onDrop={handleDropZoneDrop}
+                    animate={
+                      isDragOver
+                        ? allow3D
+                          ? { y: -4, scale: 1.01, rotateX: 2 }
+                          : { y: 0, scale: 1, rotateX: 0 }
+                        : { y: 0, scale: 1, rotateX: 0 }
+                    }
+                    transition={SPRING_INTERACTIVE}
+                    style={
+                      isDragOver
+                        ? {
+                            boxShadow:
+                              '0 18px 36px -14px rgba(20, 33, 61, 0.16), 0 6px 0 -2px #fbf9f4, 0 7px 0 -1px rgba(20, 33, 61, 0.12), 0 12px 0 -4px #f3f8fb, 0 13px 0 -3px rgba(42, 157, 153, 0.2)',
+                          }
+                        : undefined
+                    }
+                    className={`relative rounded-xl bg-surface/90 p-5 transition-colors duration-200 ${
+                      isDragOver ? 'bg-primary-tint/45' : ''
+                    }`}
                   >
-                    {extracting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Upload className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    <span>{extracting ? wsCopy.readingDiagramButton : wsCopy.uploadPhotoButton}</span>
-                  </button>
+                    {/* Self-drawing SVG dashed ink border (marches smoothly on drag-over) */}
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[1px] h-[calc(100%-2px)] w-[calc(100%-2px)] overflow-visible"
+                    >
+                      <defs>
+                        <mask id={dropzoneMaskId}>
+                          <motion.rect
+                            x="0"
+                            y="0"
+                            width="100%"
+                            height="100%"
+                            rx="11"
+                            ry="11"
+                            fill="none"
+                            stroke="#ffffff"
+                            strokeWidth="4"
+                            initial={prefersReducedMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                            animate={{ pathLength: 1 }}
+                            transition={{
+                              duration: prefersReducedMotion ? 0.18 : 0.75,
+                              ease: EASE_PAGE_SETTLE,
+                            }}
+                          />
+                        </mask>
+                      </defs>
+                      <rect
+                        x="0"
+                        y="0"
+                        width="100%"
+                        height="100%"
+                        rx="11"
+                        ry="11"
+                        fill="none"
+                        stroke={isDragOver ? 'var(--color-primary)' : 'var(--color-hairline-strong)'}
+                        strokeWidth={isDragOver ? '2' : '1.5'}
+                        strokeDasharray="7 7"
+                        mask={prefersReducedMotion ? undefined : `url(#${dropzoneMaskId})`}
+                        className={isDragOver && !prefersReducedMotion ? 'dropzone-marching-dash' : ''}
+                      />
+                    </svg>
 
-                  <button
-                    type="button"
-                    disabled={extracting}
-                    onClick={() => cameraInputRef.current?.click()}
-                    className="btn-secondary min-h-12 px-6 py-3 text-sm shrink-0"
-                  >
-                    <Camera className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-                    <span>{wsCopy.captureCameraButton}</span>
-                  </button>
+                    <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleFileSelected}
+                        className="hidden"
+                      />
+                      <input
+                        ref={cameraInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleFileSelected}
+                        className="hidden"
+                      />
+                      <MagneticButton
+                        type="button"
+                        disabled={extracting}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="btn-primary min-h-12 px-6 py-3 text-sm shrink-0"
+                      >
+                        {extracting ? (
+                          <InkStatusNib className="h-4 w-4" />
+                        ) : (
+                          <Upload className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        <span>{extracting ? wsCopy.readingDiagramButton : wsCopy.uploadPhotoButton}</span>
+                      </MagneticButton>
+
+                      <button
+                        type="button"
+                        disabled={extracting}
+                        onClick={() => cameraInputRef.current?.click()}
+                        className="btn-secondary min-h-12 px-6 py-3 text-sm shrink-0"
+                      >
+                        <Camera className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+                        <span>{wsCopy.captureCameraButton}</span>
+                      </button>
+                    </div>
+
+                    {/* Privacy note */}
+                    <p className="relative z-10 mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
+                      <span>{wsCopy.privacyNote}</span>
+                    </p>
+                  </motion.div>
                 </div>
 
-                {/* Privacy note */}
-                <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
-                  <span>{wsCopy.privacyNote}</span>
-                </p>
-
-                {extractError ? (
-                  <div
-                    role="alert"
-                    className="mt-4 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs font-medium text-accent-orange-deep"
-                  >
-                    {extractError}
-                  </div>
-                ) : null}
+                <AnimatePresence>
+                  {extractError ? (
+                    <PaperAlert
+                      key="extract-error"
+                      nudgeKey={extractErrorNudge}
+                      className="mt-4 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs font-medium text-accent-orange-deep"
+                    >
+                      {extractError}
+                    </PaperAlert>
+                  ) : null}
+                </AnimatePresence>
               </div>
 
               {/* Right 5-step session loop summary */}
@@ -1561,15 +1753,29 @@ export function KalaKritiWorkspace({
               </div>
 
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {SAMPLE_DIAGRAMS.map((spec) => {
+                {SAMPLE_DIAGRAMS.map((spec, idx) => {
                   const sticker = sampleStickerStyle(spec);
+                  const colIdx = idx % 3;
+                  const fanAngle = colIdx === 0 ? -1.6 : colIdx === 2 ? 1.6 : 0;
                   return (
-                    <button
+                    <motion.button
                       key={spec.id}
                       type="button"
                       disabled={extracting}
                       onClick={() => void handleSampleClick(spec)}
-                      className="feature-card group flex flex-col overflow-hidden text-left transition-all duration-150 hover:border-hairline-strong hover:shadow-soft disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      style={allowPointerEffects ? { transformOrigin: 'bottom center' } : undefined}
+                      whileHover={
+                        allowPointerEffects && !extracting
+                          ? {
+                              y: -6,
+                              rotate: fanAngle,
+                              filter: 'drop-shadow(0 12px 18px rgba(20, 33, 61, 0.12))',
+                            }
+                          : undefined
+                      }
+                      whileTap={!prefersReducedMotion && !extracting ? { scale: 0.985 } : undefined}
+                      transition={SPRING_INTERACTIVE}
+                      className="feature-card group flex flex-col overflow-hidden text-left transition-colors duration-150 hover:border-hairline-strong disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <div className="aspect-[16/10] w-full overflow-hidden border-b border-hairline bg-canvas-soft">
                         <img
@@ -1603,7 +1809,7 @@ export function KalaKritiWorkspace({
                           />
                         </span>
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -1710,7 +1916,7 @@ export function KalaKritiWorkspace({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-hairline">
-                        <tr>
+                        <motion.tr {...verifyRowMotion(0)}>
                           <td className="py-3.5 pr-3 font-medium text-ink">{verifyCopy.diagramTypeRow}</td>
                           <td className="py-3.5 px-3">
                             <span className="inline-flex items-center gap-2 font-mono text-sm font-medium text-ink">
@@ -1732,7 +1938,7 @@ export function KalaKritiWorkspace({
                           <td className="py-3.5 pl-3 text-xs text-ink-muted">
                             {verifyCopy.provenance.readFromDiagram}
                           </td>
-                        </tr>
+                        </motion.tr>
 
                         {/* Inclined Plane fields */}
                         {extraction.diagram_type === 'inclined_plane' && (() => {
@@ -1765,7 +1971,10 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(1)}
+                                className={angleSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-angle">
                                     <ParamLabel english="Angle" symbol="θ" hintKey="angle" lang={lang} />
@@ -1773,26 +1982,38 @@ export function KalaKritiWorkspace({
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-angle"
-                                      type="number"
-                                      min={1}
-                                      max={89}
-                                      step="any"
-                                      value={angleInput}
-                                      onChange={(e) => setAngleInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={angleSrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-angle"
+                                        type="number"
+                                        min={1}
+                                        max={89}
+                                        step="any"
+                                        value={angleInput}
+                                        onChange={(e) => setAngleInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <span className="font-mono text-xs text-ink-muted">°</span>
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(angleSrc.tone)}>{angleSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={angleSrc.label}
+                                    tone={angleSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
-                              <tr className={massSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(2)}
+                                className={massSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-mass">
                                     <ParamLabel english="Mass" symbol="m" hintKey="mass" lang={lang} />
@@ -1801,21 +2022,26 @@ export function KalaKritiWorkspace({
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
-                                      <input
-                                        id="verify-mass"
-                                        type="number"
-                                        min={0.1}
-                                        max={500}
-                                        step="any"
-                                        disabled={assumedUnitMass}
-                                        value={assumedUnitMass ? '1' : massInput}
-                                        onChange={(e) => {
-                                          setAssumedUnitMass(false);
-                                          setMassInput(e.target.value);
-                                        }}
-                                        placeholder={verifyCopy.placeholderNotWritten}
-                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                      />
+                                      <MissingInkInputWrap
+                                        highlighted={massSrc.rowHighlighted}
+                                        prefersReducedMotion={prefersReducedMotion}
+                                      >
+                                        <input
+                                          id="verify-mass"
+                                          type="number"
+                                          min={0.1}
+                                          max={500}
+                                          step="any"
+                                          disabled={assumedUnitMass}
+                                          value={assumedUnitMass ? '1' : massInput}
+                                          onChange={(e) => {
+                                            setAssumedUnitMass(false);
+                                            setMassInput(e.target.value);
+                                          }}
+                                          placeholder={verifyCopy.placeholderNotWritten}
+                                          className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                        />
+                                      </MissingInkInputWrap>
                                       <span className="font-mono text-xs text-ink-muted">kg</span>
                                     </div>
                                     <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
@@ -1830,11 +2056,18 @@ export function KalaKritiWorkspace({
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(massSrc.tone)}>{massSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={massSrc.label}
+                                    tone={massSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
-                              <tr className={frictionSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(3)}
+                                className={frictionSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-friction">
                                     <ParamLabel
@@ -1847,21 +2080,26 @@ export function KalaKritiWorkspace({
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
-                                    <input
-                                      id="verify-friction"
-                                      type="number"
-                                      min={0}
-                                      max={2}
-                                      step="0.01"
-                                      disabled={assumedFrictionless}
-                                      value={assumedFrictionless ? '0' : frictionInput}
-                                      onChange={(e) => {
-                                        setAssumedFrictionless(false);
-                                        setFrictionInput(e.target.value);
-                                      }}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={frictionSrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-friction"
+                                        type="number"
+                                        min={0}
+                                        max={2}
+                                        step="0.01"
+                                        disabled={assumedFrictionless}
+                                        value={assumedFrictionless ? '0' : frictionInput}
+                                        onChange={(e) => {
+                                          setAssumedFrictionless(false);
+                                          setFrictionInput(e.target.value);
+                                        }}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
                                       <input
                                         type="checkbox"
@@ -1874,9 +2112,13 @@ export function KalaKritiWorkspace({
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(frictionSrc.tone)}>{frictionSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={frictionSrc.label}
+                                    tone={frictionSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
                             </>
                           );
                         })()}
@@ -1911,7 +2153,10 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={lengthSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(1)}
+                                className={lengthSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-length">
                                     <ParamLabel english="String length" symbol="L" hintKey="length" lang={lang} />
@@ -1919,26 +2164,38 @@ export function KalaKritiWorkspace({
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-length"
-                                      type="number"
-                                      min={0.2}
-                                      max={50}
-                                      step="0.1"
-                                      value={lengthInput}
-                                      onChange={(e) => setLengthInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={lengthSrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-length"
+                                        type="number"
+                                        min={0.2}
+                                        max={50}
+                                        step="0.1"
+                                        value={lengthInput}
+                                        onChange={(e) => setLengthInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <span className="font-mono text-xs text-ink-muted">m</span>
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(lengthSrc.tone)}>{lengthSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={lengthSrc.label}
+                                    tone={lengthSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
-                              <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(2)}
+                                className={angleSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-pend-angle">
                                     <ParamLabel english="Release angle" symbol="θ₀" hintKey="angle" lang={lang} />
@@ -1946,26 +2203,38 @@ export function KalaKritiWorkspace({
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-pend-angle"
-                                      type="number"
-                                      min={1}
-                                      max={89}
-                                      step="1"
-                                      value={angleInput}
-                                      onChange={(e) => setAngleInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={angleSrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-pend-angle"
+                                        type="number"
+                                        min={1}
+                                        max={89}
+                                        step="1"
+                                        value={angleInput}
+                                        onChange={(e) => setAngleInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <span className="font-mono text-xs text-ink-muted">°</span>
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(angleSrc.tone)}>{angleSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={angleSrc.label}
+                                    tone={angleSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
-                              <tr className={massSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(3)}
+                                className={massSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-pend-mass">
                                     <ParamLabel english="Bob mass" symbol="m" hintKey="mass" lang={lang} />
@@ -1974,21 +2243,26 @@ export function KalaKritiWorkspace({
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
-                                      <input
-                                        id="verify-pend-mass"
-                                        type="number"
-                                        min={0.1}
-                                        max={500}
-                                        step="0.1"
-                                        disabled={assumedUnitMass}
-                                        value={assumedUnitMass ? '1' : massInput}
-                                        onChange={(e) => {
-                                          setAssumedUnitMass(false);
-                                          setMassInput(e.target.value);
-                                        }}
-                                        placeholder={verifyCopy.placeholderNotWritten}
-                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                      />
+                                      <MissingInkInputWrap
+                                        highlighted={massSrc.rowHighlighted}
+                                        prefersReducedMotion={prefersReducedMotion}
+                                      >
+                                        <input
+                                          id="verify-pend-mass"
+                                          type="number"
+                                          min={0.1}
+                                          max={500}
+                                          step="0.1"
+                                          disabled={assumedUnitMass}
+                                          value={assumedUnitMass ? '1' : massInput}
+                                          onChange={(e) => {
+                                            setAssumedUnitMass(false);
+                                            setMassInput(e.target.value);
+                                          }}
+                                          placeholder={verifyCopy.placeholderNotWritten}
+                                          className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                        />
+                                      </MissingInkInputWrap>
                                       <span className="font-mono text-xs text-ink-muted">kg</span>
                                     </div>
                                     <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
@@ -2003,9 +2277,13 @@ export function KalaKritiWorkspace({
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(massSrc.tone)}>{massSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={massSrc.label}
+                                    tone={massSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
                             </>
                           );
                         })()}
@@ -2040,7 +2318,10 @@ export function KalaKritiWorkspace({
 
                           return (
                             <>
-                              <tr className={velocitySrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(1)}
+                                className={velocitySrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-vel">
                                     <ParamLabel english="Launch speed" symbol="v₀" hintKey="speed" lang={lang} />
@@ -2048,26 +2329,38 @@ export function KalaKritiWorkspace({
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-vel"
-                                      type="number"
-                                      min={1}
-                                      max={200}
-                                      step="0.5"
-                                      value={velocityInput}
-                                      onChange={(e) => setVelocityInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={velocitySrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-vel"
+                                        type="number"
+                                        min={1}
+                                        max={200}
+                                        step="0.5"
+                                        value={velocityInput}
+                                        onChange={(e) => setVelocityInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <span className="font-mono text-xs text-ink-muted">m/s</span>
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(velocitySrc.tone)}>{velocitySrc.label}</span>
+                                  <ProvenanceChip
+                                    label={velocitySrc.label}
+                                    tone={velocitySrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
-                              <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(2)}
+                                className={angleSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-proj-angle">
                                     <ParamLabel english="Launch angle" symbol="θ" hintKey="angle" lang={lang} />
@@ -2075,26 +2368,38 @@ export function KalaKritiWorkspace({
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-proj-angle"
-                                      type="number"
-                                      min={1}
-                                      max={89}
-                                      step="1"
-                                      value={angleInput}
-                                      onChange={(e) => setAngleInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={angleSrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-proj-angle"
+                                        type="number"
+                                        min={1}
+                                        max={89}
+                                        step="1"
+                                        value={angleInput}
+                                        onChange={(e) => setAngleInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <span className="font-mono text-xs text-ink-muted">°</span>
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(angleSrc.tone)}>{angleSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={angleSrc.label}
+                                    tone={angleSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
-                              <tr className={heightSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(3)}
+                                className={heightSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-height">
                                     <ParamLabel english="Release height" symbol="h" hintKey="height" lang={lang} />
@@ -2103,21 +2408,26 @@ export function KalaKritiWorkspace({
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-1.5">
-                                      <input
-                                        id="verify-height"
-                                        type="number"
-                                        min={0}
-                                        max={200}
-                                        step="0.5"
-                                        disabled={assumedGroundLevel}
-                                        value={assumedGroundLevel ? '0' : heightInput}
-                                        onChange={(e) => {
-                                          setAssumedGroundLevel(false);
-                                          setHeightInput(e.target.value);
-                                        }}
-                                        placeholder={verifyCopy.placeholderNotWritten}
-                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                      />
+                                      <MissingInkInputWrap
+                                        highlighted={heightSrc.rowHighlighted}
+                                        prefersReducedMotion={prefersReducedMotion}
+                                      >
+                                        <input
+                                          id="verify-height"
+                                          type="number"
+                                          min={0}
+                                          max={200}
+                                          step="0.5"
+                                          disabled={assumedGroundLevel}
+                                          value={assumedGroundLevel ? '0' : heightInput}
+                                          onChange={(e) => {
+                                            setAssumedGroundLevel(false);
+                                            setHeightInput(e.target.value);
+                                          }}
+                                          placeholder={verifyCopy.placeholderNotWritten}
+                                          className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                        />
+                                      </MissingInkInputWrap>
                                       <span className="font-mono text-xs text-ink-muted">m</span>
                                     </div>
                                     <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink-secondary">
@@ -2132,9 +2442,13 @@ export function KalaKritiWorkspace({
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(heightSrc.tone)}>{heightSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={heightSrc.label}
+                                    tone={heightSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
                             </>
                           );
                         })()}
@@ -2165,33 +2479,48 @@ export function KalaKritiWorkspace({
                             currentValue: switchClosedInput,
                             lang,
                           });
+                          const switchRowIdx = isParallelExtraction
+                            ? 2 + branchResistanceInputs.length
+                            : 3;
 
                           return (
                             <>
-                              <tr className={voltageSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(1)}
+                                className={voltageSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <label htmlFor="verify-voltage">{verifyCopy.voltageLabel}</label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      id="verify-voltage"
-                                      type="number"
-                                      min={0.01}
-                                      max={24}
-                                      step="any"
-                                      value={voltageInput}
-                                      onChange={(e) => setVoltageInput(e.target.value)}
-                                      placeholder={verifyCopy.placeholderNotWritten}
-                                      className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                    />
+                                    <MissingInkInputWrap
+                                      highlighted={voltageSrc.rowHighlighted}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    >
+                                      <input
+                                        id="verify-voltage"
+                                        type="number"
+                                        min={0.01}
+                                        max={24}
+                                        step="any"
+                                        value={voltageInput}
+                                        onChange={(e) => setVoltageInput(e.target.value)}
+                                        placeholder={verifyCopy.placeholderNotWritten}
+                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                      />
+                                    </MissingInkInputWrap>
                                     <span className="font-mono text-xs text-ink-muted">V</span>
                                   </div>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(voltageSrc.tone)}>{voltageSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={voltageSrc.label}
+                                    tone={voltageSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
 
                               {isParallelExtraction ? (
                                 <>
@@ -2211,9 +2540,10 @@ export function KalaKritiWorkspace({
                                     });
                                     const inputId = `verify-branch-resistance-${idx + 1}`;
                                     return (
-                                      <tr
+                                      <motion.tr
                                         key={inputId}
-                                        className={branchSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}
+                                        {...verifyRowMotion(2 + idx)}
+                                        className={branchSrc.rowHighlighted ? 'verify-missing-glow' : ''}
                                       >
                                         <td className="py-3.5 pr-3 font-medium text-ink">
                                           <label htmlFor={inputId}>
@@ -2231,40 +2561,50 @@ export function KalaKritiWorkspace({
                                         </td>
                                         <td className="py-3.5 px-3">
                                           <div className="flex items-center gap-1.5">
-                                            <input
-                                              id={inputId}
-                                              type="number"
-                                              min={0.1}
-                                              max={1000}
-                                              step="any"
-                                              value={inputVal}
-                                              onChange={(e) => {
-                                                const nextVal = e.target.value;
-                                                setBranchResistanceInputs((prev) =>
-                                                  prev.map((v, i) => (i === idx ? nextVal : v))
-                                                );
-                                              }}
-                                              placeholder={
-                                                isOptionalBulb
-                                                  ? verifyCopy.placeholderOptionalUnknown
-                                                  : verifyCopy.placeholderNotWritten
-                                              }
-                                              className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                            />
+                                            <MissingInkInputWrap
+                                              highlighted={branchSrc.rowHighlighted}
+                                              prefersReducedMotion={prefersReducedMotion}
+                                            >
+                                              <input
+                                                id={inputId}
+                                                type="number"
+                                                min={0.1}
+                                                max={1000}
+                                                step="any"
+                                                value={inputVal}
+                                                onChange={(e) => {
+                                                  const nextVal = e.target.value;
+                                                  setBranchResistanceInputs((prev) =>
+                                                    prev.map((v, i) => (i === idx ? nextVal : v))
+                                                  );
+                                                }}
+                                                placeholder={
+                                                  isOptionalBulb
+                                                    ? verifyCopy.placeholderOptionalUnknown
+                                                    : verifyCopy.placeholderNotWritten
+                                                }
+                                                className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                              />
+                                            </MissingInkInputWrap>
                                             <span className="font-mono text-xs text-ink-muted">Ω</span>
                                           </div>
                                         </td>
                                         <td className="py-3.5 pl-3 text-xs">
-                                          <span className={sourceToneClass(branchSrc.tone)}>
-                                            {branchSrc.label}
-                                          </span>
+                                          <ProvenanceChip
+                                            label={branchSrc.label}
+                                            tone={branchSrc.tone}
+                                            prefersReducedMotion={prefersReducedMotion}
+                                          />
                                         </td>
-                                      </tr>
+                                      </motion.tr>
                                     );
                                   })}
                                 </>
                               ) : (
-                                <tr className={resistanceSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                                <motion.tr
+                                  {...verifyRowMotion(2)}
+                                  className={resistanceSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                                >
                                   <td className="py-3.5 pr-3 font-medium text-ink">
                                     <label htmlFor="verify-resistance">
                                       <ParamLabel
@@ -2277,66 +2617,87 @@ export function KalaKritiWorkspace({
                                   </td>
                                   <td className="py-3.5 px-3">
                                     <div className="flex items-center gap-1.5">
-                                      <input
-                                        id="verify-resistance"
-                                        type="number"
-                                        min={0.1}
-                                        max={1000}
-                                        step="any"
-                                        value={resistanceInput}
-                                        onChange={(e) => setResistanceInput(e.target.value)}
-                                        placeholder={verifyCopy.placeholderNotWritten}
-                                        className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
-                                      />
+                                      <MissingInkInputWrap
+                                        highlighted={resistanceSrc.rowHighlighted}
+                                        prefersReducedMotion={prefersReducedMotion}
+                                      >
+                                        <input
+                                          id="verify-resistance"
+                                          type="number"
+                                          min={0.1}
+                                          max={1000}
+                                          step="any"
+                                          value={resistanceInput}
+                                          onChange={(e) => setResistanceInput(e.target.value)}
+                                          placeholder={verifyCopy.placeholderNotWritten}
+                                          className="notion-input min-h-10 w-36 font-mono text-sm tabular-nums"
+                                        />
+                                      </MissingInkInputWrap>
                                       <span className="font-mono text-xs text-ink-muted">Ω</span>
                                     </div>
                                   </td>
                                   <td className="py-3.5 pl-3 text-xs">
-                                    <span className={sourceToneClass(resistanceSrc.tone)}>{resistanceSrc.label}</span>
+                                    <ProvenanceChip
+                                      label={resistanceSrc.label}
+                                      tone={resistanceSrc.tone}
+                                      prefersReducedMotion={prefersReducedMotion}
+                                    />
                                   </td>
-                                </tr>
+                                </motion.tr>
                               )}
 
-                              <tr className={switchSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
+                              <motion.tr
+                                {...verifyRowMotion(switchRowIdx)}
+                                className={switchSrc.rowHighlighted ? 'verify-missing-glow' : ''}
+                              >
                                 <td className="py-3.5 pr-3 font-medium text-ink">
                                   <span>{verifyCopy.switchLabel}</span>
                                 </td>
                                 <td className="py-3.5 px-3">
-                                  <div
-                                    className="inline-grid grid-cols-2 gap-1 rounded-md border border-hairline bg-surface p-1"
-                                    role="group"
-                                    aria-label={verifyCopy.switchLabel}
+                                  <MissingInkInputWrap
+                                    highlighted={switchSrc.rowHighlighted}
+                                    prefersReducedMotion={prefersReducedMotion}
                                   >
-                                    <button
-                                      type="button"
-                                      onClick={() => setSwitchClosedInput(false)}
-                                      aria-pressed={switchClosedInput === false}
-                                      className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                        switchClosedInput === false
-                                          ? 'bg-primary text-on-primary'
-                                          : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
-                                      }`}
+                                    <div
+                                      className="inline-grid grid-cols-2 gap-1 rounded-md border border-hairline bg-surface p-1"
+                                      role="group"
+                                      aria-label={verifyCopy.switchLabel}
                                     >
-                                      {verifyCopy.switchOpen}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setSwitchClosedInput(true)}
-                                      aria-pressed={switchClosedInput === true}
-                                      className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                        switchClosedInput === true
-                                          ? 'bg-primary text-on-primary'
-                                          : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
-                                      }`}
-                                    >
-                                      {verifyCopy.switchClosed}
-                                    </button>
-                                  </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => setSwitchClosedInput(false)}
+                                        aria-pressed={switchClosedInput === false}
+                                        className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                          switchClosedInput === false
+                                            ? 'bg-primary text-on-primary'
+                                            : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
+                                        }`}
+                                      >
+                                        {verifyCopy.switchOpen}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setSwitchClosedInput(true)}
+                                        aria-pressed={switchClosedInput === true}
+                                        className={`min-h-9 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                          switchClosedInput === true
+                                            ? 'bg-primary text-on-primary'
+                                            : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
+                                        }`}
+                                      >
+                                        {verifyCopy.switchClosed}
+                                      </button>
+                                    </div>
+                                  </MissingInkInputWrap>
                                 </td>
                                 <td className="py-3.5 pl-3 text-xs">
-                                  <span className={sourceToneClass(switchSrc.tone)}>{switchSrc.label}</span>
+                                  <ProvenanceChip
+                                    label={switchSrc.label}
+                                    tone={switchSrc.tone}
+                                    prefersReducedMotion={prefersReducedMotion}
+                                  />
                                 </td>
-                              </tr>
+                              </motion.tr>
                             </>
                           );
                         })()}
@@ -2350,15 +2711,16 @@ export function KalaKritiWorkspace({
                         ? verifyCopy.footerReady
                         : verifyCopy.footerBlocked}
                     </p>
-                    <button
+                    <MagneticButton
                       type="button"
                       disabled={!verificationStatus.canProceed}
+                      unlockSignal={confirmUnlockSignal}
                       onClick={handleConfirmValues}
                       className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
                     >
                       <span>{verifyCopy.confirmButton}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    </MagneticButton>
                   </div>
                 </div>
               </div>
@@ -2437,47 +2799,95 @@ export function KalaKritiWorkspace({
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {activePredictionBundle.options.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={hasPlayedOnce}
-                    onClick={() => setPrediction(opt.id)}
-                    aria-pressed={prediction === opt.id}
-                    className={`min-h-12 rounded-md border px-4 py-3 text-left text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                      prediction === opt.id
-                        ? 'border-primary bg-primary-tint text-ink shadow-soft'
-                        : hasPlayedOnce
-                          ? 'border-hairline bg-canvas-soft text-ink-faint opacity-75'
-                          : 'border-hairline bg-surface text-ink-secondary hover:border-primary/50 hover:text-ink'
-                    } ${hasPlayedOnce ? 'cursor-default' : 'cursor-pointer'}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {activePredictionBundle.options.map((opt) => {
+                  const isSelected = prediction === opt.id;
+                  return (
+                    <TiltCard
+                      key={opt.id}
+                      maxTilt={4}
+                      marigoldBorder={isSelected}
+                      activeHighlight={isSelected}
+                      pressable={!hasPlayedOnce}
+                      disabled={hasPlayedOnce}
+                      className="rounded-md"
+                    >
+                      <button
+                        type="button"
+                        disabled={hasPlayedOnce}
+                        onClick={() => setPrediction(opt.id)}
+                        aria-pressed={isSelected}
+                        className={`flex h-full min-h-12 w-full items-start justify-between gap-2.5 rounded-md border px-4 py-3 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          isSelected
+                            ? 'border-primary bg-primary-tint text-ink shadow-soft'
+                            : hasPlayedOnce
+                              ? 'border-hairline bg-canvas-soft text-ink-faint opacity-75'
+                              : 'border-hairline bg-surface text-ink-secondary hover:border-primary/50 hover:text-ink'
+                        } ${hasPlayedOnce ? 'cursor-default' : 'cursor-pointer'}`}
+                      >
+                        <span>{opt.label}</span>
+                        {isSelected ? (
+                          <InkCheckmark className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                        ) : null}
+                      </button>
+                    </TiltCard>
+                  );
+                })}
               </div>
 
-              {isOutcomeRevealed && predictionVerdict ? (
-                <div className="mt-4 border-t border-hairline pt-4">
-                  <div className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" aria-hidden="true" />
-                    <p className="text-xs font-semibold leading-relaxed text-ink">
-                      {predictionVerdict}
-                    </p>
+              <AnimatePresence>
+                {isOutcomeRevealed && predictionVerdict ? (
+                  <div style={allow3D ? { perspective: 1000 } : undefined}>
+                    <motion.div
+                      key="prediction-verdict"
+                      initial={allow3D ? { rotateY: -88, opacity: 0 } : { opacity: 0 }}
+                      animate={allow3D ? { rotateY: 0, opacity: 1 } : { opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0.18 : 0.48,
+                        ease: EASE_PAGE_SETTLE,
+                      }}
+                      style={allow3D ? { transformOrigin: 'left center' } : undefined}
+                      className="mt-4 border-t border-hairline pt-4"
+                    >
+                      <div className="flex items-start gap-2">
+                        <InkCheckmark className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" />
+                        <p className="text-xs font-semibold leading-relaxed text-ink">
+                          {predictionVerdict}
+                        </p>
+                      </div>
+                      {paramsChanged ? (
+                        <p className="mt-1.5 pl-6 text-xs font-medium text-accent-orange-deep">
+                          {predictionCopy.paramsChangedNote}
+                        </p>
+                      ) : null}
+                    </motion.div>
                   </div>
-                  {paramsChanged ? (
-                    <p className="mt-1.5 pl-6 text-xs font-medium text-accent-orange-deep">
-                      {predictionCopy.paramsChangedNote}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
+                ) : null}
+              </AnimatePresence>
             </div>
 
             {/* Live Simulation Stage + Controls */}
             <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-8">
-                <div className="feature-card-elevated overflow-hidden">
+              <div
+                className="lg:col-span-8"
+                style={allow3D ? { perspective: 1100 } : undefined}
+              >
+                <motion.div
+                  animate={
+                    allow3D
+                      ? {
+                          rotateX: isOutcomeRevealed ? 0 : 3.5,
+                          scale: isOutcomeRevealed ? 1 : 0.992,
+                        }
+                      : { opacity: 1 }
+                  }
+                  transition={{
+                    duration: prefersReducedMotion ? 0.16 : 0.52,
+                    ease: EASE_PAGE_SETTLE,
+                  }}
+                  style={allow3D ? { transformOrigin: 'center top' } : undefined}
+                  className="feature-card-elevated overflow-hidden"
+                >
                   {activeArchetype === 'electric_circuit' ? (
                     <CircuitCanvas
                       voltageV={simVoltage}
@@ -2519,34 +2929,44 @@ export function KalaKritiWorkspace({
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface px-5 py-3.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={!prediction}
-                        onClick={handleTogglePlay}
-                        className={
-                          isOutcomeRevealed
-                            ? `btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0 ${
-                                isPlaying
-                                  ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
-                                  : ''
-                              }`
-                            : 'btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100'
-                        }
-                      >
-                        {isPlaying ? (
-                          <>
-                            <Pause className="h-4 w-4" aria-hidden="true" />
-                            <span>{predictionCopy.pauseLabel}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play className="h-4 w-4" aria-hidden="true" />
-                            <span>
-                              {prediction ? predictionCopy.playReadyLabel : predictionCopy.playPromptLabel}
-                            </span>
-                          </>
-                        )}
-                      </button>
+                      {isOutcomeRevealed ? (
+                        <button
+                          type="button"
+                          disabled={!prediction}
+                          onClick={handleTogglePlay}
+                          className={`btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0 ${
+                            isPlaying
+                              ? 'border-primary bg-primary-tint text-primary hover:bg-primary-tint hover:border-primary'
+                              : ''
+                          }`}
+                        >
+                          {isPlaying ? (
+                            <>
+                              <Pause className="h-4 w-4" aria-hidden="true" />
+                              <span>{predictionCopy.pauseLabel}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="h-4 w-4" aria-hidden="true" />
+                              <span>
+                                {prediction ? predictionCopy.playReadyLabel : predictionCopy.playPromptLabel}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <MagneticButton
+                          type="button"
+                          disabled={!prediction}
+                          onClick={handleTogglePlay}
+                          className="btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
+                        >
+                          <Play className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {prediction ? predictionCopy.playReadyLabel : predictionCopy.playPromptLabel}
+                          </span>
+                        </MagneticButton>
+                      )}
 
                       <button
                         type="button"
@@ -2640,29 +3060,40 @@ export function KalaKritiWorkspace({
                         </span>
                       ) : null}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsPlaying(false);
-                          setScreen('teachBack');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className={
-                          isOutcomeRevealed
-                            ? 'btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0'
-                            : 'btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0'
-                        }
-                      >
-                        <span>{wsCopy.teachItBackButton}</span>
-                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                      {isOutcomeRevealed ? (
+                        <MagneticButton
+                          type="button"
+                          onClick={() => {
+                            setIsPlaying(false);
+                            navigateToScreen('teachBack');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="btn-primary min-h-11 px-5 py-2 text-xs font-semibold shrink-0"
+                        >
+                          <span>{wsCopy.teachItBackButton}</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </MagneticButton>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPlaying(false);
+                            navigateToScreen('teachBack');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0"
+                        >
+                          <span>{wsCopy.teachItBackButton}</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   {/* Deterministic tabular readouts: confirmed params before Play, live outcomes after Play */}
                   <div className="grid grid-cols-2 divide-x divide-y divide-hairline border-t border-hairline bg-canvas-soft sm:grid-cols-4 sm:divide-y-0">
                     {(isOutcomeRevealed ? liveReadouts : confirmedParamReadouts).map(
-                      (r: { label: string; value: string; localHint?: string }) => {
+                      (r: { label: string; value: ReactNode; localHint?: string }) => {
                         const isDenseParallelBranches =
                           isOutcomeRevealed &&
                           activeArchetype === 'electric_circuit' &&
@@ -2683,18 +3114,18 @@ export function KalaKritiWorkspace({
                               </span>
                             ) : null}
                           </p>
-                          <p
+                          <div
                             className={`mt-0.5 font-mono font-medium tabular-nums text-ink ${
                               isDenseParallelBranches ? 'text-xs leading-snug' : 'text-sm'
                             }`}
                           >
                             {r.value}
-                          </p>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-                </div>
+                </motion.div>
               </div>
 
               {/* Right: Confirmed parameters (locked before Play) / Live parameter sliders (after Play) */}
@@ -2723,16 +3154,15 @@ export function KalaKritiWorkspace({
                           </label>
                           <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                         </div>
-                        <input
+                        <TactileSlider
                           id="ws-angle"
-                          type="range"
                           disabled={!isOutcomeRevealed}
                           min={Math.min(5, confirmedParams.angle_degrees)}
                           max={Math.max(55, confirmedParams.angle_degrees)}
                           step={sliderStep(confirmedParams.angle_degrees, 1, 0.1)}
                           value={simAngle}
-                          onChange={(e) => setSimAngle(Number(e.target.value))}
-                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                          onChange={(next) => setSimAngle(next)}
+                          formatValue={(v) => `${v}°`}
                         />
                       </div>
 
@@ -2743,22 +3173,20 @@ export function KalaKritiWorkspace({
                           </label>
                           <span className="font-mono font-medium tabular-nums text-primary">{simMass.toFixed(1)} kg</span>
                         </div>
-                        <input
+                        <TactileSlider
                           id="ws-mass"
-                          type="range"
                           disabled={!isOutcomeRevealed}
                           min={Math.min(0.5, confirmedParams.mass_kg)}
                           max={Math.max(10, confirmedParams.mass_kg)}
                           step={sliderStep(confirmedParams.mass_kg, 0.5, 0.1)}
                           value={simMass}
-                          onChange={(e) => {
-                            const next = Number(e.target.value);
+                          onChange={(next) => {
                             setSimMass(next);
                             if (Math.abs(next - 1) > 1e-4 && simAssumedUnitMass) {
                               setSimAssumedUnitMass(false);
                             }
                           }}
-                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                          formatValue={(v) => `${v.toFixed(1)} kg`}
                         />
                       </div>
 
@@ -2776,22 +3204,20 @@ export function KalaKritiWorkspace({
                             {(simAssumedFrictionless ? 0 : simFriction).toFixed(2)}
                           </span>
                         </div>
-                        <input
+                        <TactileSlider
                           id="ws-mu"
-                          type="range"
                           disabled={!isOutcomeRevealed}
                           min={Math.min(0, confirmedMu)}
                           max={Math.max(0.9, confirmedMu)}
                           step={sliderStep(confirmedMu, 0.05, 0.01)}
                           value={simAssumedFrictionless ? 0 : simFriction}
-                          onChange={(e) => {
-                            const next = Number(e.target.value);
+                          onChange={(next) => {
                             setSimFriction(next);
                             if (next > 0 && simAssumedFrictionless) {
                               setSimAssumedFrictionless(false);
                             }
                           }}
-                          className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                          formatValue={(v) => v.toFixed(2)}
                         />
                       </div>
                     </div>
@@ -2807,16 +3233,15 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simLength.toFixed(1)} m</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-len"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(0.6, confirmedParams.length_m)}
                         max={Math.max(3.5, confirmedParams.length_m)}
                         step={sliderStep(confirmedParams.length_m, 0.1, 0.01)}
                         value={simLength}
-                        onChange={(e) => setSimLength(Number(e.target.value))}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        onChange={(next) => setSimLength(next)}
+                        formatValue={(v) => `${v.toFixed(1)} m`}
                       />
                     </div>
 
@@ -2827,16 +3252,15 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-pangle"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(8, confirmedParams.angle_degrees)}
                         max={Math.max(65, confirmedParams.angle_degrees)}
                         step={sliderStep(confirmedParams.angle_degrees, 1, 0.1)}
                         value={simAngle}
-                        onChange={(e) => setSimAngle(Number(e.target.value))}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        onChange={(next) => setSimAngle(next)}
+                        formatValue={(v) => `${v}°`}
                       />
                     </div>
 
@@ -2847,22 +3271,20 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simMass.toFixed(1)} kg</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-pmass"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(0.5, confirmedParams.mass_kg)}
                         max={Math.max(8, confirmedParams.mass_kg)}
                         step={sliderStep(confirmedParams.mass_kg, 0.5, 0.1)}
                         value={simMass}
-                        onChange={(e) => {
-                          const next = Number(e.target.value);
+                        onChange={(next) => {
                           setSimMass(next);
                           if (Math.abs(next - 1) > 1e-4 && simAssumedUnitMass) {
                             setSimAssumedUnitMass(false);
                           }
                         }}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        formatValue={(v) => `${v.toFixed(1)} kg`}
                       />
                     </div>
                   </div>
@@ -2877,16 +3299,15 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simVelocity} m/s</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-vel"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(6, confirmedParams.initial_velocity_mps)}
                         max={Math.max(35, confirmedParams.initial_velocity_mps)}
                         step={sliderStep(confirmedParams.initial_velocity_mps, 1, 0.1)}
                         value={simVelocity}
-                        onChange={(e) => setSimVelocity(Number(e.target.value))}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        onChange={(next) => setSimVelocity(next)}
+                        formatValue={(v) => `${v} m/s`}
                       />
                     </div>
 
@@ -2897,16 +3318,15 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-proj-angle"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(10, confirmedParams.angle_degrees)}
                         max={Math.max(78, confirmedParams.angle_degrees)}
                         step={sliderStep(confirmedParams.angle_degrees, 1, 0.1)}
                         value={simAngle}
-                        onChange={(e) => setSimAngle(Number(e.target.value))}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        onChange={(next) => setSimAngle(next)}
+                        formatValue={(v) => `${v}°`}
                       />
                     </div>
 
@@ -2917,22 +3337,20 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simHeight} m</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-height"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(0, confirmedParams.height_m)}
                         max={Math.max(16, confirmedParams.height_m)}
                         step={sliderStep(confirmedParams.height_m, 1, 0.1)}
                         value={simHeight}
-                        onChange={(e) => {
-                          const next = Number(e.target.value);
+                        onChange={(next) => {
                           setSimHeight(next);
                           if (next > 0 && simAssumedGroundLevel) {
                             setSimAssumedGroundLevel(false);
                           }
                         }}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        formatValue={(v) => `${v} m`}
                       />
                     </div>
                   </div>
@@ -2947,16 +3365,15 @@ export function KalaKritiWorkspace({
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simVoltage} V</span>
                       </div>
-                      <input
+                      <TactileSlider
                         id="ws-voltage"
-                        type="range"
                         disabled={!isOutcomeRevealed}
                         min={Math.min(1, confirmedParams.battery_voltage_v)}
                         max={Math.max(12, confirmedParams.battery_voltage_v)}
                         step={sliderStep(confirmedParams.battery_voltage_v, 0.5, 0.1)}
                         value={simVoltage}
-                        onChange={(e) => setSimVoltage(Number(e.target.value))}
-                        className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                        onChange={(next) => setSimVoltage(next)}
+                        formatValue={(v) => `${v} V`}
                       />
                     </div>
 
@@ -3066,16 +3483,14 @@ export function KalaKritiWorkspace({
                                   {val} Ω
                                 </span>
                               </div>
-                              <input
+                              <TactileSlider
                                 id={sliderId}
-                                type="range"
                                 disabled={!isOutcomeRevealed}
                                 min={Math.min(1, confirmedVal)}
                                 max={Math.max(100, confirmedVal)}
                                 step={sliderStep(confirmedVal, 1, 0.1)}
                                 value={val}
-                                onChange={(e) => {
-                                  const next = Number(e.target.value);
+                                onChange={(next) => {
                                   setSimBranchResistances((prev) =>
                                     prev.map((r, i) => (i === idx ? next : r))
                                   );
@@ -3099,7 +3514,7 @@ export function KalaKritiWorkspace({
                                     );
                                   }
                                 }}
-                                className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                                formatValue={(v) => `${v} Ω`}
                               />
                               {isBulbOnly ? (
                                 <div className="mt-0.5 flex justify-end">
@@ -3146,16 +3561,15 @@ export function KalaKritiWorkspace({
                             </label>
                             <span className="font-mono font-medium tabular-nums text-primary">{simResistance} Ω</span>
                           </div>
-                          <input
+                          <TactileSlider
                             id="ws-resistance"
-                            type="range"
                             disabled={!isOutcomeRevealed}
                             min={Math.min(1, confirmedR)}
                             max={Math.max(100, confirmedR)}
                             step={sliderStep(confirmedR, 1, 0.1)}
                             value={simResistance}
-                            onChange={(e) => setSimResistance(Number(e.target.value))}
-                            className="kk-slider disabled:cursor-not-allowed disabled:opacity-50"
+                            onChange={(next) => setSimResistance(next)}
+                            formatValue={(v) => `${v} Ω`}
                           />
                         </div>
                       );
@@ -3230,67 +3644,6 @@ export function KalaKritiWorkspace({
                     : circuitCopy.teachBackPlaceholder
                   : wsCopy.projectileTeachBackPlaceholder;
 
-          const effectiveVoiceBlock = !supportedVoiceMimeType ? 'unsupported' : voiceBlockReason;
-          const voiceBlockMessage =
-            effectiveVoiceBlock === 'unsupported'
-              ? voiceCopy.unsupportedBrowser
-              : effectiveVoiceBlock === 'permission_denied'
-                ? voiceCopy.permissionDenied
-                : effectiveVoiceBlock === 'mic_unavailable'
-                  ? voiceCopy.micUnavailable
-                  : '';
-
-          const voiceNoticeMessage =
-            voiceNoticeKey === 'auto_stopped'
-              ? voiceCopy.autoStoppedNotice
-              : voiceNoticeKey === 'too_short'
-                ? voiceCopy.tooShortNotice
-                : '';
-
-          const renderTypedForm = (heading?: string) => (
-            <div className={heading ? 'mt-5 border-t border-hairline pt-5' : ''}>
-              {heading ? (
-                <p className="mb-2 text-xs font-semibold text-ink">{heading}</p>
-              ) : null}
-              <textarea
-                ref={teachBackInputRef}
-                id="teach-back-input"
-                rows={5}
-                value={explanationText}
-                onChange={(e) => setExplanationText(e.target.value)}
-                placeholder={teachBackPlaceholder}
-                className="notion-input w-full p-3.5 text-sm leading-relaxed"
-              />
-
-              {gradeError ? (
-                <p role="alert" className="mt-3 text-xs font-medium text-accent-orange-deep">
-                  {gradeError}
-                </p>
-              ) : null}
-
-              <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <button
-                  type="button"
-                  onClick={() => setScreen('simulate')}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xs text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{wsCopy.backToSimulation}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={grading}
-                  onClick={() => void handleSubmitTeachBack()}
-                  className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
-                >
-                  {grading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-                  <span>{grading ? wsCopy.checkingUnderstanding : wsCopy.submitExplanation}</span>
-                </button>
-              </div>
-            </div>
-          );
-
           return (
             <section className="mx-auto max-w-3xl space-y-6">
               <div>
@@ -3316,200 +3669,40 @@ export function KalaKritiWorkspace({
                 <p className="font-mono leading-relaxed tabular-nums text-ink-secondary">{observedSummary}</p>
               </div>
 
-              <div className="feature-card-elevated p-5 sm:p-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <label htmlFor="teach-back-input" className="text-xs font-semibold text-ink">
-                    {wsCopy.yourExplanationLabel} ({LANG_LABELS[lang]})
-                  </label>
-
-                  <div
-                    role="group"
-                    aria-label="Teach-back input mode"
-                    className="inline-grid grid-cols-2 gap-1 rounded-md border border-hairline bg-canvas-soft p-1"
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={teachBackMode === 'type'}
-                      onClick={() => {
-                        setTeachBackMode('type');
-                        setGradeError('');
-                      }}
-                      className={`inline-flex min-h-9 items-center justify-center rounded-sm px-3.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                        teachBackMode === 'type'
-                          ? 'bg-surface font-semibold text-primary shadow-soft'
-                          : 'font-medium text-ink-secondary hover:text-ink'
-                      }`}
-                    >
-                      {voiceCopy.typeTab}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={teachBackMode === 'speak'}
-                      onClick={() => {
-                        setTeachBackMode('speak');
-                        setVoiceError('');
-                      }}
-                      className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                        teachBackMode === 'speak'
-                          ? 'bg-surface font-semibold text-primary shadow-soft'
-                          : 'font-medium text-ink-secondary hover:text-ink'
-                      }`}
-                    >
-                      <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{voiceCopy.speakTab}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {teachBackMode === 'type' ? (
-                  renderTypedForm()
-                ) : (
-                  <div className="space-y-4">
-                    <p className="flex items-start gap-2 rounded-md border border-hairline bg-canvas-soft px-3.5 py-2.5 text-xs leading-relaxed text-ink-secondary">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
-                      <span>{voiceCopy.privacyLine}</span>
-                    </p>
-
-                    {effectiveVoiceBlock ? (
-                      <div className="space-y-3">
-                        <div
-                          role="alert"
-                          className="flex items-start gap-2.5 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs leading-relaxed text-accent-orange-deep"
-                        >
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent-orange" aria-hidden="true" />
-                          <div className="space-y-2">
-                            <p className="font-medium">{voiceBlockMessage}</p>
-                            {effectiveVoiceBlock !== 'unsupported' ? (
-                              <button
-                                type="button"
-                                onClick={() => void handleStartRecording()}
-                                className="btn-utility min-h-9 px-3 py-1 text-xs"
-                              >
-                                <Mic className="h-3.5 w-3.5 text-ink-secondary" aria-hidden="true" />
-                                <span>{voiceCopy.tryMicAgain}</span>
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {renderTypedForm(voiceCopy.typedFallbackHeading)}
-                      </div>
-                    ) : (
-                      <>
-                        <div className="rounded-lg border border-hairline bg-canvas-soft p-5">
-                          <div className="flex flex-wrap items-center justify-between gap-4">
-                            <div className="flex items-center gap-3.5">
-                              {voiceState === 'recording' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleStopRecording(false)}
-                                  className="inline-flex min-h-12 items-center gap-2 rounded-full border border-accent-orange bg-surface px-5 py-2.5 text-sm font-semibold text-accent-orange-deep shadow-soft transition-colors hover:bg-tint-orange whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                                >
-                                  <span
-                                    className="h-2.5 w-2.5 rounded-full bg-accent-orange animate-pulse shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                                  <span>{voiceCopy.stopRecording}</span>
-                                </button>
-                              ) : voiceState === 'recorded' ? (
-                                <button
-                                  type="button"
-                                  disabled={grading}
-                                  onClick={() => void handleStartRecording()}
-                                  className="btn-utility min-h-12 px-4 py-2.5 text-sm shrink-0"
-                                >
-                                  <RotateCcw className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-                                  <span>{voiceCopy.reRecord}</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={grading}
-                                  onClick={() => void handleStartRecording()}
-                                  className="btn-primary min-h-12 px-5 py-2.5 text-sm shrink-0"
-                                >
-                                  <Mic className="h-4 w-4" aria-hidden="true" />
-                                  <span>{voiceCopy.startRecording}</span>
-                                </button>
-                              )}
-
-                              <div>
-                                <p className="font-mono text-base font-semibold tabular-nums text-ink">
-                                  {formatRecordingTime(recordingElapsedSec)} / {formatRecordingTime(MAX_RECORDING_SECONDS)}
-                                </p>
-                                <p className="text-[11px] text-ink-muted">
-                                  {voiceState === 'recording' ? voiceCopy.recordingNow : voiceCopy.timerHint}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-
-                          {voiceState === 'recorded' && audioPreviewUrl ? (
-                            <div className="mt-4 border-t border-hairline pt-4">
-                              <p className="mb-2 text-xs font-medium text-ink-secondary">
-                                {voiceCopy.previewLabel} ({formatRecordingTime(recordedDurationSec)})
-                              </p>
-                              <audio controls src={audioPreviewUrl} className="w-full" />
-                            </div>
-                          ) : null}
-                        </div>
-
-                        {voiceNoticeMessage ? (
-                          <p className="text-xs font-medium text-ink-secondary">{voiceNoticeMessage}</p>
-                        ) : null}
-
-                        {voiceError ? (
-                          <div
-                            role="alert"
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent-orange/40 bg-tint-orange px-4 py-3 text-xs font-medium text-accent-orange-deep"
-                          >
-                            <span>{voiceError}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setTeachBackMode('type');
-                                setGradeError('');
-                              }}
-                              className="font-semibold text-primary hover:underline underline-offset-4 cursor-pointer"
-                            >
-                              {voiceCopy.switchToType}
-                            </button>
-                          </div>
-                        ) : null}
-
-                        <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <button
-                            type="button"
-                            onClick={() => setScreen('simulate')}
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xs text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                          >
-                            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{wsCopy.backToSimulation}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={
-                              grading ||
-                              voiceState !== 'recorded' ||
-                              !recordedBlob ||
-                              recordedDurationSec < MIN_RECORDING_SECONDS
-                            }
-                            onClick={() => void handleSubmitVoiceTeachBack()}
-                            className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0 disabled:bg-hairline-strong disabled:text-ink-muted disabled:opacity-100"
-                          >
-                            {grading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-                            <span>
-                              {grading ? voiceCopy.checkingExplanation : voiceCopy.checkMyExplanation}
-                            </span>
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
+              <TeachBackComposer
+                lang={lang}
+                mode={teachBackMode}
+                onModeChange={setTeachBackMode}
+                text={explanationText}
+                onTextChange={setExplanationText}
+                submitting={grading}
+                textError={gradeError}
+                voiceError={voiceError}
+                onClearTextError={() => setGradeError('')}
+                onClearVoiceError={() => setVoiceError('')}
+                onSubmitText={handleSubmitTeachBack}
+                onSubmitVoice={handleSubmitVoiceTeachBack}
+                label={`${wsCopy.yourExplanationLabel} (${LANG_LABELS[lang]})`}
+                placeholder={teachBackPlaceholder}
+                textareaId="teach-back-input"
+                textareaRef={teachBackInputRef}
+                autoFocusText={focusTeachBackNext}
+                onAutoFocusConsumed={() => setFocusTeachBackNext(false)}
+                rows={5}
+                submitTextLabel={wsCopy.submitExplanation}
+                submittingTextLabel={wsCopy.checkingUnderstanding}
+                submitVoiceLabel={voiceCopy.checkMyExplanation}
+                submittingVoiceLabel={voiceCopy.checkingExplanation}
+                secondaryAction={{
+                  label: wsCopy.backToSimulation,
+                  onClick: () => {
+                    if (grading) return;
+                    navigateToScreen('simulate');
+                  },
+                  icon: <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />,
+                }}
+                resetSignal={teachBackResetSignal}
+              />
             </section>
           );
         })()}
@@ -3557,19 +3750,21 @@ export function KalaKritiWorkspace({
 
                   <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                     <div className="flex flex-col gap-2.5 sm:flex-row">
-                      <button
+                      <MagneticButton
                         type="button"
                         onClick={() => {
-                          resetVoiceRecording();
+                          setTeachBackResetSignal((n) => n + 1);
+                          setVoiceError('');
+                          setGradeError('');
                           setTeachBackMode('speak');
-                          setScreen('teachBack');
+                          navigateToScreen('teachBack');
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                         className="btn-primary min-h-12 px-5 py-2.5 text-sm shrink-0"
                       >
                         <Mic className="h-4 w-4" aria-hidden="true" />
                         <span>{voiceCopy.recordAgain}</span>
-                      </button>
+                      </MagneticButton>
 
                       <button
                         type="button"
@@ -3598,10 +3793,38 @@ export function KalaKritiWorkspace({
             );
           }
 
-          const coveredCount = Math.max(0, Math.min(3, teachBackResult.rubric_coverage ?? 0));
+          const consideredPrinciples = normalizePrinciplesConsidered(
+            teachBackResult.principles_considered,
+            teachBackResult.principles_met,
+            extraction?.rubric_principles
+          );
+          const totalPrinciples = consideredPrinciples.length || 3;
+          const coveredCount =
+            teachBackResult.principles_considered && teachBackResult.principles_considered.length > 0
+              ? consideredPrinciples.filter((p) => p.met).length
+              : Math.max(0, Math.min(totalPrinciples, teachBackResult.rubric_coverage ?? 0));
+          const detectedMisconception = normalizeMisconception(teachBackResult.misconception);
+          const hasFollowUpVerdict = Boolean(
+            followUpResult &&
+              (followUpResult.verdict === 'fixed' || followUpResult.verdict === 'still_shaky')
+          );
+          const scoreRatio = totalPrinciples > 0 ? coveredCount / totalPrinciples : 0;
+          const resultCardMotion = (delay: number) => ({
+            initial: allow3D ? { opacity: 0, y: 14, rotateX: 4 } : { opacity: 0 },
+            animate: allow3D ? { opacity: 1, y: 0, rotateX: 0 } : { opacity: 1 },
+            transition: {
+              duration: prefersReducedMotion ? 0.18 : 0.42,
+              delay: prefersReducedMotion ? 0 : delay,
+              ease: EASE_PAGE_SETTLE,
+            },
+            style: allow3D ? { transformOrigin: 'top center' } : undefined,
+          });
 
           return (
-            <section className="mx-auto max-w-3xl space-y-6">
+            <section
+              className="mx-auto max-w-3xl space-y-6"
+              style={allow3D ? { perspective: 1100 } : undefined}
+            >
               <div>
                 <span className="badge-pill">Step 5 of 5 · Understanding Check</span>
                 <h1 className="type-heading-1 mt-3 text-ink">
@@ -3610,7 +3833,10 @@ export function KalaKritiWorkspace({
               </div>
 
               {isVoiceResult ? (
-                <div className="feature-card space-y-3 p-5">
+                <motion.div
+                  {...resultCardMotion(0)}
+                  className="feature-card space-y-3 p-5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="type-eyebrow text-ink-muted">
                       {voiceCopy.weHeardLabel}
@@ -3639,17 +3865,82 @@ export function KalaKritiWorkspace({
                       <span>{voiceCopy.editTranscriptAndRecheck}</span>
                     </button>
                   </div>
-                </div>
+                </motion.div>
               ) : null}
 
-              {/* Rubric Coverage Summary Card (Light Notion daylight card) */}
-              <div className="feature-card-elevated px-6 py-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="type-eyebrow text-ink-muted">{wsCopy.rubricCoverageTitle}</p>
-                    <p className="type-heading-2 mt-1 tabular-nums text-ink">
-                      {wsCopy.principlesCountLabel(teachBackResult.rubric_coverage ?? 0)}
-                    </p>
+              {/* Rubric Coverage Summary Card (Light Notion daylight card + SVG Score Ring) */}
+              <motion.div
+                {...resultCardMotion(isVoiceResult ? 0.08 : 0)}
+                className="feature-card-elevated px-6 py-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    {/* Circular SVG Score Ring with count-up number */}
+                    <div
+                      className="relative flex h-16 w-16 shrink-0 items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <svg
+                        width="64"
+                        height="64"
+                        viewBox="0 0 64 64"
+                        className="-rotate-90"
+                      >
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r="26"
+                          fill="none"
+                          stroke="var(--color-hairline)"
+                          strokeWidth="5"
+                        />
+                        {coveredCount > 0 ? (
+                          <motion.circle
+                            cx="32"
+                            cy="32"
+                            r="26"
+                            fill="none"
+                            stroke={
+                              coveredCount >= 2
+                                ? 'var(--color-accent-green)'
+                                : 'var(--color-marigold)'
+                            }
+                            strokeWidth="5"
+                            strokeLinecap="round"
+                            initial={
+                              prefersReducedMotion
+                                ? { pathLength: scoreRatio }
+                                : { pathLength: 0 }
+                            }
+                            animate={{ pathLength: scoreRatio }}
+                            transition={{
+                              duration: prefersReducedMotion ? 0.16 : 0.78,
+                              delay: prefersReducedMotion ? 0 : 0.12,
+                              ease: EASE_PAGE_SETTLE,
+                            }}
+                          />
+                        ) : null}
+                      </svg>
+                      <div className="absolute inset-0 flex items-center justify-center font-mono leading-none">
+                        <AnimatedNumber
+                          value={coveredCount}
+                          initialValue={0}
+                          decimals={0}
+                          duration={0.75}
+                          className="text-base font-bold text-ink"
+                        />
+                        <span className="text-xs font-medium text-ink-muted">
+                          /{totalPrinciples}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="type-eyebrow text-ink-muted">{wsCopy.rubricCoverageTitle}</p>
+                      <p className="type-heading-2 mt-1 tabular-nums text-ink">
+                        {wsCopy.principlesCountLabel(coveredCount)}
+                      </p>
+                    </div>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-canvas-soft px-3 py-1 text-xs font-medium text-ink-secondary">
                     <span
@@ -3667,7 +3958,7 @@ export function KalaKritiWorkspace({
                 <div
                   className="mt-4 grid grid-cols-3 gap-2"
                   role="img"
-                  aria-label={`${coveredCount} of 3 rubric principles covered`}
+                  aria-label={`${coveredCount} of ${totalPrinciples} rubric principles covered`}
                 >
                   {[0, 1, 2].map((seg) => (
                     <div
@@ -3678,84 +3969,296 @@ export function KalaKritiWorkspace({
                     />
                   ))}
                 </div>
-              </div>
 
-              {/* Two side-by-side outcome cards */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <article className="feature-card border-t-[3px] border-t-accent-green p-5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
-                    <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
-                    <span>{wsCopy.gotRightBadge}</span>
-                  </span>
-                  <p className="mt-3 text-sm leading-relaxed text-ink">
-                    {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
-                  </p>
-                </article>
-
-                <article className="feature-card border-t-[3px] border-t-accent-orange p-5">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-0.5 text-xs font-semibold text-accent-orange-deep">
-                    <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
-                    <span>{wsCopy.misconceptionBadge}</span>
-                  </span>
-                  <p className="mt-3 text-sm leading-relaxed text-ink">
-                    {teachBackResult.misconception ?? wsCopy.noMisconceptionFallback}
-                  </p>
-                </article>
-              </div>
-
-              {/* Detailed feedback, principles demonstrated, and follow-up experiment */}
-              <div className="feature-card space-y-5 p-5 sm:p-6">
-                <div>
-                  <p className="type-eyebrow text-ink-muted">{wsCopy.feedbackLabel}</p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
-                </div>
-
-                {teachBackResult.principles_met.length > 0 ? (
-                  <div className="border-t border-hairline pt-4">
-                    <p className="type-eyebrow text-ink-muted">{wsCopy.principlesDemonstratedLabel}</p>
-                    <ul className="mt-2.5 space-y-2 text-sm text-ink">
-                      {teachBackResult.principles_met.map((p) => (
-                        <li key={p} className="flex items-start gap-2.5">
-                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" aria-hidden="true" />
-                          <span>{p}</span>
+                {consideredPrinciples.length > 0 ? (
+                  <div className="mt-4 border-t border-hairline pt-4">
+                    <p className="type-eyebrow text-ink-muted">{wsCopy.principlesConsideredLabel}</p>
+                    <ul className="mt-3 space-y-2.5 text-sm">
+                      {consideredPrinciples.map((item, idx) => (
+                        <li
+                          key={`${idx}-${item.principle}`}
+                          className="flex items-start justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            {item.met ? (
+                              <CheckCircle2
+                                className="mt-0.5 h-4 w-4 shrink-0 text-accent-green"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Circle
+                                className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className={item.met ? 'text-ink' : 'text-ink-secondary'}>
+                              {item.principle}
+                            </span>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                              item.met
+                                ? 'bg-tint-green text-accent-green'
+                                : 'border border-hairline bg-canvas-soft text-ink-muted'
+                            }`}
+                          >
+                            {item.met ? wsCopy.principleCoveredBadge : wsCopy.principleNotCoveredBadge}
+                          </span>
                         </li>
                       ))}
                     </ul>
                   </div>
                 ) : null}
+              </motion.div>
 
-                <div className="rounded-md border border-hairline bg-canvas-soft p-4">
-                  <p className="type-eyebrow text-primary">{wsCopy.followUpQuestionLabel}</p>
+              {/* Outcome card(s): side-by-side when misconception detected, full-width + quiet line when none */}
+              {detectedMisconception ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <motion.article
+                    {...resultCardMotion(isVoiceResult ? 0.16 : 0.08)}
+                    className="feature-card border-t-[3px] border-t-accent-green p-5"
+                  >
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
+                      <span>{wsCopy.gotRightBadge}</span>
+                    </span>
+                    <p className="mt-3 text-sm leading-relaxed text-ink">
+                      {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
+                    </p>
+                  </motion.article>
+
+                  <motion.article
+                    initial={allow3D ? { opacity: 0, x: 28 } : { opacity: 0 }}
+                    animate={allow3D ? { opacity: 1, x: 0 } : { opacity: 1 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.18 : 0.44,
+                      delay: prefersReducedMotion ? 0 : isVoiceResult ? 0.22 : 0.16,
+                      ease: EASE_PAGE_SETTLE,
+                    }}
+                    className="feature-card misconception-edge-light border-t-[3px] border-t-accent-orange p-5"
+                  >
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-0.5 text-xs font-semibold text-accent-orange-deep">
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
+                      <span>{wsCopy.misconceptionBadge}</span>
+                    </span>
+                    <p className="mt-3 text-sm leading-relaxed text-ink">
+                      {detectedMisconception}
+                    </p>
+                  </motion.article>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <motion.article
+                    {...resultCardMotion(isVoiceResult ? 0.16 : 0.08)}
+                    className="feature-card border-t-[3px] border-t-accent-green p-5"
+                  >
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
+                      <span>{wsCopy.gotRightBadge}</span>
+                    </span>
+                    <p className="mt-3 text-sm leading-relaxed text-ink">
+                      {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
+                    </p>
+                  </motion.article>
+                  <motion.p
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.16 : 0.36,
+                      delay: prefersReducedMotion ? 0 : isVoiceResult ? 0.22 : 0.16,
+                      ease: EASE_PAGE_SETTLE,
+                    }}
+                    className="flex items-center gap-1.5 px-1 text-xs text-ink-muted"
+                  >
+                    <InkCheckmark className="h-4 w-4 shrink-0 text-accent-green" />
+                    <span>{wsCopy.noMisconceptionFallback}</span>
+                  </motion.p>
+                </div>
+              )}
+
+              {/* Detailed feedback and follow-up / stretch question */}
+              <motion.div
+                {...resultCardMotion(isVoiceResult ? 0.24 : 0.16)}
+                className="feature-card space-y-5 p-5 sm:p-6"
+              >
+                <div>
+                  <p className="type-eyebrow text-ink-muted">{wsCopy.feedbackLabel}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
+                </div>
+
+                <div
+                  className={`rounded-md border border-hairline bg-canvas-soft p-4 ${
+                    teachBackResult.follow_up_question.trim() && !hasFollowUpVerdict
+                      ? 'followup-breathe-border'
+                      : ''
+                  }`}
+                >
+                  <p className="type-eyebrow text-primary">
+                    {detectedMisconception
+                      ? wsCopy.followUpQuestionLabel
+                      : wsCopy.stretchQuestionLabel}
+                  </p>
                   <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink">
                     {teachBackResult.follow_up_question}
                   </p>
+
+                  {teachBackResult.follow_up_question.trim() ? (
+                    hasFollowUpVerdict && followUpResult ? (
+                      <div style={allow3D ? { perspective: 1000 } : undefined}>
+                        <motion.div
+                          role="status"
+                          initial={allow3D ? { opacity: 0, rotateY: -22, y: 8 } : { opacity: 0 }}
+                          animate={allow3D ? { opacity: 1, rotateY: 0, y: 0 } : { opacity: 1 }}
+                          transition={{
+                            duration: prefersReducedMotion ? 0.18 : 0.42,
+                            ease: EASE_PAGE_SETTLE,
+                          }}
+                          style={allow3D ? { transformOrigin: 'left center' } : undefined}
+                          className={`mt-4 space-y-2.5 rounded-md border bg-surface p-4 ${
+                            followUpResult.verdict === 'fixed'
+                              ? 'border-accent-green/35'
+                              : 'border-accent-orange/35'
+                          }`}
+                        >
+                          <div>
+                            {followUpResult.verdict === 'fixed' ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-1 text-xs font-semibold text-accent-green">
+                                <InkCheckmark className="h-3.5 w-3.5 shrink-0 text-accent-green" />
+                                <span>{wsCopy.followUpVerdictFixed}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-1 text-xs font-semibold text-accent-orange-deep">
+                                <AlertTriangle
+                                  className="h-3.5 w-3.5 shrink-0 text-accent-orange"
+                                  aria-hidden="true"
+                                />
+                                <span>{wsCopy.followUpVerdictShaky}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {followUpResult.transcript?.trim() ? (
+                            <p className="text-xs leading-relaxed text-ink-muted">
+                              <span className="font-semibold text-ink-secondary">
+                                {voiceCopy.weHeardLabel}
+                              </span>{' '}
+                              {followUpResult.transcript.trim()}
+                            </p>
+                          ) : null}
+
+                          <p className="text-sm leading-relaxed text-ink">
+                            {followUpResult.explanation}
+                          </p>
+                        </motion.div>
+                      </div>
+                    ) : followUpExpanded ? (
+                      <div className="mt-4">
+                        <TeachBackComposer
+                          compact
+                          lang={lang}
+                          mode={followUpMode}
+                          onModeChange={setFollowUpMode}
+                          text={followUpText}
+                          onTextChange={setFollowUpText}
+                          submitting={followUpSubmitting}
+                          textError={followUpTextError}
+                          voiceError={followUpVoiceError}
+                          onClearTextError={() => setFollowUpTextError('')}
+                          onClearVoiceError={() => setFollowUpVoiceError('')}
+                          onSubmitText={handleSubmitFollowUpText}
+                          onSubmitVoice={handleSubmitFollowUpVoice}
+                          label={`${wsCopy.followUpAnswerLabel} (${LANG_LABELS[lang]})`}
+                          placeholder={wsCopy.followUpPlaceholder}
+                          textareaId="follow-up-input"
+                          rows={3}
+                          submitTextLabel={wsCopy.followUpSubmitLabel}
+                          submittingTextLabel={wsCopy.followUpSubmittingLabel}
+                          submitVoiceLabel={wsCopy.followUpSubmitLabel}
+                          submittingVoiceLabel={wsCopy.followUpSubmittingLabel}
+                          secondaryAction={{
+                            label: wsCopy.followUpHideButton,
+                            onClick: () => {
+                              if (followUpSubmitting) return;
+                              setFollowUpVoiceError('');
+                              setFollowUpExpanded(false);
+                            },
+                            icon: <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />,
+                          }}
+                          resetSignal={followUpResetSignal}
+                        />
+                      </div>
+                    ) : (
+                      <div className="mt-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setFollowUpExpanded(true)}
+                          className="btn-utility min-h-10 text-xs"
+                        >
+                          <MessageSquare
+                            className="h-3.5 w-3.5 text-ink-muted"
+                            aria-hidden="true"
+                          />
+                          <span>{wsCopy.answerFollowUpButton}</span>
+                          <ChevronDown
+                            className="h-3.5 w-3.5 text-ink-muted"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
+                    )
+                  ) : null}
                 </div>
 
-                <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setScreen('simulate');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
-                  >
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    <span>{wsCopy.changeSliderTryAgain}</span>
-                  </button>
+                {hasFollowUpVerdict ? (
+                  <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                    <MagneticButton
+                      type="button"
+                      onClick={() => {
+                        navigateToScreen('simulate');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      <span>{wsCopy.followUpBackToSimulation}</span>
+                    </MagneticButton>
 
-                  <button
-                    type="button"
-                    onClick={handleTryAnotherDiagram}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    {wsCopy.tryAnotherDiagram}
-                  </button>
-                </div>
-              </div>
+                    <button
+                      type="button"
+                      onClick={handleTryAnotherDiagram}
+                      className="btn-secondary min-h-12 px-6 py-2.5 text-sm shrink-0"
+                    >
+                      <span>{wsCopy.tryAnotherDiagram}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                    <MagneticButton
+                      type="button"
+                      onClick={() => {
+                        navigateToScreen('simulate');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      <span>{wsCopy.changeSliderTryAgain}</span>
+                    </MagneticButton>
+
+                    <button
+                      type="button"
+                      onClick={handleTryAnotherDiagram}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {wsCopy.tryAnotherDiagram}
+                    </button>
+                  </div>
+                )}
+              </motion.div>
             </section>
           );
         })()}
+        </WorkspacePageFlip>
       </main>
     </div>
   );

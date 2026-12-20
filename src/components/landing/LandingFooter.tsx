@@ -1,4 +1,5 @@
 import type { NavLinkItem } from '../../data/landingData';
+import { BrandLogoMark } from '../motion/MotionPrimitives';
 
 export interface LandingFooterProps {
   readonly brandName: string;
@@ -18,26 +19,7 @@ export function LandingFooter({
             href="#top"
             className="inline-flex items-center gap-2.5 rounded-xs text-[17px] font-bold tracking-[-0.025em] text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <rect
-                x="2.25"
-                y="2.25"
-                width="15.5"
-                height="15.5"
-                rx="3.5"
-                stroke="currentColor"
-                strokeWidth="1.6"
-              />
-              <path d="M6.5 2.5V17.5" stroke="currentColor" strokeWidth="1.4" />
-              <path d="M9.5 13L12.75 7.25L15 13H9.5Z" fill="#0075de" />
-            </svg>
+            <BrandLogoMark animateOnMount={false} className="shrink-0" />
             <span>{brandName}</span>
           </a>
         </div>
