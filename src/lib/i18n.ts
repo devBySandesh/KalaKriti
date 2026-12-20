@@ -721,9 +721,9 @@ const CIRCUIT_UI_COPY_EN: CircuitUiLocaleCopy = {
   circuitSwitchLabel: 'Circuit switch',
   switchLockedHint: 'Select a prediction and press Play to operate the switch.',
   teachBackPlaceholder:
-    'Explain why current needs a closed loop, how I = V/R changes current, and why the same current flows everywhere in series instead of being used up by the bulb...',
+    'Describe what happened in the circuit when you tested it and why you think it behaved that way...',
   parallelTeachBackPlaceholder:
-    'Explain why all branches share the same voltage V, how I_total = I₁ + I₂ + … splits across branches, and why changing one branch resistance does not affect the other branches...',
+    'Describe what you noticed across the branches when you tested the circuit and why you think it happened...',
   extractFailed: 'Could not read the diagram. Please try a clearer image.',
   teachBackFailed: 'Could not evaluate your explanation right now. Please try again.',
   batteryShortLabel: 'Battery',
@@ -753,9 +753,9 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     statusFlowingUnknownTotals: 'Current सुरू · totals unknown',
     switchLockedHint: 'Switch चालवण्यासाठी आधी prediction निवडा आणि Play दाबा.',
     teachBackPlaceholder:
-      'Current साठी closed loop का लागतो, I = V/R ने current कसा बदलतो आणि series मध्ये bulb current संपवत नसल्याने सगळीकडे same current का असतो ते सांगा...',
+      'Circuit test करताना तुम्हाला काय दिसलं आणि तसं का झालं असं वाटतं ते तुमच्या शब्दांत सांगा...',
     parallelTeachBackPlaceholder:
-      'सगळ्या branches वर same voltage V का असतं, I_total = I₁ + I₂ + … कसा split होतो आणि एका branch चं resistance बदलल्यावर बाकी branches वर फरक का पडत नाही ते सांगा...',
+      'Circuit च्या branches मध्ये तुम्हाला काय बदल दिसले आणि तसं का झालं असं वाटतं ते तुमच्या शब्दांत सांगा...',
     extractFailed: 'Diagram नीट वाचता आला नाही. कृपया जरा clear photo वापरून पहा.',
     teachBackFailed: 'आत्ता तुमचं explanation check करता आलं नाही. कृपया पुन्हा try करा.',
     optionalBulbInputHint: 'Optional: full totals पाहण्यासाठी bulb चं R टाका',
@@ -775,9 +775,9 @@ export const CIRCUIT_UI_COPY: Record<Lang, CircuitUiLocaleCopy> = {
     statusFlowingUnknownTotals: 'Current चालू · totals unknown',
     switchLockedHint: 'Switch चलाने के लिए पहले prediction चुनें और Play दबाएं।',
     teachBackPlaceholder:
-      'समझाएं कि current के लिए closed loop क्यों ज़रूरी है, I = V/R से current कैसे बदलता है, और series में bulb current खत्म नहीं करता इसलिए हर जगह same current क्यों रहता है...',
+      'Circuit test करते समय आपने क्या देखा और ऐसा क्यों हुआ होगा, अपने शब्दों में बताएं...',
     parallelTeachBackPlaceholder:
-      'समझाएं कि सभी branches पर same voltage V क्यों होता है, I_total = I₁ + I₂ + … कैसे split होता है, और एक branch का resistance बदलने से दूसरी branches पर असर क्यों नहीं पड़ता...',
+      'Circuit की branches में आपने क्या बदलाव देखे और ऐसा क्यों हुआ होगा, अपने शब्दों में बताएं...',
     extractFailed: 'Diagram साफ पढ़ा नहीं जा सका। कृपया थोड़ा और clear photo try करें।',
     teachBackFailed: 'अभी आपका explanation check नहीं हो सका। कृपया फिर से try करें।',
     optionalBulbInputHint: 'Optional: full totals देखने के लिए bulb का R डालें',
@@ -1094,11 +1094,11 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
       'Write or speak a short explanation in English. Grammar and accent are never graded — Gemini checks the physics ideas against your live simulation.',
     yourExplanationLabel: 'Your explanation',
     inclineTeachBackPlaceholder:
-      'For example: As the angle increases, the gravity component down the slope (mg sin θ) grows larger while normal force and friction decrease, so the block slides once down-slope gravity beats friction.',
+      'Describe what you saw the block do on the ramp and why you think it behaved that way...',
     pendulumTeachBackPlaceholder:
-      'For example: Gravity provides a restoring force along the arc, and the swing period depends on string length L and g rather than bob mass.',
+      'Describe how the pendulum moved in the simulation and why you think it behaved that way...',
     projectileTeachBackPlaceholder:
-      'For example: Horizontal velocity stays constant across the arc while gravity continuously accelerates the object downward, even at the peak.',
+      'Describe the path you saw the object take and why you think it moved that way...',
     backToSimulation: 'Back to Simulation',
     submitExplanation: 'Submit Explanation',
     checkingUnderstanding: 'Checking understanding…',
@@ -1190,11 +1190,11 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
       'Marathi + English मध्ये थोडक्यात लिहा किंवा बोला. Grammar किंवा accent चे marks नाहीत — Gemini फक्त तुमचे physics ideas live simulation शी match करून पाहतो.',
     yourExplanationLabel: 'तुमचं explanation',
     inclineTeachBackPlaceholder:
-      'उदाहरण: Angle वाढवला की slope खालचा gravity force (mg sin θ) वाढतो आणि normal force व friction कमी होतं, त्यामुळे mg sin θ friction पेक्षा मोठं झाल्यावर block खाली घसरतो.',
+      'Simulation मध्ये block चं काय झालं आणि असं का घडलं असं तुम्हाला वाटतं ते तुमच्या शब्दांत सांगा...',
     pendulumTeachBackPlaceholder:
-      'उदाहरण: Gravity मुळे bob परत center कडे येतो, आणि swing चा period T हा string length L आणि g वर depend करतो — bob च्या mass वर नाही.',
+      'Simulation मध्ये pendulum कसा हलला आणि तसं का झालं असं तुम्हाला वाटतं ते तुमच्या शब्दांत सांगा...',
     projectileTeachBackPlaceholder:
-      'उदाहरण: संपूर्ण arc मध्ये horizontal velocity (vₓ) constant राहते, आणि gravity सतत खाली खेचत राहते — highest point वर सुद्धा.',
+      'Simulation मध्ये object चा path कसा होता आणि तसं का घडलं असं तुम्हाला वाटतं ते तुमच्या शब्दांत सांगा...',
     backToSimulation: 'Simulation वर परत जा',
     submitExplanation: 'Explanation check करा',
     checkingUnderstanding: 'तुमचं explanation check करत आहे…',
@@ -1286,11 +1286,11 @@ export const WORKSPACE_COPY: Record<Lang, WorkspaceLocaleCopy> = {
       'Hindi + English में छोटा सा explanation लिखें या बोलें। Grammar या accent के marks नहीं हैं — Gemini सिर्फ आपके physics ideas को live simulation से match करता है।',
     yourExplanationLabel: 'आपका explanation',
     inclineTeachBackPlaceholder:
-      'उदाहरण: Angle बढ़ाने पर slope के नीचे वाला gravity force (mg sin θ) बढ़ता है और normal force व friction कम होता है, इसलिए जब mg sin θ friction से बड़ा हो जाता है तब block नीचे फिसलता है।',
+      'Simulation में block के साथ क्या हुआ और ऐसा क्यों हुआ होगा, अपने शब्दों में बताएं...',
     pendulumTeachBackPlaceholder:
-      'उदाहरण: Gravity bob को वापस center की तरफ खींचती है, और swing का period T string length L और g पर depend करता है — bob के mass पर नहीं।',
+      'Simulation में pendulum कैसे चला और ऐसा क्यों हुआ होगा, अपने शब्दों में बताएं...',
     projectileTeachBackPlaceholder:
-      'उदाहरण: पूरे arc में horizontal velocity (vₓ) constant रहती है, और gravity लगातार नीचे खींचती रहती है — highest point पर भी।',
+      'Simulation में object का path कैसा रहा और ऐसा क्यों हुआ होगा, अपने शब्दों में बताएं...',
     backToSimulation: 'Simulation पर वापस जाएं',
     submitExplanation: 'Explanation check करें',
     checkingUnderstanding: 'आपका explanation check हो रहा है…',
