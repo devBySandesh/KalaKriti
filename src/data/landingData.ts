@@ -29,7 +29,7 @@ export interface ScopeVerifiedItem {
 
 export const BRAND_NAME = 'KalaKriti';
 
-export const FOOTER_META = 'By Sandesh Torkad · English · मराठी · हिंदी';
+export const FOOTER_META = 'By Sandesh Torkad · English · Marathi + English · Hindi + English';
 
 export const NAV_LINKS: readonly NavLinkItem[] = [
   { label: 'Sandbox', href: '#sandbox' },
@@ -38,10 +38,15 @@ export const NAV_LINKS: readonly NavLinkItem[] = [
   { label: 'Architecture', href: '#architecture' },
 ];
 
+const ENGLISH_WORKSPACE_CTA_LABELS: WorkspaceCtaLabels = {
+  startFlow: 'Upload a sketch',
+  exploreSandbox: 'Try live sandbox',
+};
+
 export const WORKSPACE_CTA_LABELS: Readonly<Record<Lang, WorkspaceCtaLabels>> = {
-  en: { startFlow: 'Upload a sketch', exploreSandbox: 'Try live sandbox' },
-  mr: { startFlow: 'आकृती अपलोड करा', exploreSandbox: 'थेट प्रयोगशाळा पहा' },
-  hi: { startFlow: 'स्केच अपलोड करें', exploreSandbox: 'लाइव सैंडबॉक्स देखें' },
+  en: ENGLISH_WORKSPACE_CTA_LABELS,
+  mr: ENGLISH_WORKSPACE_CTA_LABELS,
+  hi: ENGLISH_WORKSPACE_CTA_LABELS,
 };
 
 export const HERO_INCLINE_PARAMS: Readonly<InclineParams> = {
@@ -73,10 +78,16 @@ export const HERO_STAGE_CONTROLS = {
   pauseAria: 'Pause preview simulation',
 } as const;
 
+const ENGLISH_COMPARISON_META_LABELS: readonly [string, string, string] = [
+  '01 · Built-in demos',
+  '02 · Direct answers',
+  '03 · Sketch to teach-back',
+];
+
 export const COMPARISON_META_LABELS: Readonly<Record<Lang, readonly [string, string, string]>> = {
-  en: ['01 · Built-in demos', '02 · Direct answers', '03 · Sketch to teach-back'],
-  mr: ['01 · तयार डेमो', '02 · थेट उत्तरे', '03 · आकृती ते स्पष्टीकरण'],
-  hi: ['01 · बने-बनाए डेमो', '02 · सीधे उत्तर', '03 · स्केच से व्याख्या'],
+  en: ENGLISH_COMPARISON_META_LABELS,
+  mr: ENGLISH_COMPARISON_META_LABELS,
+  hi: ENGLISH_COMPARISON_META_LABELS,
 };
 
 export const ARCHITECTURE_SPECS: readonly ArchitectureSpecItem[] = [
@@ -127,7 +138,7 @@ export const LIVE_DEMO_WALKTHROUGH: {
   steps: [
     { step: '01', text: 'Photograph an annotated incline' },
     { step: '02', text: 'Experiment: tune angle and friction' },
-    { step: '03', text: 'Teach back in मराठी why it accelerates' },
+    { step: '03', text: 'Teach back in Marathi + English why it accelerates' },
     { step: '04', text: 'Diagnose: catch the error, give the fix' },
   ],
   caption: 'Vernacular mechanics workspace · By Sandesh Torkad',

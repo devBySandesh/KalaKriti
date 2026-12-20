@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import {
+  TEACH_BACK_FALLBACK_DEFAULTS,
   VOICE_TEACH_BACK_SCHEMA,
   VOICE_TEACH_BACK_TIMEOUT_MS,
   normalizeVoiceTeachBackResult,
@@ -277,6 +278,33 @@ async function createJsonInteractionWithFallback(
       store: false,
     });
   }
+}
+
+function getTeachBackLanguageInstruction(language: LanguageOption): string {
+  if (language === 'Marathi') {
+    return [
+      'Language & style (Marathi + English):',
+      '- Write in simple, natural everyday spoken Marathi (Devanagari script) mixed with English physics terms — the way Indian students and teachers actually talk, NOT formal textbook or word-for-word translated Marathi.',
+      '- Keep ALL physics terms, parameter names, formulas, symbols, and units strictly in English (e.g., friction, gravity, mass, velocity, acceleration, period, tension, voltage, resistance, current, power, switch, open, closed, series, parallel, slope, angle, mg sin θ, I = V / R, m/s², Ω, V, A).',
+      '- NEVER use stiff textbook Marathi words like प्रक्षेप्य गती, आनत तल, साधा लंबक, विद्युत परिपथ, प्रतिलेखन, or घर्षण गुणांक.',
+      '- Example of the exact tone to match: "छान! Switch open असल्यामुळे current 0 A राहील हे तुम्ही बरोबर सांगितलं. आता switch closed करून resistance double केलं तर current वर काय फरक पडतो ते बघा."',
+    ].join('\n');
+  }
+
+  if (language === 'Hindi') {
+    return [
+      'Language & style (Hindi + English):',
+      '- Write in simple, natural everyday spoken Hindi (Devanagari script) mixed with English physics terms — the way Indian students and teachers actually talk, NOT formal shuddh/textbook Hindi.',
+      '- Keep ALL physics terms, parameter names, formulas, symbols, and units strictly in English (e.g., friction, gravity, mass, velocity, acceleration, period, tension, voltage, resistance, current, power, switch, open, closed, series, parallel, slope, angle, mg sin θ, I = V / R, m/s², Ω, V, A).',
+      '- NEVER use stiff textbook Hindi words like प्रक्षेप्य गति, आनत तल, सरल लोलक, विद्युत परिपथ, यांत्रिकी, or आवर्तकाल.',
+      '- Example of the exact tone to match: "बढ़िया! Switch open होने से current 0 A रहेगा, यह आपने सही बताया। अब switch closed करके resistance double करें और देखें current पर क्या असर होता है।"',
+    ].join('\n');
+  }
+
+  return [
+    'Language & style (English):',
+    '- Write in clear, simple, encouraging everyday English for a physics student.',
+  ].join('\n');
 }
 
 async function startServer() {
@@ -587,6 +615,8 @@ Return valid JSON only with this exact structure (write confirmation_note, expla
       : fallbackRubric;
     const effectiveRubric = rubricPrinciples.length > 0 ? rubricPrinciples : fallbackRubric;
 
+    const languageInstruction = getTeachBackLanguageInstruction(language);
+
     if (validated.mode === 'voice') {
       const voiceTeachBackPrompt = `You are checking a student's spoken physics explanation for a ${diagramType.replace('_', ' ')} simulation.
 
@@ -596,6 +626,9 @@ Simulation outcome:
 ${simulationOutcomeJson}
 Rubric principles (3 total):
 ${JSON.stringify(effectiveRubric)}
+
+${languageInstruction}
+(Apply this Language & style rule to feedback, follow_up_question, correct_point, misconception, and principles_met — keep transcript in Step 1 strictly faithful to the exact words spoken.)
 
 Step 1 — Listen & Transcribe Faithfully:
 - First verify whether actual intelligible human speech is present in the audio.
@@ -613,16 +646,16 @@ Step 2 — Handle Silence, Noise, or Unintelligible Audio:
   * Set misconception to null.
   * Set correct_point to null.
   * Set principles_met to [].
-  * Write a warm, non-judgmental feedback in ${language} asking the student to record again or switch to typing. NEVER mark inconclusive audio as wrong.
+  * Write warm, non-judgmental feedback and follow_up_question following the Language & style rule above asking the student to record again or switch to typing. NEVER mark inconclusive audio as wrong.
 
 Step 3 — Grade Concepts Only (when audio_clarity is "clear" or "partial"):
 - Grade ONLY physics concepts demonstrated against the 3 rubric principles and the simulation outcome. NEVER grade accent, pronunciation, grammar, script choice, or fluency.
 - Credit valid conceptual explanations expressed in everyday English, Hindi, Marathi, or code-switched phrasing.
 - For an open electric circuit (switch_closed: false), accurately explaining that the open switch breaks the loop so no current flows (I = 0) and the bulb stays off directly demonstrates the closed-loop principle and must be credited in correct_point, principles_met, and rubric_coverage.
 - rubric_coverage MUST be an integer 0, 1, 2, or 3 counting how many of the 3 rubric principles the student demonstrated (NOT a percentage).
-- principles_met MUST list only the rubric principles demonstrated (0 to 3 items).
-- misconception MUST name the single biggest physics misconception stated by the student in ${language}, or null if no major misconception was stated.
-- Write correct_point, misconception (if any), follow_up_question, and feedback (2–3 encouraging sentences, without simply giving away the full answer) in ${language}.
+- principles_met MUST list only the rubric principles demonstrated (0 to 3 items), phrased following the Language & style rule above.
+- misconception MUST name the single biggest physics misconception stated by the student (or null if no major misconception was stated), phrased following the Language & style rule above.
+- Write correct_point, misconception (if any), follow_up_question, feedback (2–3 encouraging sentences, without simply giving away the full answer), and principles_met following the Language & style rule above.
 
 Return strict JSON matching the schema only.`;
 
@@ -669,7 +702,9 @@ ${JSON.stringify(effectiveRubric)}
 Student explanation:
 ${studentExplanation}
 
-Reply in ${language}.
+${languageInstruction}
+Apply this Language & style rule to correct_point, misconception (if any), follow_up_question, feedback, and principles_met.
+
 Return valid JSON only with this exact structure:
 {
   "correct_point": "one thing the student got right",
@@ -680,6 +715,7 @@ Return valid JSON only with this exact structure:
   "feedback": "two or three encouraging sentences"
 }
 Rules:
+- Write correct_point, misconception (if any), follow_up_question, feedback, and principles_met following the Language & style rule above.
 - misconception must be the single biggest misconception as a string, or null if no major misconception is found.
 - rubric_coverage must be an integer from 0 to 3.
 - principles_met must be an array of the rubric principles demonstrated.
@@ -708,11 +744,13 @@ Rules:
           ? rawMisconception.trim()
           : null;
 
+      const textFallbacks = TEACH_BACK_FALLBACK_DEFAULTS[language];
+
       res.json({
         correct_point:
           typeof parsed.correct_point === 'string' && parsed.correct_point.trim()
             ? parsed.correct_point.trim()
-            : 'You shared your observation of the physics simulation.',
+            : textFallbacks.correct_point,
         misconception,
         rubric_coverage: rubricCoverage,
         principles_met: Array.isArray(parsed.principles_met)
@@ -721,11 +759,11 @@ Rules:
         follow_up_question:
           typeof parsed.follow_up_question === 'string' && parsed.follow_up_question.trim()
             ? parsed.follow_up_question.trim()
-            : 'Try changing one slider in the simulation—what changes and what stays constant?',
+            : textFallbacks.follow_up_question,
         feedback:
           typeof parsed.feedback === 'string' && parsed.feedback.trim()
             ? parsed.feedback.trim()
-            : 'Keep experimenting with the sliders to verify how the forces respond.',
+            : textFallbacks.feedback,
       });
     } catch (err) {
       console.error('[/api/teach-back error]', err);

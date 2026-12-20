@@ -61,44 +61,42 @@ export function HeroSection({
         <HeroFloatingDiagrams />
 
         <div className="relative z-10 w-full px-5 pt-8 pb-14 sm:px-8 md:pt-12 md:pb-20 lg:px-10 xl:px-12">
-          <div className="mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-5 sm:flex-nowrap md:mb-12">
+          <div className="mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-5 md:mb-12">
             <p className="font-mono text-xs font-medium text-ink-muted">
               {copy.kicker}
             </p>
 
-            <div
-              className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface p-1 shadow-soft"
-              role="group"
-              aria-label="Language"
-            >
-              {LANGUAGES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => onLangChange(code)}
-                  aria-pressed={lang === code}
-                  className={`min-h-8 rounded-sm px-3 py-1 text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                    lang === code
-                      ? 'bg-primary text-on-primary'
-                      : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
-                  }`}
-                >
-                  {LANG_LABELS[code]}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-mono text-xs text-ink-muted whitespace-nowrap">
+                Study mode:
+              </span>
+              <div
+                className="inline-flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface p-1 shadow-soft"
+                role="group"
+                aria-label="Study mode"
+              >
+                {LANGUAGES.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => onLangChange(code)}
+                    aria-pressed={lang === code}
+                    className={`min-h-8 rounded-sm px-3 py-1 text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      lang === code
+                        ? 'bg-primary text-on-primary'
+                        : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
+                    }`}
+                  >
+                    {LANG_LABELS[code]}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center xl:gap-12">
             <div className="flex min-w-0 flex-col lg:col-span-6">
-              <h1
-                className="type-display-1 font-bold text-ink"
-                style={
-                  lang !== 'en'
-                    ? { lineHeight: 1.16, letterSpacing: '-0.01em' }
-                    : undefined
-                }
-              >
+              <h1 className="type-display-1 font-bold text-ink">
                 {copy.heroTitleStart}
                 <span className="text-primary">{copy.heroTitleAccent}</span>
                 {copy.heroTitleEnd}

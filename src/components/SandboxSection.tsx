@@ -23,7 +23,7 @@ import {
   computeProjectileMetrics,
   evaluateOfflineCheck,
 } from '../lib/physics';
-import { CIRCUIT_UI_COPY, COPY, type Lang } from '../lib/i18n';
+import { CIRCUIT_UI_COPY, COPY, PARAM_LOCAL_HINTS, type Lang } from '../lib/i18n';
 
 export interface SandboxSectionProps {
   readonly lang: Lang;
@@ -32,6 +32,8 @@ export interface SandboxSectionProps {
 interface ParamRowProps {
   readonly id: string;
   readonly label: string;
+  readonly symbol?: string;
+  readonly localHint?: string;
   readonly value: number;
   readonly unit: string;
   readonly min: number;
@@ -40,12 +42,32 @@ interface ParamRowProps {
   readonly onChange: (next: number) => void;
 }
 
-function ParamRow({ id, label, value, unit, min, max, step, onChange }: Readonly<ParamRowProps>) {
+function ParamRow({
+  id,
+  label,
+  symbol,
+  localHint,
+  value,
+  unit,
+  min,
+  max,
+  step,
+  onChange,
+}: Readonly<ParamRowProps>) {
+  const displayTitle = symbol
+    ? localHint
+      ? `${label} ${symbol}`
+      : `${label} (${symbol})`
+    : label;
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <label htmlFor={id} className="text-sm font-medium text-ink">
-          {label}
+          {displayTitle}
+          {localHint ? (
+            <span className="ml-1 text-[11px] font-normal text-ink-muted">({localHint})</span>
+          ) : null}
         </label>
         <div
           onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
@@ -64,7 +86,7 @@ function ParamRow({ id, label, value, unit, min, max, step, onChange }: Readonly
                 onChange(Math.min(max, Math.max(min, parsed)));
               }
             }}
-            aria-label={`${label} numeric value`}
+            aria-label={`${displayTitle} numeric value`}
             className="w-full min-w-0 bg-transparent text-right font-mono text-xs tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           {unit ? (
@@ -89,6 +111,7 @@ function ParamRow({ id, label, value, unit, min, max, step, onChange }: Readonly
 export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
   const t = COPY[lang];
   const circuitCopy = CIRCUIT_UI_COPY[lang];
+  const paramHints = PARAM_LOCAL_HINTS[lang];
 
   const [archetype, setArchetype] = useState<SandboxArchetypeId>('incline');
   const [isPlaying, setIsPlaying] = useState(true);
@@ -190,11 +213,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
       <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
         <div className="mb-10">
           <p className="type-eyebrow mb-2 text-primary">{t.sandboxKicker}</p>
-          <h2
-            className={`type-heading-1 text-ink ${
-              lang === 'en' ? '' : 'tracking-normal leading-[1.22]'
-            }`}
-          >
+          <h2 className="type-heading-1 text-ink">
             {t.sandboxTitle}
           </h2>
           <p className="type-body-md mt-3 text-ink-secondary">{t.sandboxSub}</p>
@@ -346,7 +365,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                   <>
                     <ParamRow
                       id="incline-angle"
-                      label="Angle (θ)"
+                      label="Angle"
+                      symbol="θ"
+                      localHint={paramHints.angle}
                       value={inclineParams.angleDeg}
                       unit="°"
                       min={10}
@@ -356,7 +377,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="incline-mass"
-                      label="Mass (m)"
+                      label="Mass"
+                      symbol="m"
+                      localHint={paramHints.mass}
                       value={inclineParams.massKg}
                       unit="kg"
                       min={0.5}
@@ -366,7 +389,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="incline-mu"
-                      label="Kinetic friction (μₖ)"
+                      label="Kinetic friction"
+                      symbol="μₖ"
+                      localHint={paramHints.friction}
                       value={inclineParams.muK}
                       unit=""
                       min={0}
@@ -381,7 +406,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                   <>
                     <ParamRow
                       id="pend-length"
-                      label="String length (L)"
+                      label="String length"
+                      symbol="L"
+                      localHint={paramHints.length}
                       value={pendulumParams.lengthM}
                       unit="m"
                       min={0.8}
@@ -391,7 +418,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="pend-angle"
-                      label="Release angle (θ₀)"
+                      label="Release angle"
+                      symbol="θ₀"
+                      localHint={paramHints.angle}
                       value={pendulumParams.angleDeg}
                       unit="°"
                       min={10}
@@ -401,7 +430,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="pend-mass"
-                      label="Bob mass (m)"
+                      label="Bob mass"
+                      symbol="m"
+                      localHint={paramHints.mass}
                       value={pendulumParams.massKg}
                       unit="kg"
                       min={0.5}
@@ -416,7 +447,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                   <>
                     <ParamRow
                       id="proj-vel"
-                      label="Launch speed (v₀)"
+                      label="Launch speed"
+                      symbol="v₀"
+                      localHint={paramHints.speed}
                       value={projectileParams.velocityMs}
                       unit="m/s"
                       min={8}
@@ -426,7 +459,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="proj-angle"
-                      label="Launch angle (θ)"
+                      label="Launch angle"
+                      symbol="θ"
+                      localHint={paramHints.angle}
                       value={projectileParams.angleDeg}
                       unit="°"
                       min={15}
@@ -436,7 +471,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="proj-height"
-                      label="Release height (h)"
+                      label="Release height"
+                      symbol="h"
+                      localHint={paramHints.height}
                       value={projectileParams.heightM}
                       unit="m"
                       min={0}
@@ -461,7 +498,9 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                     />
                     <ParamRow
                       id="circuit-resistance"
-                      label={circuitCopy.resistanceSliderLabel}
+                      label="Total resistance"
+                      symbol="R"
+                      localHint={paramHints.resistance}
                       value={circuitParams.resistanceOhm}
                       unit="Ω"
                       min={1}

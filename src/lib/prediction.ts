@@ -1,4 +1,4 @@
-import { CIRCUIT_UI_COPY, VERIFY_COPY, type Lang } from './i18n';
+import { CIRCUIT_UI_COPY, PARAM_LOCAL_HINTS, VERIFY_COPY, type Lang } from './i18n';
 import {
   computeCircuitMetrics,
   computeInclineMetrics,
@@ -47,6 +47,12 @@ export interface LiveSimValues {
   resistance?: number;
   branchResistances?: Array<number | null>;
   switchClosed?: boolean;
+}
+
+export interface ConfirmedParamReadout {
+  label: string;
+  localHint?: string;
+  value: string;
 }
 
 const TOLERANCE = 1e-4;
@@ -181,184 +187,184 @@ const PREDICTION_COPY: Record<Lang, PredictionLocaleCopy> = {
     },
   },
   hi: {
-    gateKicker: 'चलाने से पहले अनुमान लगाएं',
-    playPromptLabel: 'चलाने के लिए अनुमान चुनें',
-    playReadyLabel: 'चलाएं और जांचें',
-    pauseLabel: 'रोकें',
-    resetLabel: 'रीसेट',
-    confirmedParamsTitle: 'पुष्ट किए गए आरेख पैरामीटर',
-    confirmedParamsHint: 'आपका अनुमान निष्कर्ष हमेशा इन पुष्ट मानों पर आधारित रहता है।',
-    paramsChangedNote: 'आपके अनुमान के बाद पैरामीटर बदले गए हैं।',
+    gateKicker: 'शुरू करने से पहले predict करें',
+    playPromptLabel: 'Play करने के लिए prediction चुनें',
+    playReadyLabel: 'Play & check करें',
+    pauseLabel: 'Pause करें',
+    resetLabel: 'Reset करें',
+    confirmedParamsTitle: 'Confirm किए गए parameters',
+    confirmedParamsHint: 'आपका prediction result हमेशा इन्हीं confirmed values के हिसाब से रहता है।',
+    paramsChangedNote: 'आपके prediction के बाद parameters बदल गए हैं।',
     archetypes: {
       inclined_plane: {
-        question: 'इन पुष्ट मानों के साथ छोड़ने पर ब्लॉक क्या करेगा?',
+        question: 'इन confirmed values के साथ छोड़ने पर block क्या करेगा?',
         options: [
           {
             id: 'slide',
-            label: 'ढलान से नीचे फिसलेगा',
-            predictedPhrase: 'ब्लॉक ढलान से नीचे फिसलेगा',
+            label: 'Block slope से नीचे slide करेगा',
+            predictedPhrase: 'block slope से नीचे slide करेगा',
           },
           {
             id: 'stay_still',
-            label: 'ढलान पर स्थिर रहेगा',
-            predictedPhrase: 'ब्लॉक ढलान पर स्थिर रहेगा',
+            label: 'Block slope पर रुका रहेगा',
+            predictedPhrase: 'block slope पर रुका रहेगा',
           },
           {
             id: 'slide_if_friction_reduced',
-            label: 'केवल घर्षण कम करने पर फिसलेगा',
-            predictedPhrase: 'यह केवल घर्षण कम करने पर फिसलेगा',
+            label: 'Friction कम करने पर ही slide करेगा',
+            predictedPhrase: 'block सिर्फ friction कम करने पर slide करेगा',
           },
         ],
       },
       simple_pendulum: {
-        question: 'लंबाई L स्थिर रखकर गोलक का द्रव्यमान बदलें तो आवर्तकाल का क्या होगा?',
+        question: 'अगर length L fixed रहे और bob का mass बदल दें, तो period T पर क्या असर होगा?',
         options: [
           {
             id: 'same_period',
-            label: 'आवर्तकाल समान रहेगा (द्रव्यमान का असर नहीं)',
-            predictedPhrase: 'आवर्तकाल समान रहेगा',
+            label: 'Period T same रहेगा (mass से कोई फर्क नहीं)',
+            predictedPhrase: 'period T same रहेगा',
           },
           {
             id: 'faster_swing',
-            label: 'तेज़ झूलेगा (आवर्तकाल घटेगा)',
-            predictedPhrase: 'भारी गोलक तेज़ झूलेगा',
+            label: 'तेज़ swing करेगा (period T कम होगा)',
+            predictedPhrase: 'भारी bob तेज़ swing करेगा',
           },
           {
             id: 'slower_swing',
-            label: 'धीमा झूलेगा (आवर्तकाल बढ़ेगा)',
-            predictedPhrase: 'भारी गोलक धीमा झूलेगा',
+            label: 'धीरे swing करेगा (period T बढ़ेगा)',
+            predictedPhrase: 'भारी bob धीरे swing करेगा',
           },
         ],
       },
       projectile: {
-        question: 'प्रक्षेप पथ के सबसे ऊंचे बिंदु पर वेग और गुरुत्व का क्या होता है?',
+        question: 'Path के सबसे ऊंचे point (peak) पर velocity और gravity का क्या होता है?',
         options: [
           {
             id: 'vx_const_g_on',
-            label: 'vₓ स्थिर रहेगा और गुरुत्व चालू रहेगा',
-            predictedPhrase: 'vₓ स्थिर रहेगा और गुरुत्व चालू रहेगा',
+            label: 'vₓ constant रहता है और gravity on रहती है',
+            predictedPhrase: 'vₓ constant रहेगा और gravity on रहेगी',
           },
           {
             id: 'all_zero',
-            label: 'कुल वेग शून्य हो जाएगा',
-            predictedPhrase: 'शीर्ष पर कुल वेग शून्य हो जाएगा',
+            label: 'Total velocity zero हो जाती है',
+            predictedPhrase: 'peak पर total velocity zero हो जाएगी',
           },
           {
             id: 'gravity_off',
-            label: 'गुरुत्व क्षण भर के लिए बंद हो जाएगा',
-            predictedPhrase: 'शीर्ष पर गुरुत्व बंद हो जाएगा',
+            label: 'Gravity पल भर के लिए off हो जाती है',
+            predictedPhrase: 'peak पर gravity off हो जाएगी',
           },
         ],
       },
       electric_circuit: {
-        question: 'यदि प्रतिरोध दोगुना हो जाए, तो बल्ब ज़्यादा तेज़ जलेगा, धीमा होगा, या वैसा ही रहेगा?',
+        question: 'अगर resistance double हो जाए, तो bulb ज़्यादा bright होगा, dim होगा, या same रहेगा?',
         options: [
           {
             id: 'brighter',
-            label: 'ज़्यादा तेज़',
-            predictedPhrase: 'बल्ब ज़्यादा तेज़ जलेगा',
+            label: 'ज़्यादा bright',
+            predictedPhrase: 'bulb ज़्यादा bright होगा',
           },
           {
             id: 'dimmer',
-            label: 'धीमा',
-            predictedPhrase: 'बल्ब धीमा हो जाएगा',
+            label: 'Dim होगा',
+            predictedPhrase: 'bulb dim हो जाएगा',
           },
           {
             id: 'same',
-            label: 'वैसा ही रहेगा',
-            predictedPhrase: 'बल्ब की चमक वैसी ही रहेगी',
+            label: 'Same रहेगा',
+            predictedPhrase: 'bulb की brightness same रहेगी',
           },
         ],
       },
     },
   },
   mr: {
-    gateKicker: 'सुरू करण्यापूर्वी अंदाज लावा',
-    playPromptLabel: 'सुरू करण्यासाठी अंदाज निवडा',
-    playReadyLabel: 'सुरू करा आणि तपासा',
-    pauseLabel: 'थांबवा',
-    resetLabel: 'पुन्हा सेट',
-    confirmedParamsTitle: 'निश्चित केलेले आकृती पॅरामीटर्स',
-    confirmedParamsHint: 'तुमच्या अंदाजाचा निष्कर्ष नेहमी या निश्चित मूल्यांवरच आधारित असतो.',
-    paramsChangedNote: 'तुमच्या अंदाजानंतर पॅरामीटर्स बदलले आहेत.',
+    gateKicker: 'सुरू करण्याआधी predict करा',
+    playPromptLabel: 'Play करण्यासाठी prediction निवडा',
+    playReadyLabel: 'Play करून check करा',
+    pauseLabel: 'Pause करा',
+    resetLabel: 'Reset करा',
+    confirmedParamsTitle: 'Confirm केलेले parameters',
+    confirmedParamsHint: 'तुमचा prediction result नेहमी याच confirmed values वर आधारित असतो.',
+    paramsChangedNote: 'तुमच्या prediction नंतर parameters बदलले आहेत.',
     archetypes: {
       inclined_plane: {
-        question: 'या निश्चित मूल्यांसह सोडल्यावर ठोकळा काय करेल?',
+        question: 'या confirmed values सह सोडल्यावर block काय करेल?',
         options: [
           {
             id: 'slide',
-            label: 'उतारावरून खाली घसरेल',
-            predictedPhrase: 'ठोकळा उतारावरून खाली घसरेल',
+            label: 'Block slope वरून खाली slide होईल',
+            predictedPhrase: 'block slope वरून खाली slide होईल',
           },
           {
             id: 'stay_still',
-            label: 'उतारावर स्थिर राहील',
-            predictedPhrase: 'ठोकळा उतारावर स्थिर राहील',
+            label: 'Block slope वर थांबून राहील',
+            predictedPhrase: 'block slope वर थांबून राहील',
           },
           {
             id: 'slide_if_friction_reduced',
-            label: 'फक्त घर्षण कमी केल्यास घसरेल',
-            predictedPhrase: 'फक्त घर्षण कमी केल्यासच तो घसरेल',
+            label: 'फक्त friction कमी केल्यावरच slide होईल',
+            predictedPhrase: 'block फक्त friction कमी केल्यावरच slide होईल',
           },
         ],
       },
       simple_pendulum: {
-        question: 'लांबी L स्थिर ठेवून गोलकाचे वस्तुमान बदलले तर दोलनकाळाचे काय होईल?',
+        question: 'जर length L fixed ठेवून bob चं mass बदललं, तर period T वर काय परिणाम होईल?',
         options: [
           {
             id: 'same_period',
-            label: 'दोलनकाळ तोच राहील (वस्तुमानाचा परिणाम नाही)',
-            predictedPhrase: 'दोलनकाळ तोच राहील',
+            label: 'Period T same राहील (mass चा फरक पडत नाही)',
+            predictedPhrase: 'period T same राहील',
           },
           {
             id: 'faster_swing',
-            label: 'वेगाने झुलेल (दोलनकाळ कमी होईल)',
-            predictedPhrase: 'जड गोलक वेगाने झुलेल',
+            label: 'Fast swing होईल (period T कमी होईल)',
+            predictedPhrase: 'जड bob fast swing होईल',
           },
           {
             id: 'slower_swing',
-            label: 'हळू झुलेल (दोलनकाळ वाढेल)',
-            predictedPhrase: 'जड गोलक हळू झुलेल',
+            label: 'Slow swing होईल (period T वाढेल)',
+            predictedPhrase: 'जड bob slow swing होईल',
           },
         ],
       },
       projectile: {
-        question: 'कंसाच्या सर्वोच्च बिंदूवर वेग आणि गुरुत्वाचे काय होते?',
+        question: 'Path च्या सगळ्यात वरच्या point (peak) वर velocity आणि gravity चं काय होतं?',
         options: [
           {
             id: 'vx_const_g_on',
-            label: 'vₓ स्थिर राहतो आणि गुरुत्व सुरू राहते',
-            predictedPhrase: 'vₓ स्थिर राहील आणि गुरुत्व सुरू राहील',
+            label: 'vₓ constant राहतो आणि gravity on राहते',
+            predictedPhrase: 'vₓ constant राहील आणि gravity on राहील',
           },
           {
             id: 'all_zero',
-            label: 'एकूण वेग शून्य होतो',
-            predictedPhrase: 'शिखरावर एकूण वेग शून्य होईल',
+            label: 'Total velocity zero होते',
+            predictedPhrase: 'peak वर total velocity zero होईल',
           },
           {
             id: 'gravity_off',
-            label: 'गुरुत्व क्षणभर बंद होते',
-            predictedPhrase: 'शिखरावर गुरुत्व बंद होईल',
+            label: 'Gravity क्षणभर off होते',
+            predictedPhrase: 'peak वर gravity off होईल',
           },
         ],
       },
       electric_circuit: {
-        question: 'रोध दुप्पट झाला तर बल्ब जास्त तेजस्वी होईल, मंद होईल, की तसाच राहील?',
+        question: 'जर resistance double केलं, तर bulb जास्त bright होईल, dim होईल, की same राहील?',
         options: [
           {
             id: 'brighter',
-            label: 'जास्त तेजस्वी',
-            predictedPhrase: 'बल्ब जास्त तेजस्वी होईल',
+            label: 'जास्त bright',
+            predictedPhrase: 'bulb जास्त bright होईल',
           },
           {
             id: 'dimmer',
-            label: 'मंद',
-            predictedPhrase: 'बल्ब मंद होईल',
+            label: 'Dim होईल',
+            predictedPhrase: 'bulb dim होईल',
           },
           {
             id: 'same',
-            label: 'तसाच राहील',
-            predictedPhrase: 'बल्बची चमक तशीच राहील',
+            label: 'Same राहील',
+            predictedPhrase: 'bulb ची brightness same राहील',
           },
         ],
       },
@@ -368,8 +374,8 @@ const PREDICTION_COPY: Record<Lang, PredictionLocaleCopy> = {
 
 const OPEN_SWITCH_QUESTION: Record<Lang, string> = {
   en: 'The switch stays open and resistance doubles. Will the bulb get brighter, dimmer, or stay the same?',
-  hi: 'स्विच खुला रहता है और प्रतिरोध दोगुना हो जाता है। क्या बल्ब ज़्यादा तेज़ जलेगा, धीमा होगा, या वैसा ही रहेगा?',
-  mr: 'स्विच उघडा राहतो आणि रोध दुप्पट होतो. बल्ब जास्त तेजस्वी होईल, मंद होईल, की तसाच राहील?',
+  hi: 'Switch open रहता है और resistance double हो जाता है। क्या bulb ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+  mr: 'Switch open राहतो आणि resistance double होतं. Bulb जास्त bright होईल, dim होईल, की same राहील?',
 };
 
 export function getPredictionCopy(lang: Lang): PredictionLocaleCopy {
@@ -388,14 +394,14 @@ export function getPredictionBundle(
       const rn = rSub(doubledNum);
       const question = confirmed.switch_closed
         ? lang === 'hi'
-          ? `यदि शाखा ${doubledNum} का प्रतिरोध (${rn}) दोगुना हो जाए, तो बल्ब ${bulbNum} ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?`
+          ? `अगर Branch ${doubledNum} का resistance (${rn}) double हो जाए, तो Bulb ${bulbNum} ज़्यादा bright होगा, dim होगा, या same रहेगा?`
           : lang === 'mr'
-            ? `जर शाखा ${doubledNum} चा रोध (${rn}) दुप्पट झाला, तर बल्ब ${bulbNum} जास्त उजळेल, मंद होईल, की तसाच राहील?`
+            ? `जर Branch ${doubledNum} चं resistance (${rn}) double झालं, तर Bulb ${bulbNum} जास्त bright होईल, dim होईल, की same राहील?`
             : `If Branch ${doubledNum} resistance (${rn}) doubles, will Bulb ${bulbNum} get brighter, dimmer, or stay the same?`
         : lang === 'hi'
-          ? `स्विच खुला रहता है और ${rn} दोगुना हो जाता है। क्या बल्ब ${bulbNum} ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?`
+          ? `Switch open रहता है और ${rn} double हो जाता है। क्या Bulb ${bulbNum} ज़्यादा bright होगा, dim होगा, या same रहेगा?`
           : lang === 'mr'
-            ? `स्विच उघडाच राहिला आणि ${rn} दुप्पट झाला, तर बल्ब ${bulbNum} जास्त उजळेल, मंद होईल, की तसाच राहील?`
+            ? `Switch open राहतो आणि ${rn} double होतं. Bulb ${bulbNum} जास्त bright होईल, dim होईल, की same राहील?`
             : `The switch stays open and ${rn} doubles. Will Bulb ${bulbNum} get brighter, dimmer, or stay the same?`;
       return {
         question,
@@ -412,68 +418,36 @@ export function getPredictionBundle(
   return getPredictionCopy(lang).archetypes[confirmed.diagram_type];
 }
 
+function makeReadout(
+  label: string,
+  value: string,
+  localHint?: string,
+): ConfirmedParamReadout {
+  return localHint ? { label, localHint, value } : { label, value };
+}
+
 export function getConfirmedParamReadouts(
   confirmed: ConfirmedParameters,
   lang: Lang = 'en',
-): Array<{ label: string; value: string }> {
+): ConfirmedParamReadout[] {
+  const hints = PARAM_LOCAL_HINTS[lang];
+
   if (confirmed.diagram_type === 'inclined_plane') {
     const mu = confirmed.assumedFrictionless ? 0 : confirmed.friction_coefficient;
-    const labels = {
-      en: {
-        angle: 'Angle (θ)',
-        mass: 'Mass (m)',
-        friction: 'Friction (μ)',
-        gravity: 'Gravity (g)',
-      },
-      hi: {
-        angle: 'कोण (θ)',
-        mass: 'द्रव्यमान (m)',
-        friction: 'घर्षण (μ)',
-        gravity: 'गुरुत्व (g)',
-      },
-      mr: {
-        angle: 'कोन (θ)',
-        mass: 'वस्तुमान (m)',
-        friction: 'घर्षण (μ)',
-        gravity: 'गुरुत्व (g)',
-      },
-    }[lang];
-
     return [
-      { label: labels.angle, value: `${confirmed.angle_degrees}°` },
-      { label: labels.mass, value: `${confirmed.mass_kg} kg` },
-      { label: labels.friction, value: mu.toFixed(2) },
-      { label: labels.gravity, value: `${confirmed.gravity_mps2.toFixed(2)} m/s²` },
+      makeReadout('Angle (θ)', `${confirmed.angle_degrees}°`, hints.angle),
+      makeReadout('Mass (m)', `${confirmed.mass_kg} kg`, hints.mass),
+      makeReadout('Friction (μ)', mu.toFixed(2), hints.friction),
+      makeReadout('Gravity (g)', `${confirmed.gravity_mps2.toFixed(2)} m/s²`, hints.gravity),
     ];
   }
 
   if (confirmed.diagram_type === 'simple_pendulum') {
-    const labels = {
-      en: {
-        length: 'Length (L)',
-        angle: 'Release angle (θ₀)',
-        mass: 'Mass (m)',
-        gravity: 'Gravity (g)',
-      },
-      hi: {
-        length: 'लंबाई (L)',
-        angle: 'छोड़ने का कोण (θ₀)',
-        mass: 'द्रव्यमान (m)',
-        gravity: 'गुरुत्व (g)',
-      },
-      mr: {
-        length: 'लांबी (L)',
-        angle: 'सोडण्याचा कोन (θ₀)',
-        mass: 'वस्तुमान (m)',
-        gravity: 'गुरुत्व (g)',
-      },
-    }[lang];
-
     return [
-      { label: labels.length, value: `${confirmed.length_m} m` },
-      { label: labels.angle, value: `${confirmed.angle_degrees}°` },
-      { label: labels.mass, value: `${confirmed.mass_kg} kg` },
-      { label: labels.gravity, value: `${confirmed.gravity_mps2.toFixed(2)} m/s²` },
+      makeReadout('Length (L)', `${confirmed.length_m} m`, hints.length),
+      makeReadout('Release angle (θ₀)', `${confirmed.angle_degrees}°`, hints.angle),
+      makeReadout('Mass (m)', `${confirmed.mass_kg} kg`, hints.mass),
+      makeReadout('Gravity (g)', `${confirmed.gravity_mps2.toFixed(2)} m/s²`, hints.gravity),
     ];
   }
 
@@ -483,56 +457,36 @@ export function getConfirmedParamReadouts(
       const verifyCopy = VERIFY_COPY[lang];
       const branches = getParallelBranches(confirmed);
       return [
-        { label: verifyCopy.voltageLabel, value: `${confirmed.battery_voltage_v} V` },
-        {
-          label: circuitCopy.branchResistancesSummaryLabel,
-          value: branches.map((r) => (r === null ? circuitCopy.unknownValue : `${r} Ω`)).join(' · '),
-        },
-        { label: circuitCopy.loopTypeLabel, value: circuitCopy.loopTypeParallel(branches.length) },
-        {
-          label: circuitCopy.switchStateLabel,
-          value: confirmed.switch_closed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
-        },
+        makeReadout(verifyCopy.voltageLabel, `${confirmed.battery_voltage_v} V`),
+        makeReadout(
+          circuitCopy.branchResistancesSummaryLabel,
+          branches.map((r) => (r === null ? circuitCopy.unknownValue : `${r} Ω`)).join(' · '),
+          hints.resistance,
+        ),
+        makeReadout(circuitCopy.loopTypeLabel, circuitCopy.loopTypeParallel(branches.length)),
+        makeReadout(
+          circuitCopy.switchStateLabel,
+          confirmed.switch_closed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
+        ),
       ];
     }
     const rSeries = confirmed.total_resistance_ohm ?? 0;
     return [
-      { label: circuitCopy.voltageSliderLabel, value: `${confirmed.battery_voltage_v} V` },
-      { label: circuitCopy.resistanceSliderLabel, value: `${rSeries} Ω` },
-      {
-        label: circuitCopy.switchStateLabel,
-        value: confirmed.switch_closed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
-      },
-      { label: circuitCopy.loopTypeLabel, value: circuitCopy.loopTypeSeries },
+      makeReadout(circuitCopy.voltageSliderLabel, `${confirmed.battery_voltage_v} V`),
+      makeReadout(circuitCopy.resistanceSliderLabel, `${rSeries} Ω`, hints.resistance),
+      makeReadout(
+        circuitCopy.switchStateLabel,
+        confirmed.switch_closed ? circuitCopy.switchClosed : circuitCopy.switchOpen,
+      ),
+      makeReadout(circuitCopy.loopTypeLabel, circuitCopy.loopTypeSeries),
     ];
   }
 
-  const labels = {
-    en: {
-      velocity: 'Launch speed (v₀)',
-      angle: 'Launch angle (θ)',
-      height: 'Height (h)',
-      gravity: 'Gravity (g)',
-    },
-    hi: {
-      velocity: 'प्रक्षेपण वेग (v₀)',
-      angle: 'प्रक्षेपण कोण (θ)',
-      height: 'ऊंचाई (h)',
-      gravity: 'गुरुत्व (g)',
-    },
-    mr: {
-      velocity: 'प्रक्षेपण वेग (v₀)',
-      angle: 'प्रक्षेपण कोन (θ)',
-      height: 'उंची (h)',
-      gravity: 'गुरुत्व (g)',
-    },
-  }[lang];
-
   return [
-    { label: labels.velocity, value: `${confirmed.initial_velocity_mps} m/s` },
-    { label: labels.angle, value: `${confirmed.angle_degrees}°` },
-    { label: labels.height, value: `${confirmed.height_m} m` },
-    { label: labels.gravity, value: `${confirmed.gravity_mps2.toFixed(2)} m/s²` },
+    makeReadout('Launch speed (v₀)', `${confirmed.initial_velocity_mps} m/s`, hints.speed),
+    makeReadout('Launch angle (θ)', `${confirmed.angle_degrees}°`, hints.angle),
+    makeReadout('Height (h)', `${confirmed.height_m} m`, hints.height),
+    makeReadout('Gravity (g)', `${confirmed.gravity_mps2.toFixed(2)} m/s²`, hints.gravity),
   ];
 }
 
@@ -599,10 +553,10 @@ function formatVerdictLine(
   reason: string,
 ): string {
   if (lang === 'hi') {
-    return `आपने अनुमान लगाया: ${predictedPhrase}। देखा गया: ${observed}। ${reason}`;
+    return `आपने predict किया: ${predictedPhrase}। Actual result: ${observed}। ${reason}`;
   }
   if (lang === 'mr') {
-    return `तुम्ही अंदाज लावला: ${predictedPhrase}. प्रत्यक्षात दिसले: ${observed}. ${reason}`;
+    return `तुम्ही predict केलं: ${predictedPhrase}. Actual result: ${observed}. ${reason}`;
   }
   return `You predicted ${predictedPhrase}. Observed: ${observed}. ${reason}`;
 }
@@ -652,18 +606,18 @@ export function buildPredictionVerdict(
         if (lang === 'hi') {
           const observed =
             targetR !== null && doubledTargetR !== null
-              ? `सभी बल्ब बंद रहते हैं (${rn} = ${targetR} Ω और ${doubledTargetR} Ω दोनों पर I = 0.00 A, P = 0.00 W)`
-              : 'सभी बल्ब बंद रहते हैं (मुख्य स्विच खुला रहने पर I = 0.00 A, P = 0.00 W)';
-          const reason = `खुला मुख्य स्विच परिपथ को तोड़ देता है और ${rn} चाहे जो भी हो धारा को रोकता है। स्विच बंद करें और देखें कि ${rn} बदलने पर प्रत्येक शाखा में क्या होता है।`;
+              ? `सभी bulbs off रहते हैं (${rn} = ${targetR} Ω और ${doubledTargetR} Ω दोनों पर I = 0.00 A, P = 0.00 W)`
+              : 'सभी bulbs off रहते हैं (main switch open होने पर I = 0.00 A, P = 0.00 W)';
+          const reason = `Main switch open होने से circuit break हो जाता है और ${rn} कितना भी हो, current नहीं बहता। Switch Closed करें और देखें ${rn} बदलने पर हर branch पर क्या असर होता है।`;
           return formatVerdictLine(lang, predictedPhrase, observed, reason);
         }
 
         if (lang === 'mr') {
           const observed =
             targetR !== null && doubledTargetR !== null
-              ? `सर्व बल्ब बंद राहतात (${rn} = ${targetR} Ω आणि ${doubledTargetR} Ω या दोन्ही वेळी I = 0.00 A, P = 0.00 W)`
-              : 'सर्व बल्ब बंद राहतात (मुख्य स्विच उघडा असताना I = 0.00 A, P = 0.00 W)';
-          const reason = `उघडा मुख्य स्विच परिपथ तोडतो आणि ${rn} कितीही असला तरी विद्युत प्रवाह थांबवतो. स्विच बंद करा आणि ${rn} बदलल्यास प्रत्येक शाखेवर काय परिणाम होतो ते पहा.`;
+              ? `सगळे bulbs off राहतात (${rn} = ${targetR} Ω आणि ${doubledTargetR} Ω दोन्ही वेळी I = 0.00 A, P = 0.00 W)`
+              : 'सगळे bulbs off राहतात (main switch open असताना I = 0.00 A, P = 0.00 W)';
+          const reason = `Main switch open असल्यामुळे circuit break होतं आणि ${rn} कितीही असलं तरी current वाहत नाही. Switch Closed करा आणि ${rn} बदलल्यावर प्रत्येक branch वर काय फरक पडतो ते बघा.`;
           return formatVerdictLine(lang, predictedPhrase, observed, reason);
         }
 
@@ -683,14 +637,14 @@ export function buildPredictionVerdict(
         const doubledTotalI = (doubled.currentA ?? 0).toFixed(2);
 
         if (lang === 'hi') {
-          const observed = `बल्ब ${bulbNum} वैसा ही रहता है (${iSub(bulbNum)} = ${bulbI} A अपरिवर्तित), जबकि ${inSub} आधी हो जाती है (${baseTargetI} A → ${doubledTargetI} A) और कुल धारा घटती है (${baseTotalI} A → ${doubledTotalI} A)`;
-          const reason = `प्रत्येक समानांतर शाखा को स्वतंत्र रूप से पूरा ${V} V बैटरी वोल्टेज मिलता है, इसलिए ${rn} को ${targetR} Ω से ${doubledTargetR} Ω दोगुना करने पर शाखा ${bulbNum} अपरिवर्तित रहती है।`;
+          const observed = `Bulb ${bulbNum} same रहता है (${iSub(bulbNum)} = ${bulbI} A नहीं बदलता), जबकि ${inSub} आधा हो जाता है (${baseTargetI} A → ${doubledTargetI} A) और total current कम हो जाता है (${baseTotalI} A → ${doubledTotalI} A)`;
+          const reason = `हर parallel branch को सीधे पूरा ${V} V battery voltage मिलता है, इसलिए ${rn} को ${targetR} Ω से ${doubledTargetR} Ω double करने पर Branch ${bulbNum} पर कोई फर्क नहीं पड़ता।`;
           return formatVerdictLine(lang, predictedPhrase, observed, reason);
         }
 
         if (lang === 'mr') {
-          const observed = `बल्ब ${bulbNum} तसाच राहतो (${iSub(bulbNum)} = ${bulbI} A अपरिवर्तित), तर ${inSub} निम्मा होतो (${baseTargetI} A → ${doubledTargetI} A) आणि एकूण प्रवाह कमी होतो (${baseTotalI} A → ${doubledTotalI} A)`;
-          const reason = `प्रत्येक समांतर शाखेला स्वतंत्रपणे पूर्ण ${V} V बॅटरी व्होल्टेज मिळते, त्यामुळे ${rn} ${targetR} Ω वरून ${doubledTargetR} Ω दुप्पट केल्यास शाखा ${bulbNum} अपरिवर्तित राहते.`;
+          const observed = `Bulb ${bulbNum} same राहतो (${iSub(bulbNum)} = ${bulbI} A बदलत नाही), पण ${inSub} अर्धा होतो (${baseTargetI} A → ${doubledTargetI} A) आणि total current कमी होतो (${baseTotalI} A → ${doubledTotalI} A)`;
+          const reason = `प्रत्येक parallel branch ला थेट पूर्ण ${V} V battery voltage मिळतं, त्यामुळे ${rn} हे ${targetR} Ω वरून ${doubledTargetR} Ω double केलं तरी Branch ${bulbNum} वर काही फरक पडत नाही.`;
           return formatVerdictLine(lang, predictedPhrase, observed, reason);
         }
 
@@ -712,14 +666,14 @@ export function buildPredictionVerdict(
         const doubledTargetI = doubledIdxCurrentA.toFixed(2);
 
         if (lang === 'hi') {
-          const observed = `बल्ब ${bulbNum} वैसा ही रहता है (इसे स्वतंत्र रूप से पूरा ${V} V मिलता रहता है, भले ही इसके फ़िलामेंट का प्रतिरोध और परिपथ के कुल मान अज्ञात हों), जबकि ${inSub} आधी हो जाती है (${baseTargetI} A → ${doubledTargetI} A)`;
-          const reason = `प्रत्येक समानांतर शाखा को स्वतंत्र रूप से पूरा ${V} V बैटरी वोल्टेज मिलता है, इसलिए ${rn} को ${targetR} Ω से ${doubledTargetR} Ω दोगुना करने पर शाखा ${bulbNum} अपरिवर्तित रहती है।`;
+          const observed = `Bulb ${bulbNum} same रहता है (इसे सीधे पूरा ${V} V मिलता रहता है, भले ही इसका filament resistance और circuit totals unknown हों), जबकि ${inSub} आधा हो जाता है (${baseTargetI} A → ${doubledTargetI} A)`;
+          const reason = `हर parallel branch को सीधे पूरा ${V} V battery voltage मिलता है, इसलिए ${rn} को ${targetR} Ω से ${doubledTargetR} Ω double करने पर Branch ${bulbNum} पर कोई फर्क नहीं पड़ता।`;
           return formatVerdictLine(lang, predictedPhrase, observed, reason);
         }
 
         if (lang === 'mr') {
-          const observed = `बल्ब ${bulbNum} तसाच राहतो (त्याला स्वतंत्रपणे पूर्ण ${V} V मिळत राहते, जरी त्याच्या फिलामेंटचा रोध आणि परिपथाची एकूण मूल्ये अज्ञात असली तरी), तर ${inSub} निम्मा होतो (${baseTargetI} A → ${doubledTargetI} A)`;
-          const reason = `प्रत्येक समांतर शाखेला स्वतंत्रपणे पूर्ण ${V} V बॅटरी व्होल्टेज मिळते, त्यामुळे ${rn} ${targetR} Ω वरून ${doubledTargetR} Ω दुप्पट केल्यास शाखा ${bulbNum} अपरिवर्तित राहते.`;
+          const observed = `Bulb ${bulbNum} same राहतो (त्याला थेट पूर्ण ${V} V मिळत राहतं, जरी त्याचं filament resistance आणि circuit totals unknown असले तरी), पण ${inSub} अर्धा होतो (${baseTargetI} A → ${doubledTargetI} A)`;
+          const reason = `प्रत्येक parallel branch ला थेट पूर्ण ${V} V battery voltage मिळतं, त्यामुळे ${rn} हे ${targetR} Ω वरून ${doubledTargetR} Ω double केलं तरी Branch ${bulbNum} वर काही फरक पडत नाही.`;
           return formatVerdictLine(lang, predictedPhrase, observed, reason);
         }
 
@@ -729,14 +683,14 @@ export function buildPredictionVerdict(
       }
 
       if (lang === 'hi') {
-        const observed = `बल्ब ${bulbNum} वैसा ही रहता है, जबकि प्रतिरोध दर्ज किए जाने तक शाखा धाराएं और परिपथ के कुल मान अज्ञात रहते हैं`;
-        const reason = `प्रत्येक समानांतर शाखा को स्वतंत्र रूप से पूरा ${V} V बैटरी वोल्टेज मिलता है, इसलिए ${rn} बदलने पर शाखा ${bulbNum} अपरिवर्तित रहती है।`;
+        const observed = `Bulb ${bulbNum} same रहता है, जबकि resistance enter करने तक branch currents और circuit totals unknown रहते हैं`;
+        const reason = `हर parallel branch को सीधे पूरा ${V} V battery voltage मिलता है, इसलिए ${rn} बदलने पर Branch ${bulbNum} पर कोई फर्क नहीं पड़ता।`;
         return formatVerdictLine(lang, predictedPhrase, observed, reason);
       }
 
       if (lang === 'mr') {
-        const observed = `बल्ब ${bulbNum} तसाच राहतो, तर रोध नोंदवेपर्यंत शाखा प्रवाह आणि परिपथाची एकूण मूल्ये अज्ञात राहतात`;
-        const reason = `प्रत्येक समांतर शाखेला स्वतंत्रपणे पूर्ण ${V} V बॅटरी व्होल्टेज मिळते, त्यामुळे ${rn} बदलल्यास शाखा ${bulbNum} अपरिवर्तित राहते.`;
+        const observed = `Bulb ${bulbNum} same राहतो, आणि resistance enter करेपर्यंत branch currents आणि circuit totals unknown राहतात`;
+        const reason = `प्रत्येक parallel branch ला थेट पूर्ण ${V} V battery voltage मिळतं, त्यामुळे ${rn} बदललं तरी Branch ${bulbNum} वर काही फरक पडत नाही.`;
         return formatVerdictLine(lang, predictedPhrase, observed, reason);
       }
 
@@ -764,14 +718,14 @@ export function buildPredictionVerdict(
 
     if (!confirmed.switch_closed) {
       if (lang === 'hi') {
-        const observed = `बल्ब बंद रहता है (${R} Ω और ${doubledR} Ω दोनों पर I = 0.00 A, P = 0.00 W)`;
-        const reason = `खुला स्विच लूप को तोड़ देता है और प्रतिरोध चाहे जो भी हो धारा को रोकता है। स्विच बंद करें और देखें कि प्रतिरोध बदलने पर धारा और चमक कैसे बदलती है।`;
+        const observed = `Bulb off रहता है (${R} Ω और ${doubledR} Ω दोनों पर I = 0.00 A, P = 0.00 W)`;
+        const reason = `Switch open होने से circuit break हो जाता है और resistance कितना भी हो, current नहीं बहता। Switch Closed करें और देखें resistance बदलने से current और brightness कैसे बदलती है।`;
         return formatVerdictLine(lang, predictedPhrase, observed, reason);
       }
 
       if (lang === 'mr') {
-        const observed = `बल्ब बंद राहतो (${R} Ω आणि ${doubledR} Ω या दोन्ही वेळी I = 0.00 A, P = 0.00 W)`;
-        const reason = `उघडा स्विच लूप तोडतो आणि रोध कितीही असला तरी विद्युत प्रवाह थांबवतो. स्विच बंद करा आणि रोध बदलल्याने प्रवाह व चमक कशी बदलते ते पहा.`;
+        const observed = `Bulb off राहतो (${R} Ω आणि ${doubledR} Ω दोन्ही वेळी I = 0.00 A, P = 0.00 W)`;
+        const reason = `Switch open असल्यामुळे circuit break होतं आणि resistance कितीही असलं तरी current वाहत नाही. Switch Closed करा आणि resistance बदलल्यावर current आणि brightness कशी बदलते ते बघा.`;
         return formatVerdictLine(lang, predictedPhrase, observed, reason);
       }
 
@@ -781,14 +735,14 @@ export function buildPredictionVerdict(
     }
 
     if (lang === 'hi') {
-      const observed = `बल्ब धीमा हो जाता है (प्रतिरोध ${R} Ω से ${doubledR} Ω दोगुना होने पर धारा ${baseCurrentA.toFixed(2)} A से आधी होकर ${doubledCurrentA.toFixed(2)} A और शक्ति ${basePowerW.toFixed(2)} W से आधी होकर ${doubledPowerW.toFixed(2)} W हो जाती है)`;
-      const reason = `ओम के नियम I = V / R से V = ${V} V पर प्रतिरोध दोगुना करने से धारा और शक्ति आधी हो जाती है।`;
+      const observed = `Bulb dim हो जाता है (resistance ${R} Ω से ${doubledR} Ω double होने पर current ${baseCurrentA.toFixed(2)} A से आधा होकर ${doubledCurrentA.toFixed(2)} A और power ${basePowerW.toFixed(2)} W से आधी होकर ${doubledPowerW.toFixed(2)} W हो जाती है)`;
+      const reason = `Ohm's law (I = V / R) के हिसाब से V = ${V} V पर resistance double करने से current और power दोनों आधे हो जाते हैं।`;
       return formatVerdictLine(lang, predictedPhrase, observed, reason);
     }
 
     if (lang === 'mr') {
-      const observed = `बल्ब मंद होतो (रोध ${R} Ω वरून ${doubledR} Ω दुप्पट केल्यावर प्रवाह ${baseCurrentA.toFixed(2)} A वरून निम्मा होऊन ${doubledCurrentA.toFixed(2)} A आणि शक्ती ${basePowerW.toFixed(2)} W वरून निम्मी होऊन ${doubledPowerW.toFixed(2)} W होते)`;
-      const reason = `ओमच्या नियमानुसार I = V / R आणि V = ${V} V असल्याने रोध दुप्पट केल्यावर प्रवाह व शक्ती निम्मी होते.`;
+      const observed = `Bulb dim होतो (resistance ${R} Ω वरून ${doubledR} Ω double झाल्यावर current ${baseCurrentA.toFixed(2)} A वरून अर्धा होऊन ${doubledCurrentA.toFixed(2)} A आणि power ${basePowerW.toFixed(2)} W वरून अर्धी होऊन ${doubledPowerW.toFixed(2)} W होते)`;
+      const reason = `Ohm's law (I = V / R) नुसार V = ${V} V असताना resistance double केल्यावर current आणि power दोन्ही अर्धे होतात.`;
       return formatVerdictLine(lang, predictedPhrase, observed, reason);
     }
 
@@ -808,21 +762,21 @@ export function buildPredictionVerdict(
 
     if (lang === 'hi') {
       const observed = m.isSliding
-        ? `ब्लॉक a = ${m.accelMs2.toFixed(2)} m/s² से फिसल रहा है`
-        : 'ब्लॉक स्थिर है, a = 0.00 m/s²';
+        ? `block a = ${m.accelMs2.toFixed(2)} m/s² से नीचे slide कर रहा है`
+        : 'block रुका हुआ है (static), a = 0.00 m/s²';
       const reason = m.isSliding
-        ? `θ = ${confirmed.angle_degrees}° और μ = ${mu.toFixed(2)} पर mg sin θ (${m.parallelN.toFixed(1)} N) अधिकतम घर्षण (${maxFrictionN.toFixed(1)} N) से अधिक है।`
-        : `θ = ${confirmed.angle_degrees}° और μ = ${mu.toFixed(2)} पर अधिकतम घर्षण (${maxFrictionN.toFixed(1)} N), mg sin θ (${m.parallelN.toFixed(1)} N) को रोके रखता है।`;
+        ? `θ = ${confirmed.angle_degrees}° और μ = ${mu.toFixed(2)} पर mg sin θ (${m.parallelN.toFixed(1)} N) max friction (${maxFrictionN.toFixed(1)} N) से ज़्यादा है।`
+        : `θ = ${confirmed.angle_degrees}° और μ = ${mu.toFixed(2)} पर max friction (${maxFrictionN.toFixed(1)} N), mg sin θ (${m.parallelN.toFixed(1)} N) को रोक कर रखता है।`;
       return formatVerdictLine(lang, predictedPhrase, observed, reason);
     }
 
     if (lang === 'mr') {
       const observed = m.isSliding
-        ? `ठोकळा a = ${m.accelMs2.toFixed(2)} m/s² ने घसरत आहे`
-        : 'ठोकळा स्थिर आहे, a = 0.00 m/s²';
+        ? `block a = ${m.accelMs2.toFixed(2)} m/s² ने खाली slide होतो`
+        : 'block static राहतो, a = 0.00 m/s²';
       const reason = m.isSliding
-        ? `θ = ${confirmed.angle_degrees}° आणि μ = ${mu.toFixed(2)} असताना mg sin θ (${m.parallelN.toFixed(1)} N) हे कमाल घर्षणापेक्षा (${maxFrictionN.toFixed(1)} N) जास्त आहे.`
-        : `θ = ${confirmed.angle_degrees}° आणि μ = ${mu.toFixed(2)} असताना कमाल घर्षण (${maxFrictionN.toFixed(1)} N) हे mg sin θ (${m.parallelN.toFixed(1)} N) ला रोखून धरते.`;
+        ? `θ = ${confirmed.angle_degrees}° आणि μ = ${mu.toFixed(2)} असताना mg sin θ (${m.parallelN.toFixed(1)} N) हे max friction (${maxFrictionN.toFixed(1)} N) पेक्षा जास्त आहे.`
+        : `θ = ${confirmed.angle_degrees}° आणि μ = ${mu.toFixed(2)} असताना max friction (${maxFrictionN.toFixed(1)} N) हे mg sin θ (${m.parallelN.toFixed(1)} N) ला अडवून धरतं.`;
       return formatVerdictLine(lang, predictedPhrase, observed, reason);
     }
 
@@ -843,14 +797,14 @@ export function buildPredictionVerdict(
     });
 
     if (lang === 'hi') {
-      const observed = `आवर्तकाल T = ${m.periodS.toFixed(2)} s (द्रव्यमान से अपरिवर्तित)`;
-      const reason = `L = ${confirmed.length_m} m और θ₀ = ${confirmed.angle_degrees}° के साथ गुरुत्व ${confirmed.mass_kg} kg गोलक को समान त्वरण देता है, इसलिए द्रव्यमान कट जाता है।`;
+      const observed = `period T = ${m.periodS.toFixed(2)} s (mass से कोई फर्क नहीं)`;
+      const reason = `L = ${confirmed.length_m} m और θ₀ = ${confirmed.angle_degrees}° पर gravity ${confirmed.mass_kg} kg bob को बराबर accelerate करती है, इसलिए mass cancel हो जाता है।`;
       return formatVerdictLine(lang, predictedPhrase, observed, reason);
     }
 
     if (lang === 'mr') {
-      const observed = `दोलनकाळ T = ${m.periodS.toFixed(2)} s (वस्तुमानावर अवलंबून नाही)`;
-      const reason = `L = ${confirmed.length_m} m आणि θ₀ = ${confirmed.angle_degrees}° असताना गुरुत्व ${confirmed.mass_kg} kg गोलकाला समान प्रवेग देते, त्यामुळे वस्तुमान रद्द होते.`;
+      const observed = `period T = ${m.periodS.toFixed(2)} s (mass चा फरक पडत नाही)`;
+      const reason = `L = ${confirmed.length_m} m आणि θ₀ = ${confirmed.angle_degrees}° असताना gravity ${confirmed.mass_kg} kg bob ला सारखंच accelerate करते, त्यामुळे mass cancel होतं.`;
       return formatVerdictLine(lang, predictedPhrase, observed, reason);
     }
 
@@ -866,14 +820,14 @@ export function buildPredictionVerdict(
   });
 
   if (lang === 'hi') {
-    const observed = `पूरे पथ पर vₓ = ${m.vx0Ms.toFixed(1)} m/s और नीचे की ओर g बना रहता है (परास R = ${m.rangeM.toFixed(1)} m)`;
-    const reason = `v₀ = ${confirmed.initial_velocity_mps} m/s, θ = ${confirmed.angle_degrees}° और h = ${confirmed.height_m} m से ${m.maxHeightM.toFixed(1)} m शीर्ष पर केवल vᵧ शून्य होता है, जबकि g = 9.81 m/s² लगातार नीचे खींचता रहता है।`;
+    const observed = `पूरे path पर vₓ = ${m.vx0Ms.toFixed(1)} m/s constant रहता है और gravity नीचे खींचती रहती है (range R = ${m.rangeM.toFixed(1)} m)`;
+    const reason = `v₀ = ${confirmed.initial_velocity_mps} m/s, θ = ${confirmed.angle_degrees}° और h = ${confirmed.height_m} m के साथ ${m.maxHeightM.toFixed(1)} m peak पर सिर्फ vᵧ zero होता है, जबकि g = 9.81 m/s² लगातार नीचे खींचती रहती है।`;
     return formatVerdictLine(lang, predictedPhrase, observed, reason);
   }
 
   if (lang === 'mr') {
-    const observed = `संपूर्ण कंसात vₓ = ${m.vx0Ms.toFixed(1)} m/s आणि खालील दिशेने g स्थिर राहते (पल्ला R = ${m.rangeM.toFixed(1)} m)`;
-    const reason = `v₀ = ${confirmed.initial_velocity_mps} m/s, θ = ${confirmed.angle_degrees}° आणि h = ${confirmed.height_m} m असताना ${m.maxHeightM.toFixed(1)} m शिखरावर फक्त vᵧ शून्य होतो, आणि g = 9.81 m/s² सतत खाली ओढत राहते.`;
+    const observed = `पूर्ण path वर vₓ = ${m.vx0Ms.toFixed(1)} m/s constant राहतो आणि gravity खाली ओढत राहते (range R = ${m.rangeM.toFixed(1)} m)`;
+    const reason = `v₀ = ${confirmed.initial_velocity_mps} m/s, θ = ${confirmed.angle_degrees}° आणि h = ${confirmed.height_m} m असताना ${m.maxHeightM.toFixed(1)} m peak वर फक्त vᵧ zero होतो, आणि g = 9.81 m/s² सतत खाली ओढत राहते.`;
     return formatVerdictLine(lang, predictedPhrase, observed, reason);
   }
 

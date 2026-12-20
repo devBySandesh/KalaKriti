@@ -10,6 +10,7 @@ import {
 import type {
   ConfirmedCircuitParams,
   ConfirmedInclineParams,
+  ConfirmedParameters,
   ConfirmedPendulumParams,
   ConfirmedProjectileParams,
 } from '../types/kalakriti';
@@ -32,8 +33,8 @@ const expectedOptionIds = {
 
 const expectedChangedNote: Record<Lang, string> = {
   en: 'Parameters changed since your prediction.',
-  hi: 'आपके अनुमान के बाद पैरामीटर बदले गए हैं।',
-  mr: 'तुमच्या अंदाजानंतर पॅरामीटर्स बदलले आहेत.',
+  hi: 'आपके prediction के बाद parameters बदल गए हैं।',
+  mr: 'तुमच्या prediction नंतर parameters बदलले आहेत.',
 };
 
 for (const lang of langs) {
@@ -98,13 +99,13 @@ for (const lang of langs) {
 
 // Prefix checks for HI and MR
 assert(
-  buildPredictionVerdict(slidingIncline, 'stay_still', 'hi').startsWith('आपने अनुमान लगाया: ') &&
-    buildPredictionVerdict(slidingIncline, 'stay_still', 'hi').includes('। देखा गया: '),
+  buildPredictionVerdict(slidingIncline, 'stay_still', 'hi').startsWith('आपने predict किया: ') &&
+    buildPredictionVerdict(slidingIncline, 'stay_still', 'hi').includes('। Actual result: '),
   'HI verdict format mismatch',
 );
 assert(
-  buildPredictionVerdict(slidingIncline, 'stay_still', 'mr').startsWith('तुम्ही अंदाज लावला: ') &&
-    buildPredictionVerdict(slidingIncline, 'stay_still', 'mr').includes('. प्रत्यक्षात दिसले: '),
+  buildPredictionVerdict(slidingIncline, 'stay_still', 'mr').startsWith('तुम्ही predict केलं: ') &&
+    buildPredictionVerdict(slidingIncline, 'stay_still', 'mr').includes('. Actual result: '),
   'MR verdict format mismatch',
 );
 
@@ -274,8 +275,8 @@ assert(
 
 const expectedDimmerWord: Record<Lang, string> = {
   en: 'dimmer',
-  hi: 'धीमा',
-  mr: 'मंद',
+  hi: 'dim',
+  mr: 'dim',
 };
 
 for (const lang of langs) {
@@ -318,8 +319,8 @@ assert(
 
 const expectedClosePrompt: Record<Lang, string> = {
   en: 'Close the switch',
-  hi: 'स्विच बंद करें',
-  mr: 'स्विच बंद करा',
+  hi: 'Switch Closed करें',
+  mr: 'Switch Closed करा',
 };
 
 for (const lang of langs) {
@@ -330,18 +331,18 @@ for (const lang of langs) {
     v.includes(expectedClosePrompt[lang]),
     `${lang} open circuit verdict missing close prompt '${expectedClosePrompt[lang]}': ${v}`,
   );
-  const observedMarker = lang === 'hi' ? 'देखा गया: ' : lang === 'mr' ? 'प्रत्यक्षात दिसले: ' : 'Observed: ';
+  const observedMarker = lang === 'en' ? 'Observed: ' : 'Actual result: ';
   const observedPart = v.split(observedMarker)[1] ?? '';
   assert(
     observedPart.length > 0 &&
-      !observedPart.toLowerCase().includes('dimmer') &&
+      !observedPart.toLowerCase().includes('dim') &&
       !observedPart.includes('धीमा') &&
       !observedPart.includes('मंद'),
     `${lang} open circuit observed/reason must NOT say dimmer: ${observedPart}`,
   );
   const vSame = buildPredictionVerdict(openCircuit, 'same', lang);
   assert(
-    !vSame.toLowerCase().includes('dimmer') && !vSame.includes('धीमा') && !vSame.includes('मंद'),
+    !vSame.toLowerCase().includes('dim') && !vSame.includes('धीमा') && !vSame.includes('मंद'),
     `${lang} open circuit verdict with 'same' must NOT say dimmer: ${vSame}`,
   );
   const readouts = getConfirmedParamReadouts(openCircuit, lang);
@@ -375,20 +376,20 @@ assert(
 // 8. Parallel electric circuits: 2-branch, 3-branch, and 5-branch (closed & open across en/hi/mr)
 const expectedParallelSamePhrase: Record<Lang, string> = {
   en: 'stays the same',
-  hi: 'वैसा ही रहता है',
-  mr: 'तसाच राहतो',
+  hi: 'same रहता है',
+  mr: 'same राहतो',
 };
 
 const expectedClosedSwitchLabel: Record<Lang, string> = {
   en: 'Closed',
-  hi: 'बंद',
-  mr: 'बंद',
+  hi: 'Closed',
+  mr: 'Closed',
 };
 
 const expectedOpenSwitchLabel: Record<Lang, string> = {
   en: 'Open',
-  hi: 'खुला',
-  mr: 'उघडा',
+  hi: 'Open',
+  mr: 'Open',
 };
 
 interface ParallelCase {
@@ -418,13 +419,13 @@ const parallelCases: ParallelCase[] = [
     expectedSummary: '6 Ω · 12 Ω',
     closedQuestions: {
       en: 'If Branch 2 resistance (R₂) doubles, will Bulb 1 get brighter, dimmer, or stay the same?',
-      hi: 'यदि शाखा 2 का प्रतिरोध (R₂) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
-      mr: 'जर शाखा 2 चा रोध (R₂) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+      hi: 'अगर Branch 2 का resistance (R₂) double हो जाए, तो Bulb 1 ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+      mr: 'जर Branch 2 चं resistance (R₂) double झालं, तर Bulb 1 जास्त bright होईल, dim होईल, की same राहील?',
     },
     openQuestions: {
       en: 'The switch stays open and R₂ doubles. Will Bulb 1 get brighter, dimmer, or stay the same?',
-      hi: 'स्विच खुला रहता है और R₂ दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
-      mr: 'स्विच उघडाच राहिला आणि R₂ दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+      hi: 'Switch open रहता है और R₂ double हो जाता है। क्या Bulb 1 ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+      mr: 'Switch open राहतो आणि R₂ double होतं. Bulb 1 जास्त bright होईल, dim होईल, की same राहील?',
     },
     closedMetricsTokens: ['I₁ = 2.00 A', 'I₂', '1.00 A', '0.50 A', '3.00 A', '2.50 A', '12 V', 'R₂'],
   },
@@ -443,13 +444,13 @@ const parallelCases: ParallelCase[] = [
     expectedSummary: '6 Ω · 12 Ω · 12 Ω',
     closedQuestions: {
       en: 'If Branch 3 resistance (R₃) doubles, will Bulb 1 get brighter, dimmer, or stay the same?',
-      hi: 'यदि शाखा 3 का प्रतिरोध (R₃) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
-      mr: 'जर शाखा 3 चा रोध (R₃) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+      hi: 'अगर Branch 3 का resistance (R₃) double हो जाए, तो Bulb 1 ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+      mr: 'जर Branch 3 चं resistance (R₃) double झालं, तर Bulb 1 जास्त bright होईल, dim होईल, की same राहील?',
     },
     openQuestions: {
       en: 'The switch stays open and R₃ doubles. Will Bulb 1 get brighter, dimmer, or stay the same?',
-      hi: 'स्विच खुला रहता है और R₃ दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
-      mr: 'स्विच उघडाच राहिला आणि R₃ दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+      hi: 'Switch open रहता है और R₃ double हो जाता है। क्या Bulb 1 ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+      mr: 'Switch open राहतो आणि R₃ double होतं. Bulb 1 जास्त bright होईल, dim होईल, की same राहील?',
     },
     closedMetricsTokens: ['I₁ = 2.00 A', 'I₃', '1.00 A', '0.50 A', '4.00 A', '3.50 A', '12 V', 'R₃'],
   },
@@ -468,13 +469,13 @@ const parallelCases: ParallelCase[] = [
     expectedSummary: '10 Ω · 10 Ω · 10 Ω · 10 Ω · 10 Ω',
     closedQuestions: {
       en: 'If Branch 5 resistance (R₅) doubles, will Bulb 1 get brighter, dimmer, or stay the same?',
-      hi: 'यदि शाखा 5 का प्रतिरोध (R₅) दोगुना हो जाए, तो बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
-      mr: 'जर शाखा 5 चा रोध (R₅) दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+      hi: 'अगर Branch 5 का resistance (R₅) double हो जाए, तो Bulb 1 ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+      mr: 'जर Branch 5 चं resistance (R₅) double झालं, तर Bulb 1 जास्त bright होईल, dim होईल, की same राहील?',
     },
     openQuestions: {
       en: 'The switch stays open and R₅ doubles. Will Bulb 1 get brighter, dimmer, or stay the same?',
-      hi: 'स्विच खुला रहता है और R₅ दोगुना हो जाता है। क्या बल्ब 1 ज़्यादा चमकेगा, धीमा होगा, या वैसा ही रहेगा?',
-      mr: 'स्विच उघडाच राहिला आणि R₅ दुप्पट झाला, तर बल्ब 1 जास्त उजळेल, मंद होईल, की तसाच राहील?',
+      hi: 'Switch open रहता है और R₅ double हो जाता है। क्या Bulb 1 ज़्यादा bright होगा, dim होगा, या same रहेगा?',
+      mr: 'Switch open राहतो आणि R₅ double होतं. Bulb 1 जास्त bright होईल, dim होईल, की same राहील?',
     },
     closedMetricsTokens: ['I₁ = 1.00 A', 'I₅', '1.00 A', '0.50 A', '5.00 A', '4.50 A', '10 V', 'R₅'],
   },
@@ -545,12 +546,11 @@ for (const tc of parallelCases) {
       vOpen.includes(expectedClosePrompt[lang]),
       `${lang} ${tc.name} open verdict missing close prompt '${expectedClosePrompt[lang]}': ${vOpen}`,
     );
-    const observedMarker =
-      lang === 'hi' ? 'देखा गया: ' : lang === 'mr' ? 'प्रत्यक्षात दिसले: ' : 'Observed: ';
+    const observedMarker = lang === 'en' ? 'Observed: ' : 'Actual result: ';
     const observedPart = vOpen.split(observedMarker)[1] ?? '';
     assert(
       observedPart.length > 0 &&
-        !observedPart.toLowerCase().includes('dimmer') &&
+        !observedPart.toLowerCase().includes('dim') &&
         !observedPart.includes('धीमा') &&
         !observedPart.includes('मंद'),
       `${lang} ${tc.name} open observed/reason must NOT say dimmer: ${observedPart}`,
@@ -734,12 +734,11 @@ for (const lang of langs) {
       vOpen.includes(expectedClosePrompt[lang]),
     `${lang} unknown-bulb open verdict missing expected tokens: ${vOpen}`,
   );
-  const observedMarker =
-    lang === 'hi' ? 'देखा गया: ' : lang === 'mr' ? 'प्रत्यक्षात दिसले: ' : 'Observed: ';
+  const observedMarker = lang === 'en' ? 'Observed: ' : 'Actual result: ';
   const observedPart = vOpen.split(observedMarker)[1] ?? '';
   assert(
     observedPart.length > 0 &&
-      !observedPart.toLowerCase().includes('dimmer') &&
+      !observedPart.toLowerCase().includes('dim') &&
       !observedPart.includes('धीमा') &&
       !observedPart.includes('मंद'),
     `${lang} unknown-bulb open observed/reason must NOT say dimmer: ${observedPart}`,
@@ -819,5 +818,90 @@ assert(
   ),
   'parallel circuit should detect clearing a known branch back to null',
 );
+
+// 11. Smart-translate readout checks: English labels across all langs + localHint in mr/hi only where expected
+const expectedReadoutSpecs: Array<{
+  name: string;
+  confirmed: ConfirmedParameters;
+  labels: string[];
+  hints: Record<Lang, Array<string | undefined>>;
+}> = [
+  {
+    name: 'inclined_plane',
+    confirmed: slidingIncline,
+    labels: ['Angle (θ)', 'Mass (m)', 'Friction (μ)', 'Gravity (g)'],
+    hints: {
+      en: [undefined, undefined, undefined, undefined],
+      mr: ['कोन', 'वस्तुमान', 'घर्षण', 'गुरुत्व'],
+      hi: ['कोण', 'द्रव्यमान', 'घर्षण', 'गुरुत्व'],
+    },
+  },
+  {
+    name: 'simple_pendulum',
+    confirmed: pendulum,
+    labels: ['Length (L)', 'Release angle (θ₀)', 'Mass (m)', 'Gravity (g)'],
+    hints: {
+      en: [undefined, undefined, undefined, undefined],
+      mr: ['लांबी', 'कोन', 'वस्तुमान', 'गुरुत्व'],
+      hi: ['लंबाई', 'कोण', 'द्रव्यमान', 'गुरुत्व'],
+    },
+  },
+  {
+    name: 'projectile',
+    confirmed: projectile,
+    labels: ['Launch speed (v₀)', 'Launch angle (θ)', 'Height (h)', 'Gravity (g)'],
+    hints: {
+      en: [undefined, undefined, undefined, undefined],
+      mr: ['वेग', 'कोन', 'उंची', 'गुरुत्व'],
+      hi: ['वेग', 'कोण', 'ऊंचाई', 'गुरुत्व'],
+    },
+  },
+  {
+    name: 'series_circuit',
+    confirmed: closedCircuit,
+    labels: ['Battery voltage (V)', 'Total resistance (R)', 'Switch', 'Loop type'],
+    hints: {
+      en: [undefined, undefined, undefined, undefined],
+      mr: [undefined, 'रोध', undefined, undefined],
+      hi: [undefined, 'प्रतिरोध', undefined, undefined],
+    },
+  },
+  {
+    name: 'parallel_circuit',
+    confirmed: parallel2,
+    labels: ['Battery voltage (V)', 'Branch resistances', 'Loop type', 'Switch'],
+    hints: {
+      en: [undefined, undefined, undefined, undefined],
+      mr: [undefined, 'रोध', undefined, undefined],
+      hi: [undefined, 'प्रतिरोध', undefined, undefined],
+    },
+  },
+];
+
+for (const spec of expectedReadoutSpecs) {
+  for (const lang of langs) {
+    const readouts = getConfirmedParamReadouts(spec.confirmed, lang);
+    assert(
+      readouts.length === spec.labels.length,
+      `${lang} ${spec.name} readout length mismatch`,
+    );
+    readouts.forEach((r, idx) => {
+      assert(
+        r.label === spec.labels[idx],
+        `${lang} ${spec.name} readout[${idx}] label should stay English '${spec.labels[idx]}', got '${r.label}'`,
+      );
+      assert(
+        r.localHint === spec.hints[lang][idx],
+        `${lang} ${spec.name} readout[${idx}] localHint expected '${spec.hints[lang][idx]}', got '${r.localHint}'`,
+      );
+      if (lang === 'en') {
+        assert(
+          !('localHint' in r),
+          `en ${spec.name} readout[${idx}] should omit localHint property`,
+        );
+      }
+    });
+  }
+}
 
 console.log('prediction.check passed: all assertions succeeded.');

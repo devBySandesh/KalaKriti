@@ -2,19 +2,15 @@ import { CheckCircle2 } from 'lucide-react';
 import { COMPARISON_META_LABELS } from '../../data/landingData';
 import type { CopyBundle, Lang } from '../../lib/i18n';
 
-const RECOMMENDED_LABEL: Readonly<Record<Lang, string>> = {
-  en: 'Recommended',
-  mr: 'शिफारस केलेले',
-  hi: 'अनुशंसित',
-};
+const RECOMMENDED_LABEL = 'Recommended';
 
 export interface ComparisonSectionProps {
   readonly lang: Lang;
   readonly copy: CopyBundle;
 }
 
-export function ComparisonSection({ lang, copy }: Readonly<ComparisonSectionProps>) {
-  const metaLabels = COMPARISON_META_LABELS[lang];
+export function ComparisonSection({ copy }: Readonly<ComparisonSectionProps>) {
+  const metaLabels = COMPARISON_META_LABELS.en;
 
   return (
     <section
@@ -49,7 +45,7 @@ export function ComparisonSection({ lang, copy }: Readonly<ComparisonSectionProp
                 </p>
                 {item.highlight && (
                   <span className="font-mono text-xs font-semibold text-primary">
-                    {RECOMMENDED_LABEL[lang]}
+                    {RECOMMENDED_LABEL}
                   </span>
                 )}
               </div>

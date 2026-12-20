@@ -135,7 +135,72 @@ assert.equal(inconclusive.rubric_coverage, null);
 assert.equal(inconclusive.misconception, null);
 assert.equal(inconclusive.correct_point, null);
 assert.deepEqual(inconclusive.principles_met, []);
-assert.ok(inconclusive.feedback.includes('चुकीचे मानलेले नाही'));
+assert.ok(inconclusive.feedback.includes('चुकीचं मानलेलं नाही'));
+assert.ok(inconclusive.feedback.includes('explanation'));
+assert.ok(!inconclusive.feedback.includes('स्पष्टीकरण'));
+assert.ok(inconclusive.follow_up_question.includes('Mic'));
+
+const inconclusiveHindi = normalizeVoiceTeachBackResult(
+  {
+    transcript: '',
+    audio_clarity: 'inconclusive',
+    detected_language: 'hi',
+    correct_point: null,
+    misconception: null,
+    rubric_coverage: null,
+    principles_met: [],
+    follow_up_question: '',
+    feedback: '',
+  },
+  'Hindi'
+);
+assert.equal(inconclusiveHindi.audio_clarity, 'inconclusive');
+assert.ok(inconclusiveHindi.feedback.includes('गलत नहीं माना गया'));
+assert.ok(inconclusiveHindi.feedback.includes('explanation'));
+assert.ok(!inconclusiveHindi.feedback.includes('व्याख्या'));
+assert.ok(inconclusiveHindi.follow_up_question.includes('Mic'));
+
+const clearLocalizedMarathi = normalizeVoiceTeachBackResult(
+  {
+    transcript: 'Switch open असल्यामुळे current 0 A आहे.',
+    audio_clarity: 'clear',
+    detected_language: 'mixed',
+    correct_point: '',
+    misconception: null,
+    rubric_coverage: 1,
+    principles_met: [],
+    follow_up_question: '',
+    feedback: '',
+  },
+  'Marathi'
+);
+assert.ok(clearLocalizedMarathi.correct_point?.includes('physics simulation'));
+assert.ok(clearLocalizedMarathi.correct_point?.includes('तुम्ही'));
+assert.ok(clearLocalizedMarathi.follow_up_question.includes('slider'));
+assert.ok(clearLocalizedMarathi.follow_up_question.includes('constant'));
+assert.ok(clearLocalizedMarathi.feedback.includes('Sliders'));
+assert.ok(clearLocalizedMarathi.feedback.includes('check'));
+
+const clearLocalizedHindi = normalizeVoiceTeachBackResult(
+  {
+    transcript: 'Switch open होने से current 0 A है।',
+    audio_clarity: 'clear',
+    detected_language: 'mixed',
+    correct_point: null,
+    misconception: null,
+    rubric_coverage: 1,
+    principles_met: [],
+    follow_up_question: '',
+    feedback: '',
+  },
+  'Hindi'
+);
+assert.ok(clearLocalizedHindi.correct_point?.includes('physics simulation'));
+assert.ok(clearLocalizedHindi.correct_point?.includes('आपने'));
+assert.ok(clearLocalizedHindi.follow_up_question.includes('slider'));
+assert.ok(clearLocalizedHindi.follow_up_question.includes('constant'));
+assert.ok(clearLocalizedHindi.feedback.includes('Sliders'));
+assert.ok(clearLocalizedHindi.feedback.includes('respond'));
 
 const clearClamped = normalizeVoiceTeachBackResult(
   {

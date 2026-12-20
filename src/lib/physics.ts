@@ -160,19 +160,19 @@ export function evaluateOfflineCheck(
         },
         mr: {
           verdict: 'demonstrated' as Verdict,
-          summary: `अचूक: प्रवेग हा mg sin θ − μₖ mg cos θ = ${incline.netForceN.toFixed(1)} N या निव्वळ बलामुळे होतो.`,
+          summary: `बरोबर! Acceleration हे mg sin θ − μₖ mg cos θ = ${incline.netForceN.toFixed(1)} N या net down-slope force मुळे येतं.`,
           correction: incline.isSliding
-            ? `a = g(sin θ − μₖ cos θ) = ${incline.accelMs2.toFixed(2)} m/s² मध्ये वस्तुमान रद्द होते.`
-            : `कोन हा क्रांतिक कोनापेक्षा (${incline.criticalAngleDeg.toFixed(1)}°) कमी असल्यामुळे घर्षण ठोकळ्याला स्थिर ठेवते.`,
-          nextStep: 'कोन क्रांतिक कोनापेक्षा वाढवा आणि घर्षण बाणाची लांबी कशी स्थिर होते ते पहा.',
+            ? `a = g(sin θ − μₖ cos θ) = ${incline.accelMs2.toFixed(2)} m/s² मध्ये mass cancel होतं.`
+            : `इथे angle हा critical angle (${incline.criticalAngleDeg.toFixed(1)}°) पेक्षा कमी आहे, म्हणून friction block ला जागेवर थांबवून ठेवतं.`,
+          nextStep: 'Angle critical angle पेक्षा थोडा वाढवून पहा आणि friction arrow कसा cap होतो ते बघा.',
         },
         hi: {
           verdict: 'demonstrated' as Verdict,
-          summary: `सही: त्वरण mg sin θ − μₖ mg cos θ = ${incline.netForceN.toFixed(1)} N कुल बल से बनता है।`,
+          summary: `बिल्कुल सही! Acceleration, mg sin θ − μₖ mg cos θ = ${incline.netForceN.toFixed(1)} N के net down-slope force से आता है।`,
           correction: incline.isSliding
-            ? `a = g(sin θ − μₖ cos θ) = ${incline.accelMs2.toFixed(2)} m/s² में द्रव्यमान कट जाता है।`
-            : `यहाँ कोण क्रांतिक कोण (${incline.criticalAngleDeg.toFixed(1)}°) से कम है, इसलिए घर्षण ब्लॉक को रोकता है।`,
-          nextStep: 'कोण को क्रांतिक कोण से ऊपर ले जाएं और देखें कि घर्षण सदिश कैसे स्थिर हो जाता है।',
+            ? `a = g(sin θ − μₖ cos θ) = ${incline.accelMs2.toFixed(2)} m/s² में mass cancel हो जाता है।`
+            : `यहाँ angle, critical angle (${incline.criticalAngleDeg.toFixed(1)}°) से कम है, इसलिए friction block को रोककर रखता है।`,
+          nextStep: 'Angle को critical angle से ऊपर बढ़ाकर देखें कि friction arrow कैसे cap हो जाता है।',
         },
       }[lang];
     }
@@ -187,15 +187,15 @@ export function evaluateOfflineCheck(
         },
         mr: {
           verdict: 'partial' as Verdict,
-          summary: 'तुम्ही गुरुत्वाकर्षणाचा उताराकडील घटक ओळखला, पण विरुद्ध घर्षण बल वगळले.',
-          correction: `गुरुत्वाकर्षण ${incline.parallelN.toFixed(1)} N बल लावते आणि घर्षण ${incline.frictionN.toFixed(1)} N ने विरोध करते.`,
-          nextStep: 'μₖ बदलून केशरी बाण आणि निळसर-हिरवा घर्षण बाण यांची तुलना करा.',
+          summary: 'Gravity block ला slope वरून खाली ओढते हे तुम्ही बरोबर ओळखलं, पण समोरून विरोध करणारं kinetic friction राहून गेलं.',
+          correction: `Gravity ramp च्या दिशेने ${incline.parallelN.toFixed(1)} N force लावते, आणि friction ${incline.frictionN.toFixed(1)} N ने त्याला अडवतं.`,
+          nextStep: 'μₖ बदलून orange down-slope arrow आणि teal friction arrow compare करून पहा.',
         },
         hi: {
           verdict: 'partial' as Verdict,
-          summary: 'आपने ढलान की ओर गुरुत्व घटक पकड़ा, पर विपरीत घर्षण बल छोड़ दिया।',
-          correction: `ढलान के साथ गुरुत्व ${incline.parallelN.toFixed(1)} N बल लगाता है, जबकि घर्षण ${incline.frictionN.toFixed(1)} N से विरोध करता है।`,
-          nextStep: 'μₖ बदलकर नारंगी तीर और नीले-हरे घर्षण तीर की तुलना करें।',
+          summary: 'Gravity block को slope के नीचे खींचती है यह आपने सही पकड़ा, लेकिन उल्टी दिशा में लगने वाला kinetic friction छूट गया।',
+          correction: `Gravity ramp के साथ ${incline.parallelN.toFixed(1)} N force लगाती है, जबकि friction ${incline.frictionN.toFixed(1)} N से उसे रोकता है।`,
+          nextStep: 'μₖ बदलकर orange down-slope arrow और teal friction arrow compare करें।',
         },
       }[lang];
     }
@@ -209,15 +209,15 @@ export function evaluateOfflineCheck(
       },
       mr: {
         verdict: 'misconception' as Verdict,
-        summary: 'गैरसमज: ठोकळ्याचे वस्तुमान वाढवले की तो नेहमी वेगाने घसरतो असे नसते.',
-        correction: `mg sin θ आणि μₖ mg cos θ दोन्ही वस्तुमानावर अवलंबून असल्याने प्रवेग ${incline.accelMs2.toFixed(2)} m/s² च राहतो.`,
-        nextStep: 'कोन आणि μₖ स्थिर ठेवून वस्तुमान स्लायडर 1 kg वरून 8 kg पर्यंत सरकवून तपासा.',
+        summary: 'हा common गैरसमज आहे: block जास्त जड केल्याने तो आपोआप fast खाली घसरत नाही.',
+        correction: `mg sin θ आणि μₖ mg cos θ दोन्ही mass सोबत वाढतात, त्यामुळे mass बदललं तरी acceleration ${incline.accelMs2.toFixed(2)} m/s² च राहतं.`,
+        nextStep: 'Angle आणि μₖ तसंच ठेवून Mass slider 1 kg वरून 8 kg पर्यंत हलवून check करा.',
       },
       hi: {
         verdict: 'misconception' as Verdict,
-        summary: 'सामान्य भ्रम: ब्लॉक का द्रव्यमान बढ़ाने से वह अपने आप तेज़ नहीं फिसलता।',
-        correction: `mg sin θ और μₖ mg cos θ दोनों द्रव्यमान के साथ बढ़ते हैं, इसलिए त्वरण ${incline.accelMs2.toFixed(2)} m/s² ही रहता है।`,
-        nextStep: 'कोण और μₖ स्थिर रखकर द्रव्यमान स्लाइडर को 1 kg से 8 kg तक खींचकर जांचें।',
+        summary: 'यह आम गलतफहमी है: block को भारी करने से वह अपने-आप ज़्यादा fast नीचे नहीं फिसलता।',
+        correction: `mg sin θ और μₖ mg cos θ दोनों mass के साथ बढ़ते हैं, इसलिए mass बदलने पर भी acceleration ${incline.accelMs2.toFixed(2)} m/s² ही रहता है।`,
+        nextStep: 'Angle और μₖ वही रखकर Mass slider को 1 kg से 8 kg तक ले जाकर check करें।',
       },
     }[lang];
   }
@@ -233,15 +233,15 @@ export function evaluateOfflineCheck(
         },
         mr: {
           verdict: 'demonstrated' as Verdict,
-          summary: `अचूक: दोलनकाळ दोरीची लांबी आणि गुरुत्वाकर्षणावर (T ≈ ${pendulum.periodS.toFixed(2)} s) अवलंबून असतो, वस्तुमानावर नाही.`,
-          correction: `सर्वात खालच्या बिंदूवर वेग सर्वाधिक (${pendulum.maxSpeedMs.toFixed(2)} m/s) असतो.`,
-          nextStep: 'दोरीची लांबी दुप्पट करा आणि दोलनकाळ सुमारे 1.41 पटीने वाढतो का ते पहा.',
+          summary: `बरोबर! Period हा string length आणि gravity वर depend करतो (T ≈ ${pendulum.periodS.toFixed(2)} s), bob च्या mass वर नाही.`,
+          correction: `सगळ्यात खालच्या point वर kinetic energy peak ला असते आणि speed ${pendulum.maxSpeedMs.toFixed(2)} m/s पर्यंत पोहोचते.`,
+          nextStep: 'String length double करून पहा — period T साधारण 1.41× ने वाढतो का ते check करा.',
         },
         hi: {
           verdict: 'demonstrated' as Verdict,
-          summary: `सही: आवर्तकाल डोरी की लंबाई और गुरुत्व (T ≈ ${pendulum.periodS.toFixed(2)} s) पर निर्भर करता है, द्रव्यमान पर नहीं।`,
-          correction: `सबसे निचले बिंदु पर चाल अधिकतम (${pendulum.maxSpeedMs.toFixed(2)} m/s) होती है।`,
-          nextStep: 'डोरी की लंबाई दोगुनी करें और देखें कि आवर्तकाल लगभग 1.41× हो जाता है।',
+          summary: `बिल्कुल सही! Period, string length और gravity पर depend करता है (T ≈ ${pendulum.periodS.toFixed(2)} s), bob के mass पर नहीं।`,
+          correction: `सबसे निचले point पर kinetic energy peak पर होती है और speed ${pendulum.maxSpeedMs.toFixed(2)} m/s तक पहुँचती है।`,
+          nextStep: 'String length double करके देखें — period T लगभग 1.41× बढ़ जाता है।',
         },
       }[lang];
     }
@@ -256,15 +256,15 @@ export function evaluateOfflineCheck(
         },
         mr: {
           verdict: 'partial' as Verdict,
-          summary: 'लांबी वाढल्याने दोलनकाळ वाढतो हे बरोबर, पण ताण सर्वात खालच्या बिंदूवर सर्वाधिक असतो.',
-          correction: `तळाशी ताण बलाला वजन आणि केंद्रगामी बल (${pendulum.maxTensionN.toFixed(1)} N) दोन्ही सांभाळावे लागतात.`,
-          nextStep: 'गोलक मध्यरेषा ओलांडताना निळसर-हिरवा ताण बाण कसा लांब होतो ते पहा.',
+          summary: 'Length वाढली की period वाढतो हे बरोबर आहे, पण string मधलं tension top ला नाही तर सगळ्यात खालच्या point वर जास्त असतं.',
+          correction: `तळाशी tension ला mg आणि centripetal force दोन्ही सांभाळावे लागतात (peak ${pendulum.maxTensionN.toFixed(1)} N).`,
+          nextStep: 'Bob मधल्या vertical line वरून जाताना teal tension arrow कसा लांब होतो ते बघा.',
         },
         hi: {
           verdict: 'partial' as Verdict,
-          summary: 'लंबाई बढ़ने से आवर्तकाल बढ़ता है, पर डोरी का तनाव सबसे नीचे अधिकतम होता है।',
-          correction: `सबसे नीचे तनाव को भार और अभिकेंद्रीय बल (${pendulum.maxTensionN.toFixed(1)} N) दोनों संभालने पड़ते हैं।`,
-          nextStep: 'जब बॉब बीच से गुज़रे तब नीले-हरे तनाव सदिश की लंबाई देखें।',
+          summary: 'Length बढ़ने से period बढ़ता है यह सही है, लेकिन string में tension top पर नहीं बल्कि सबसे नीचे ज़्यादा होता है।',
+          correction: `सबसे नीचे tension को mg और centripetal force दोनों संभालने पड़ते हैं (peak ${pendulum.maxTensionN.toFixed(1)} N)।`,
+          nextStep: 'जब bob बीच की vertical line से गुज़रे, तब teal tension arrow को लंबा होते देखें।',
         },
       }[lang];
     }
@@ -278,15 +278,15 @@ export function evaluateOfflineCheck(
       },
       mr: {
         verdict: 'misconception' as Verdict,
-        summary: 'गैरसमज: जड गोलक लावल्याने दोलन लवकर पूर्ण होत नाही.',
-        correction: `गुरुत्व सर्व वस्तुमानांना समान प्रवेग देते, म्हणून दोलनकाळ ${pendulum.periodS.toFixed(2)} s च राहतो.`,
-        nextStep: 'वस्तुमान 0.5 kg वरून 5 kg करा आणि दोलनकाळाची संख्या बदलत नाही याची खात्री करा.',
+        summary: 'हा common गैरसमज आहे: जड bob लावल्याने pendulum fast swing करत नाही.',
+        correction: `Gravity सगळ्या mass ला सारखंच accelerate करते, म्हणून mass बदललं तरी period T ${pendulum.periodS.toFixed(2)} s च राहतो.`,
+        nextStep: 'Mass 0.5 kg वरून 5 kg करून पहा आणि Period T चा आकडा अजिबात बदलत नाही हे बघा.',
       },
       hi: {
         verdict: 'misconception' as Verdict,
-        summary: 'सामान्य भ्रम: भारी बॉब लगाने से पेंडुलम तेज़ी से नहीं झूलता।',
-        correction: `गुरुत्व सभी द्रव्यमानों को समान त्वरण देता है, इसलिए आवर्तकाल ${pendulum.periodS.toFixed(2)} s ही रहता है।`,
-        nextStep: 'द्रव्यमान 0.5 kg से 5 kg बदलें और देखें कि आवर्तकाल नहीं बदलता।',
+        summary: 'यह आम गलतफहमी है: भारी bob लगाने से pendulum ज़्यादा fast swing नहीं करता।',
+        correction: `Gravity हर mass को बराबर accelerate करती है, इसलिए mass बदलने पर भी period T ${pendulum.periodS.toFixed(2)} s ही रहता है।`,
+        nextStep: 'Mass को 0.5 kg से 5 kg करके देखें कि Period T की reading बिल्कुल नहीं बदलती।',
       },
     }[lang];
   }
@@ -313,26 +313,26 @@ export function evaluateOfflineCheck(
         mr: {
           verdict: 'demonstrated' as Verdict,
           summary: c.bulbOn
-            ? `अचूक: ओहमच्या नियमानुसार (I = V / R), रोध दुप्पट केल्यास विद्युत प्रवाह आणि शक्ती निम्मी होते (सध्या ${currentVal.toFixed(2)} A आणि ${powerVal.toFixed(2)} W), म्हणून बल्ब मंद होतो.`
-            : `अचूक: ओहमच्या नियमानुसार (I = V / R), बंद परिपथात रोध दुप्पट केल्यास प्रवाह आणि शक्ती निम्मी होते; सध्या स्विच उघडा असल्याने ${currentVal.toFixed(2)} A आणि ${powerVal.toFixed(2)} W आहे.`,
+            ? `बरोबर! Ohm's law (I = V / R) नुसार resistance double केलं की current आणि power निम्मे होतात (सध्या ${currentVal.toFixed(2)} A आणि ${powerVal.toFixed(2)} W), म्हणून bulb dim होतो.`
+            : `बरोबर! Ohm's law (I = V / R) नुसार closed loop मध्ये resistance double केलं की current आणि power निम्मे होतात; आत्ता switch open आहे म्हणून ${currentVal.toFixed(2)} A आणि ${powerVal.toFixed(2)} W आहे.`,
           correction: c.bulbOn
-            ? 'श्रेणी परिपथात बॅटरी, रोधक आणि बल्बमधून सारखाच विद्युत प्रवाह वाहतो—प्रभार संपवला जात नाही.'
-            : 'स्विच उघडा असल्याने परिपथ तुटलेला आहे आणि बल्ब बंद आहे; स्विच बंद केल्यावर संपूर्ण लूपमध्ये एकसमान प्रवाह सुरू होतो.',
+            ? 'Series loop मध्ये battery, resistor आणि bulb सगळ्यांमधून अगदी same current वाहतो — charge वापरून संपवला जात नाही.'
+            : 'Switch open असल्यामुळे loop तुटला आहे आणि bulb off आहे; switch closed केल्यावर पूर्ण loop मध्ये same series current वाहू लागतो.',
           nextStep: c.bulbOn
-            ? 'रोध स्लायडर 9 Ω वरून 18 Ω करा आणि विद्युत प्रवाह व शक्ती निम्मी होते का ते तपासा.'
-            : 'आधी परिपथ स्विच बंद करा, मग रोध 9 Ω वरून 18 Ω करून प्रवाह व बल्बचा प्रकाश निम्मा होताना पहा.',
+            ? 'Resistance slider 9 Ω वरून 18 Ω करून पहा — current आणि power बरोबर निम्मे होतात का ते check करा.'
+            : 'आधी switch Closed करा, मग Resistance slider 9 Ω वरून 18 Ω करून current आणि bulb glow निम्मा होताना पहा.',
         },
         hi: {
           verdict: 'demonstrated' as Verdict,
           summary: c.bulbOn
-            ? `सही: ओम के नियम (I = V / R) से प्रतिरोध दोगुना करने पर धारा और शक्ति आधी हो जाती है (अभी ${currentVal.toFixed(2)} A और ${powerVal.toFixed(2)} W), इसलिए बल्ब धीमा हो जाता है।`
-            : `सही: ओम के नियम (I = V / R) से बंद परिपथ में प्रतिरोध दोगुना करने पर धारा और शक्ति आधी हो जाती है; अभी स्विच खुला है, इसलिए ${currentVal.toFixed(2)} A और ${powerVal.toFixed(2)} W है।`,
+            ? `बिल्कुल सही! Ohm's law (I = V / R) के हिसाब से resistance double करने पर current और power आधे हो जाते हैं (अभी ${currentVal.toFixed(2)} A और ${powerVal.toFixed(2)} W), इसलिए bulb dim हो जाता है।`
+            : `बिल्कुल सही! Ohm's law (I = V / R) से closed loop में resistance double करने पर current और power आधे हो जाते हैं; अभी switch open है इसलिए ${currentVal.toFixed(2)} A और ${powerVal.toFixed(2)} W है।`,
           correction: c.bulbOn
-            ? 'श्रेणी परिपथ में बैटरी, प्रतिरोधक और बल्ब सभी से एक ही धारा बहती है—आवेश खर्च नहीं होता।'
-            : 'स्विच खुला होने से परिपथ टूटा हुआ है और बल्ब बंद है; स्विच बंद करते ही पूरे लूप में समान धारा बहने लगती है।',
+            ? 'Series loop में battery, resistor और bulb सबसे बिल्कुल same current बहता है — charge खत्म नहीं होता।'
+            : 'Switch open होने से loop टूटा हुआ है और bulb off है; switch closed करते ही पूरे loop में same series current बहने लगता है।',
           nextStep: c.bulbOn
-            ? 'प्रतिरोध स्लाइडर को 9 Ω से 18 Ω करें और जांचें कि धारा तथा शक्ति आधी हो जाती है।'
-            : 'पहले परिपथ स्विच बंद करें, फिर प्रतिरोध 9 Ω से 18 Ω करके धारा और बल्ब की चमक आधी होते देखें।',
+            ? 'Resistance slider को 9 Ω से 18 Ω करें और check करें कि current और power आधे हो जाते हैं।'
+            : 'पहले switch Closed करें, फिर Resistance slider को 9 Ω से 18 Ω करके current और bulb glow आधा होते देखें।',
         },
       }[lang];
     }
@@ -351,23 +351,23 @@ export function evaluateOfflineCheck(
         },
         mr: {
           verdict: 'partial' as Verdict,
-          summary: 'रोध वाढल्याने प्रवाह कमी होतो हे बरोबर, पण रोधक किंवा बल्ब विद्युत प्रवाह वापरून संपवत नाहीत.',
+          summary: 'Resistance वाढल्याने current कमी होतो हे बरोबर आहे, पण resistor किंवा bulb wire मधला current वापरून संपवत नाहीत.',
           correction: c.bulbOn
-            ? `सध्या संपूर्ण श्रेणी लूपमध्ये ${currentVal.toFixed(2)} A प्रवाह एकसमान वाहतो आणि ${powerVal.toFixed(2)} W ऊर्जा उष्णता व प्रकाशात रूपांतरित होते.`
-            : `स्विच उघडा असल्याने सध्या प्रवाह ${currentVal.toFixed(2)} A आणि शक्ती ${powerVal.toFixed(2)} W आहे; स्विच बंद केल्यावर प्रवाह सर्वत्र सारखाच परत बॅटरीकडे जातो—ऊर्जा वापरली जाते, प्रभार नाही.`,
+            ? `सध्या पूर्ण series loop मध्ये ${currentVal.toFixed(2)} A current एकसारखा वाहतो आहे आणि ${powerVal.toFixed(2)} W electrical energy heat व light मध्ये बदलते आहे.`
+            : `Switch open असल्याने आत्ता सगळीकडे current ${currentVal.toFixed(2)} A आणि power ${powerVal.toFixed(2)} W आहे; closed केल्यावर तोच current परत battery मध्ये येतो — energy वापरली जाते, charge नाही.`,
           nextStep: c.bulbOn
-            ? 'बल्बच्या आधी आणि नंतरचे निळे ठिपके पहा—त्यांचा वेग आणि अंतर दोन्ही बाजूंना सारखेच राहते.'
-            : 'परिपथ स्विच बंद करा आणि बल्बच्या दोन्ही बाजूंना निळे ठिपके एकाच वेगाने फिरताना पहा.',
+            ? 'Bulb च्या दोन्ही बाजूचे फिरणारे निळे dots पहा — त्यांची speed आणि spacing दोन्हीकडे सारखीच राहते.'
+            : 'Switch Closed करा आणि bulb च्या आधी व नंतरचे निळे dots अगदी same speed ने फिरताना पहा.',
         },
         hi: {
           verdict: 'partial' as Verdict,
-          summary: 'प्रतिरोध बढ़ने से धारा कम होती है, यह सही है, लेकिन प्रतिरोधक या बल्ब धारा को खर्च करके खत्म नहीं करते।',
+          summary: 'Resistance बढ़ने से current कम होता है यह सही है, लेकिन resistor या bulb wire का current खर्च करके खत्म नहीं करते।',
           correction: c.bulbOn
-            ? `अभी पूरे श्रेणी लूप में ${currentVal.toFixed(2)} A धारा एक समान बह रही है और ${powerVal.toFixed(2)} W ऊर्जा ऊष्मा व प्रकाश में बदल रही है।`
-            : `स्विच खुला होने के कारण अभी धारा ${currentVal.toFixed(2)} A और शक्ति ${powerVal.toFixed(2)} W है; बंद करने पर वही धारा बैटरी में लौटती है—ऊर्जा बदलती है, आवेश नहीं।`,
+            ? `अभी पूरे series loop में ${currentVal.toFixed(2)} A current एक जैसा बह रहा है और ${powerVal.toFixed(2)} W electrical energy heat व light में बदल रही है।`
+            : `Switch open होने से अभी हर जगह current ${currentVal.toFixed(2)} A और power ${powerVal.toFixed(2)} W है; closed करने पर वही current battery में लौटता है — energy बदलती है, charge नहीं।`,
           nextStep: c.bulbOn
-            ? 'बल्ब के पहले और बाद के नीले बिंदुओं को देखें—दोनों तरफ़ उनकी गति और दूरी एक जैसी रहती है।'
-            : 'परिपथ स्विच बंद करें और देखें कि बल्ब के दोनों ओर नीले बिंदु एक ही गति से चलते हैं।',
+            ? 'Bulb के दोनों तरफ़ चल रहे नीले dots देखें — उनकी speed और spacing दोनों तरफ़ एक जैसी रहती है।'
+            : 'Switch Closed करें और देखें कि bulb के पहले और बाद के नीले dots बिल्कुल same speed से चलते हैं।',
         },
       }[lang];
     }
@@ -385,23 +385,23 @@ export function evaluateOfflineCheck(
       },
       mr: {
         verdict: 'misconception' as Verdict,
-        summary: 'गैरसमज: बॅटरी व्होल्टेज V स्थिर ठेवते, कायम सारखाच विद्युत प्रवाह I पाठवत नाही.',
+        summary: 'हा common गैरसमज आहे: battery voltage V fix ठेवते, कायम same current I देत नाही.',
         correction: c.bulbOn
-          ? `विद्युत प्रवाह एकूण रोधावर (I = V / R) अवलंबून असतो (सध्या ${currentVal.toFixed(2)} A आणि ${powerVal.toFixed(2)} W); R दुप्पट केल्यास प्रवाह आणि शक्ती निम्मी होते.`
-          : `स्विच उघडा असल्याने बॅटरीचे व्होल्टेज असूनही प्रवाह ${currentVal.toFixed(2)} A आणि शक्ती ${powerVal.toFixed(2)} W आहे; स्विच बंद केल्यावर I = V / R नुसार प्रवाह ठरतो.`,
+          ? `Current हा total resistance वर I = V / R ने depend करतो (सध्या ${currentVal.toFixed(2)} A आणि ${powerVal.toFixed(2)} W); R double केलं की current आणि power दोन्ही निम्मे होतात.`
+          : `Switch open असल्याने battery ला voltage असूनही current ${currentVal.toFixed(2)} A आणि power ${powerVal.toFixed(2)} W आहे; switch closed केल्यावर I = V / R नुसार current ठरतो.`,
         nextStep: c.bulbOn
-          ? 'व्होल्टेज स्थिर ठेवून रोध 9 Ω वरून 36 Ω करा आणि प्रवाह एक-चतुर्थांश होतो का ते पहा.'
-          : 'स्विच बंद करा, व्होल्टेज स्थिर ठेवा आणि रोध वाढवून I = V / R नुसार प्रवाह कमी होताना पहा.',
+          ? 'Voltage तसंच ठेवून Resistance 9 Ω वरून 36 Ω करा आणि current 1/4 होताना पहा.'
+          : 'Switch Closed करा, Voltage तसंच ठेवा आणि Resistance वाढवून I = V / R नुसार current कमी होताना पहा.',
       },
       hi: {
         verdict: 'misconception' as Verdict,
-        summary: 'सामान्य भ्रम: बैटरी वोल्टेज V स्थिर रखती है, हमेशा एक ही धारा I नहीं भेजती।',
+        summary: 'यह आम गलतफहमी है: battery voltage V fix रखती है, हमेशा same current I नहीं भेजती।',
         correction: c.bulbOn
-          ? `धारा कुल प्रतिरोध पर I = V / R के अनुसार निर्भर करती है (अभी ${currentVal.toFixed(2)} A और ${powerVal.toFixed(2)} W); R दोगुना करने से धारा और शक्ति आधी हो जाती है।`
-          : `स्विच खुला होने से बैटरी में वोल्टेज रहते हुए भी धारा ${currentVal.toFixed(2)} A और शक्ति ${powerVal.toFixed(2)} W है; स्विच बंद करने पर I = V / R धारा तय करता है।`,
+          ? `Current, total resistance पर I = V / R से depend करता है (अभी ${currentVal.toFixed(2)} A और ${powerVal.toFixed(2)} W); R double करने पर current और power दोनों आधे हो जाते हैं।`
+          : `Switch open होने से battery में voltage रहते हुए भी current ${currentVal.toFixed(2)} A और power ${powerVal.toFixed(2)} W है; switch closed करने पर I = V / R से current तय होता है।`,
         nextStep: c.bulbOn
-          ? 'वोल्टेज स्थिर रखकर प्रतिरोध 9 Ω से 36 Ω तक ले जाएं और धारा को एक-चौथाई होते देखें।'
-          : 'स्विच बंद करें, वोल्टेज स्थिर रखें और प्रतिरोध बढ़ाकर देखें कि I = V / R से धारा कैसे घटती है।',
+          ? 'Voltage वही रखकर Resistance को 9 Ω से 36 Ω करें और देखें कि current एक-चौथाई (1/4) रह जाता है।'
+          : 'Switch Closed करें, Voltage वही रखें और Resistance बढ़ाकर देखें कि I = V / R से current कैसे घटता है।',
       },
     }[lang];
   }
@@ -417,15 +417,15 @@ export function evaluateOfflineCheck(
       },
       mr: {
         verdict: 'demonstrated' as Verdict,
-        summary: `अचूक: क्षितिजसमांतर वेग ${projectile.vx0Ms.toFixed(1)} m/s स्थिर राहतो आणि गुरुत्व फक्त उभ्या वेगावर परिणाम करते.`,
-        correction: `उड्डाण काळ ${projectile.timeOfFlightS.toFixed(2)} s, कमाल उंची ${projectile.maxHeightM.toFixed(1)} m आणि पल्ला ${projectile.rangeM.toFixed(1)} m आहे.`,
-        nextStep: 'उंची 0 m ठेवून 30° आणि 60° कोनांचा पल्ला तुलना करून पहा.',
+        summary: `बरोबर! Horizontal velocity ${projectile.vx0Ms.toFixed(1)} m/s वर constant राहते, आणि gravity फक्त vertically खाली ओढते.`,
+        correction: `Flight time ${projectile.timeOfFlightS.toFixed(2)} s आहे, max height ${projectile.maxHeightM.toFixed(1)} m आणि range ${projectile.rangeM.toFixed(1)} m आहे.`,
+        nextStep: 'Speed तसंच ठेवून height 0 m वर 30° आणि 60° launch angles ची range compare करा.',
       },
       hi: {
         verdict: 'demonstrated' as Verdict,
-        summary: `सही: क्षैतिज वेग ${projectile.vx0Ms.toFixed(1)} m/s स्थिर रहता है, जबकि गुरुत्व केवल ऊर्ध्वाधर वेग बदलता है।`,
-        correction: `उड़ान समय ${projectile.timeOfFlightS.toFixed(2)} s, अधिकतम ऊंचाई ${projectile.maxHeightM.toFixed(1)} m और परास ${projectile.rangeM.toFixed(1)} m है।`,
-        nextStep: 'ऊंचाई 0 m रखकर 30° और 60° प्रक्षेपण कोणों की परास की तुलना करें।',
+        summary: `बिल्कुल सही! Horizontal velocity ${projectile.vx0Ms.toFixed(1)} m/s पर constant रहती है, जबकि gravity सिर्फ़ vertically नीचे खींचती है।`,
+        correction: `Flight time ${projectile.timeOfFlightS.toFixed(2)} s है, max height ${projectile.maxHeightM.toFixed(1)} m और range ${projectile.rangeM.toFixed(1)} m है।`,
+        nextStep: 'Speed वही रखकर height 0 m पर 30° और 60° launch angles की range compare करें।',
       },
     }[lang];
   }
@@ -440,15 +440,15 @@ export function evaluateOfflineCheck(
       },
       mr: {
         verdict: 'partial' as Verdict,
-        summary: 'सर्वोच्च बिंदूवर उभा वेग शून्य होतो, पण क्षितिजसमांतर वेग सुरूच राहतो.',
-        correction: `शिखरावर vᵧ = 0 असतो, परंतु vₓ = ${projectile.vx0Ms.toFixed(1)} m/s आणि गुरुत्वाकर्षण खाली ओढत राहते.`,
-        nextStep: 'बल बाण सुरू करा आणि संपूर्ण कंसात vₓ ची लांबी सारखी कशी राहते ते पहा.',
+        summary: 'Peak वर vertical velocity zero होते हे बरोबर, पण projectile अजूनही आडव्या दिशेने पुढे जातच असतं.',
+        correction: `Top point वर vᵧ = 0 असतं, पण vₓ = ${projectile.vx0Ms.toFixed(1)} m/s चालूच राहतं आणि gravity अजूनही खाली ओढते.`,
+        nextStep: 'Force vectors चालू करा आणि पूर्ण arc मध्ये vₓ arrow ची लांबी सारखीच राहते हे पहा.',
       },
       hi: {
         verdict: 'partial' as Verdict,
-        summary: 'शीर्ष बिंदु पर ऊर्ध्वाधर वेग शून्य होता है, पर क्षैतिज गति जारी रहती है।',
-        correction: `शीर्ष पर vᵧ = 0 होता है, जबकि vₓ = ${projectile.vx0Ms.toFixed(1)} m/s रहता है और गुरुत्व नीचे खींचता रहता है।`,
-        nextStep: 'सदिश दिखाएं चालू करें और देखें कि पूरे पथ पर vₓ की लंबाई एक जैसी रहती है।',
+        summary: 'Peak पर vertical velocity zero हो जाती है यह सही है, लेकिन projectile अभी भी आगे की तरफ़ चल रहा होता है।',
+        correction: `Top point पर vᵧ = 0 होता है, जबकि vₓ = ${projectile.vx0Ms.toFixed(1)} m/s बना रहता है और gravity अभी भी नीचे खींचती रहती है।`,
+        nextStep: 'Force vectors चालू करें और देखें कि पूरे arc में vₓ arrow की लंबाई एक जैसी रहती है।',
       },
     }[lang];
   }
@@ -462,15 +462,15 @@ export function evaluateOfflineCheck(
     },
     mr: {
       verdict: 'misconception' as Verdict,
-      summary: 'गैरसमज: सर्वोच्च बिंदूवर गुरुत्वाकर्षण शून्य किंवा बंद होत नाही.',
-      correction: `संपूर्ण ${projectile.timeOfFlightS.toFixed(2)} s उड्डाणात खालील दिशेने 9.81 m/s² प्रवेग सतत कार्य करतो.`,
-      nextStep: 'कंसाच्या शिखराजवळ थांबवा आणि खाली जाणारा केशरी गुरुत्व बाण पहा.',
+      summary: 'हा common गैरसमज आहे: arc च्या top वर gravity कधीही बंद होत नाही.',
+      correction: `पूर्ण ${projectile.timeOfFlightS.toFixed(2)} s flight मध्ये gravity चा 9.81 m/s² downward acceleration सतत चालू राहतो.`,
+      nextStep: 'Arc च्या peak जवळ Pause करा आणि खाली जाणारा orange gravity arrow पहा.',
     },
     hi: {
       verdict: 'misconception' as Verdict,
-      summary: 'सामान्य भ्रम: प्रक्षेप पथ के शीर्ष पर गुरुत्व समाप्त नहीं होता।',
-      correction: `पूरी ${projectile.timeOfFlightS.toFixed(2)} s उड़ान के दौरान 9.81 m/s² नीचे की ओर त्वरण लगातार रहता है।`,
-      nextStep: 'शीर्ष बिंदु के पास सिमुलेशन रोकें और नीचे की ओर नारंगी गुरुत्व तीर देखें।',
+      summary: 'यह आम गलतफहमी है: arc के top पर gravity कभी बंद नहीं होती।',
+      correction: `पूरी ${projectile.timeOfFlightS.toFixed(2)} s flight के दौरान gravity का 9.81 m/s² downward acceleration लगातार बना रहता है।`,
+      nextStep: 'Arc के peak के पास Pause करें और नीचे की तरफ़ बना orange gravity arrow देखें।',
     },
   }[lang];
 }

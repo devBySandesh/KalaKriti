@@ -39,15 +39,43 @@ const INCONCLUSIVE_FALLBACK_FEEDBACK: Record<LanguageOption, string> = {
   English:
     'We could not hear your explanation clearly enough to check it. This is not marked wrong — please record again in a quieter spot or type your explanation.',
   Hindi:
-    'हम आपकी व्याख्या को स्पष्ट रूप से नहीं सुन सके। इसे गलत नहीं माना गया है — कृपया शांत जगह पर फिर से रिकॉर्ड करें या अपना उत्तर टाइप करें।',
+    'आपका explanation साफ सुनाई नहीं दिया, इसलिए इसे check नहीं कर पाए। इसे गलत नहीं माना गया है — शांत जगह पर दोबारा record करें या type करके बताएं।',
   Marathi:
-    'तुमचे स्पष्टीकरण आम्हाला नीट ऐकू आले नाही. हे चुकीचे मानलेले नाही — कृपया शांत जागी पुन्हा रेकॉर्ड करा किंवा तुमचे उत्तर टाइप करा.',
+    'तुमचं explanation नीट ऐकू आलं नाही, त्यामुळे ते check करता आलं नाही. हे चुकीचं मानलेलं नाही — शांत जागी पुन्हा record करा किंवा type करून सांगा.',
 };
 
 const INCONCLUSIVE_FALLBACK_FOLLOW_UP: Record<LanguageOption, string> = {
   English: 'Try recording again closer to the mic, or switch to Type to enter your explanation.',
-  Hindi: 'माइक के पास से दोबारा रिकॉर्ड करें, या टाइप करने के लिए Type चुनें।',
-  Marathi: 'माइकजवळून पुन्हा रेकॉर्ड करा किंवा टाइप करण्यासाठी Type निवडा.',
+  Hindi: 'Mic के थोड़ा पास आकर दोबारा record करें, या Type option चुनकर अपना explanation लिखें।',
+  Marathi: 'Mic च्या जवळून पुन्हा record करा, किंवा Type option निवडून तुमचं explanation लिहा.',
+};
+
+export const TEACH_BACK_FALLBACK_DEFAULTS: Record<
+  LanguageOption,
+  {
+    correct_point: string;
+    follow_up_question: string;
+    feedback: string;
+  }
+> = {
+  English: {
+    correct_point: 'You shared your observation of the physics simulation.',
+    follow_up_question:
+      'Try changing one slider in the simulation—what changes and what stays constant?',
+    feedback: 'Keep experimenting with the sliders to verify how the system responds.',
+  },
+  Hindi: {
+    correct_point: 'आपने physics simulation का अपना observation अच्छे से बताया।',
+    follow_up_question:
+      'Simulation में कोई एक slider बदलकर देखें — क्या बदलता है और क्या constant रहता है?',
+    feedback: 'Sliders के साथ थोड़ा और try करें और देखें system कैसे respond करता है।',
+  },
+  Marathi: {
+    correct_point: 'तुम्ही physics simulation मधलं तुमचं observation छान सांगितलं.',
+    follow_up_question:
+      'Simulation मधला एखादा slider बदलून बघा — काय बदलतं आणि काय constant राहतं?',
+    feedback: 'Sliders बदलून अजून थोडं try करून बघा आणि system कसं respond करतं ते check करा.',
+  },
 };
 
 export const VOICE_TEACH_BACK_SCHEMA = {
@@ -293,24 +321,24 @@ export function normalizeVoiceTeachBackResult(
     ? Math.min(3, Math.max(0, Math.round(rawCoverage)))
     : principlesMet.length;
 
+  const defaults = TEACH_BACK_FALLBACK_DEFAULTS[language];
+
   return {
     transcript,
     audio_clarity: clarity,
     detected_language: detectedLanguage,
-    correct_point:
-      cleanNullableString(parsed.correct_point) ??
-      'You shared your observation of the physics simulation.',
+    correct_point: cleanNullableString(parsed.correct_point) ?? defaults.correct_point,
     misconception: cleanNullableString(parsed.misconception),
     rubric_coverage: rubricCoverage,
     principles_met: principlesMet,
     follow_up_question:
       typeof parsed.follow_up_question === 'string' && parsed.follow_up_question.trim()
         ? parsed.follow_up_question.trim()
-        : 'Try changing one slider in the simulation—what changes and what stays constant?',
+        : defaults.follow_up_question,
     feedback:
       typeof parsed.feedback === 'string' && parsed.feedback.trim()
         ? parsed.feedback.trim()
-        : 'Keep experimenting with the sliders to verify how the system responds.',
+        : defaults.feedback,
   };
 }
 

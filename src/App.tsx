@@ -24,8 +24,8 @@ export default function App() {
   );
   const [lang, setLang] = useState<Lang>('en');
 
-  const t = COPY[lang];
-  const ctaLabels = WORKSPACE_CTA_LABELS[lang];
+  const landingCopy = COPY.en;
+  const ctaLabels = WORKSPACE_CTA_LABELS.en;
 
   useEffect(() => {
     const onPopState = () => {
@@ -75,7 +75,7 @@ export default function App() {
       <main id="top" className="relative z-10">
         <HeroSection
           lang={lang}
-          copy={t}
+          copy={landingCopy}
           ctaLabels={ctaLabels}
           onLangChange={setLang}
           onOpenWorkspace={openWorkspace}
@@ -86,14 +86,14 @@ export default function App() {
         </div>
 
         <PipelineSection
-          copy={t}
+          copy={landingCopy}
           ctaLabel={ctaLabels.startFlow}
           onOpenWorkspace={openWorkspace}
         />
 
-        <ComparisonSection lang={lang} copy={t} />
+        <ComparisonSection lang={lang} copy={landingCopy} />
 
-        <ArchitectureSection copy={t} />
+        <ArchitectureSection copy={landingCopy} />
       </main>
 
       <LandingFooter

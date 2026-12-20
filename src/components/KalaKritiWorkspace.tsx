@@ -38,7 +38,16 @@ import {
   getFieldSourceDisplay,
   getSwitchSourceDisplay,
 } from '../lib/verification';
-import { CIRCUIT_UI_COPY, VERIFY_COPY, VOICE_TEACH_BACK_COPY, type Lang } from '../lib/i18n';
+import {
+  CIRCUIT_UI_COPY,
+  LANG_LABELS,
+  PARAM_LOCAL_HINTS,
+  VERIFY_COPY,
+  VOICE_TEACH_BACK_COPY,
+  WORKSPACE_COPY,
+  type Lang,
+  type ParamHintKey,
+} from '../lib/i18n';
 import {
   MAX_AUDIO_BYTES,
   MAX_RECORDING_SECONDS,
@@ -80,6 +89,44 @@ const OPTION_TO_LANG: Record<LanguageOption, Lang> = {
   Hindi: 'hi',
   Marathi: 'mr',
 };
+
+const WORKSPACE_LANGS: readonly Lang[] = ['en', 'mr', 'hi'];
+const BRANCH_SUBSCRIPTS = ['₁', '₂', '₃', '₄', '₅'];
+
+function branchSymbol(n: number): string {
+  return `R${BRANCH_SUBSCRIPTS[n - 1] ?? n}`;
+}
+
+interface ParamLabelProps {
+  english: string;
+  symbol?: string;
+  hintKey?: ParamHintKey;
+  lang: Lang;
+  suffix?: string;
+}
+
+function ParamLabel({ english, symbol, hintKey, lang, suffix }: ParamLabelProps) {
+  const localHint = hintKey ? PARAM_LOCAL_HINTS[lang][hintKey] : undefined;
+  if (!localHint) {
+    return (
+      <>
+        {symbol ? `${english} (${symbol}${suffix ? `, ${suffix}` : ''})` : english}
+      </>
+    );
+  }
+  return (
+    <>
+      {english}
+      {symbol ? (
+        <span className="ml-1 font-mono text-ink-muted">
+          {symbol}
+          {suffix ? `, ${suffix}` : ''}
+        </span>
+      ) : null}
+      <span className="ml-1 text-[11px] font-normal text-ink-muted">({localHint})</span>
+    </>
+  );
+}
 
 const ARCHETYPE_TO_CANVAS: Record<Exclude<SupportedArchetype, 'electric_circuit'>, ArchetypeId> = {
   inclined_plane: 'incline',
@@ -166,18 +213,18 @@ function svgToDataUri(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
+function blobToBase64(blob: Blob, errorMessage: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result !== 'string') {
-        reject(new Error('Could not read audio recording.'));
+        reject(new Error(errorMessage));
         return;
       }
       const commaIdx = reader.result.indexOf(',');
       resolve(commaIdx >= 0 ? reader.result.slice(commaIdx + 1) : reader.result);
     };
-    reader.onerror = () => reject(new Error('Could not read audio recording.'));
+    reader.onerror = () => reject(new Error(errorMessage));
     reader.readAsDataURL(blob);
   });
 }
@@ -191,6 +238,7 @@ export function KalaKritiWorkspace({
   const verifyCopy = VERIFY_COPY[lang];
   const circuitCopy = CIRCUIT_UI_COPY[lang];
   const voiceCopy = VOICE_TEACH_BACK_COPY[lang];
+  const wsCopy = WORKSPACE_COPY[lang];
 
   const [screen, setScreen] = useState<WorkspaceScreen>('start');
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
@@ -525,12 +573,12 @@ export function KalaKritiWorkspace({
         void runExtraction(compressedUrl, 'image/jpeg');
       };
       img.onerror = () => {
-        setExtractError('Could not decode the selected image. Please try PNG, JPEG, or WebP.');
+        setExtractError(wsCopy.decodeImageError);
       };
       img.src = rawDataUrl;
     };
     reader.onerror = () => {
-      setExtractError('Could not read the selected image file.');
+      setExtractError(wsCopy.readImageError);
     };
     reader.readAsDataURL(file);
   };
@@ -543,7 +591,7 @@ export function KalaKritiWorkspace({
       await runExtraction(pngUrl, 'image/png');
     } catch (err) {
       setExtracting(false);
-      setExtractError(err instanceof Error ? err.message : 'Could not load sample diagram.');
+      setExtractError(err instanceof Error ? err.message : wsCopy.loadSampleError);
     }
   };
 
@@ -893,7 +941,7 @@ export function KalaKritiWorkspace({
     setVoiceError('');
 
     try {
-      const audioBase64 = await blobToBase64(recordedBlob);
+      const audioBase64 = await blobToBase64(recordedBlob, wsCopy.readAudioError);
       const response = await fetch('/api/teach-back', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -914,7 +962,7 @@ export function KalaKritiWorkspace({
           payload.error ||
             (activeArchetype === 'electric_circuit'
               ? circuitCopy.teachBackFailed
-              : 'Could not grade your explanation.')
+              : wsCopy.genericGradeError)
         );
       }
       setTeachBackResult(payload);
@@ -926,7 +974,7 @@ export function KalaKritiWorkspace({
           ? err.message
           : activeArchetype === 'electric_circuit'
             ? circuitCopy.teachBackFailed
-            : 'Could not submit explanation.'
+            : wsCopy.genericSubmitError
       );
     } finally {
       setGrading(false);
@@ -1043,7 +1091,7 @@ export function KalaKritiWorkspace({
 
   const handleSubmitTeachBack = async () => {
     if (explanationText.trim().length < 3) {
-      setGradeError('Please write a short explanation before checking your understanding.');
+      setGradeError(wsCopy.shortExplanationError);
       return;
     }
     setGrading(true);
@@ -1068,7 +1116,7 @@ export function KalaKritiWorkspace({
           payload.error ||
             (activeArchetype === 'electric_circuit'
               ? circuitCopy.teachBackFailed
-              : 'Could not grade your explanation.')
+              : wsCopy.genericGradeError)
         );
       }
       setTeachBackResult(payload);
@@ -1080,7 +1128,7 @@ export function KalaKritiWorkspace({
           ? err.message
           : activeArchetype === 'electric_circuit'
             ? circuitCopy.teachBackFailed
-            : 'Could not submit explanation.'
+            : wsCopy.genericSubmitError
       );
     } finally {
       setGrading(false);
@@ -1328,46 +1376,87 @@ export function KalaKritiWorkspace({
             className="btn-utility min-h-10 text-xs sm:text-sm whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-            <span>Back to overview</span>
+            <span>{wsCopy.backToOverview}</span>
           </button>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1200px] px-5 py-8 sm:px-8 sm:py-12">
-        {/* Mobile step indicator */}
-        <p className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted md:hidden">
-          <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-          <span>
-            Step {currentStepIndex + 1} of 5 · {STEP_LIST[currentStepIndex]?.label}
-          </span>
-        </p>
+        {/* Top utility row: mobile step indicator + compact Steps 2–5 mode switcher */}
+        <div
+          className={
+            screen !== 'start'
+              ? `mb-5 flex flex-wrap items-center justify-between gap-3 ${
+                  screen === 'teachBack' || screen === 'understandingCheck' ? 'mx-auto max-w-3xl' : ''
+                }`
+              : 'mb-4 md:hidden'
+          }
+        >
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted md:hidden">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+            <span>
+              Step {currentStepIndex + 1} of 5 · {STEP_LIST[currentStepIndex]?.label}
+            </span>
+          </p>
+
+          {screen !== 'start' ? (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] text-ink-muted whitespace-nowrap">
+                {wsCopy.modeLabel}:
+              </span>
+              <div
+                className="inline-flex flex-wrap items-center gap-0.5 rounded-md border border-hairline bg-surface p-0.5 shadow-soft"
+                role="group"
+                aria-label={wsCopy.modeLabel}
+              >
+                {WORKSPACE_LANGS.map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => onLangChange(code)}
+                    aria-pressed={lang === code}
+                    className={`min-h-8 rounded-sm px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      lang === code
+                        ? 'bg-primary text-on-primary'
+                        : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
+                    }`}
+                  >
+                    {LANG_LABELS[code]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
 
         {/* STEP 1 — START: UPLOAD OR CHOOSE SAMPLE */}
         {screen === 'start' && (
           <section className="space-y-12">
             <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
               <div className="lg:col-span-7">
-                <span className="badge-pill">Step 1 of 5 · Upload Diagram</span>
-                <h1 className="type-heading-1 mt-4 text-ink [text-wrap:balance]">
-                  Upload a hand-drawn physics diagram
+                <span className="badge-pill">{wsCopy.step1Badge}</span>
+                <h1
+                  className={`type-heading-1 mt-4 text-ink [text-wrap:balance] ${
+                    lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
+                  }`}
+                >
+                  {wsCopy.step1Heading}
                 </h1>
                 <p className="type-body-md mt-4 max-w-xl text-ink-secondary">
-                  Gemini reads your labeled values from mechanics and series electric circuit sketches without guessing
-                  missing numbers. Then you verify, predict, run a live simulation, and teach the physics back in your
-                  language.
+                  {wsCopy.step1Sub}
                 </p>
 
                 {/* Language selector */}
                 <div className="mt-7">
                   <span className="mb-2 block text-xs font-semibold text-ink">
-                    Explanation &amp; feedback language
+                    {wsCopy.languageSelectorLabel}
                   </span>
                   <div
-                    className="inline-grid grid-cols-3 gap-1 rounded-md border border-hairline bg-surface p-1"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface p-1"
                     role="group"
-                    aria-label="Explanation language"
+                    aria-label={wsCopy.languageSelectorLabel}
                   >
-                    {(['English', 'Hindi', 'Marathi'] as const).map((opt) => (
+                    {(['English', 'Marathi', 'Hindi'] as const).map((opt) => (
                       <button
                         key={opt}
                         type="button"
@@ -1379,7 +1468,7 @@ export function KalaKritiWorkspace({
                             : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'
                         }`}
                       >
-                        {opt === 'English' ? 'English' : opt === 'Hindi' ? 'हिंदी' : 'मराठी'}
+                        {LANG_LABELS[OPTION_TO_LANG[opt]]}
                       </button>
                     ))}
                   </div>
@@ -1413,7 +1502,7 @@ export function KalaKritiWorkspace({
                     ) : (
                       <Upload className="h-4 w-4" aria-hidden="true" />
                     )}
-                    <span>{extracting ? 'Reading diagram…' : 'Upload Diagram Photo'}</span>
+                    <span>{extracting ? wsCopy.readingDiagramButton : wsCopy.uploadPhotoButton}</span>
                   </button>
 
                   <button
@@ -1423,16 +1512,14 @@ export function KalaKritiWorkspace({
                     className="btn-secondary min-h-12 px-6 py-3 text-sm shrink-0"
                   >
                     <Camera className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-                    <span>Capture with Camera</span>
+                    <span>{wsCopy.captureCameraButton}</span>
                   </button>
                 </div>
 
                 {/* Privacy note */}
                 <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-teal" aria-hidden="true" />
-                  <span>
-                    The image is sent to Google Gemini for structured extraction and is not stored by KalaKriti.
-                  </span>
+                  <span>{wsCopy.privacyNote}</span>
                 </p>
 
                 {extractError ? (
@@ -1447,59 +1534,21 @@ export function KalaKritiWorkspace({
 
               {/* Right 5-step session loop summary */}
               <div className="feature-card p-6 lg:col-span-5">
-                <p className="type-eyebrow text-ink-muted">How your session works · 5 quick steps</p>
+                <p className="type-eyebrow text-ink-muted">{wsCopy.sessionKicker}</p>
                 <ol className="mt-4 space-y-3.5 text-sm leading-relaxed text-ink-secondary">
-                  <li className="flex items-start gap-3">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[0]}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className="font-semibold text-ink">1. Read:</span> KalaKriti reads mechanics values (angles,
-                      mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
-                      without inventing missing numbers.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[1]}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className="font-semibold text-ink">2. Verify:</span> You edit extracted numbers or explicitly
-                      choose “Assume frictionless”.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[2]}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction, then
-                      press play to see the physics react live.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[3]}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className="font-semibold text-ink">4. Teach Back:</span> Type or speak your reasoning in
-                      English, हिंदी, or मराठी.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <span
-                      className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[4]}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className="font-semibold text-ink">5. Understanding Check:</span> See 3-principle rubric
-                      coverage, one misconception to fix, and a follow-up experiment.
-                    </span>
-                  </li>
+                  {wsCopy.sessionSteps.map((step, idx) => (
+                    <li key={step.lead} className="flex items-start gap-3">
+                      <span
+                        className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${
+                          SESSION_LOOP_DOT_COLORS[idx] ?? SESSION_LOOP_DOT_COLORS[0]
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <span className="font-semibold text-ink">{step.lead}</span> {step.body}
+                      </span>
+                    </li>
+                  ))}
                 </ol>
               </div>
             </div>
@@ -1507,13 +1556,8 @@ export function KalaKritiWorkspace({
             {/* Sample Diagrams */}
             <div className="border-t border-hairline pt-10">
               <div className="mb-6">
-                <h2 className="type-heading-2 text-ink">
-                  Or start with a sample notebook diagram
-                </h2>
-                <p className="type-body-sm mt-1.5 text-ink-muted">
-                  Each sample runs through the real Gemini vision extraction step so you can inspect how missing or
-                  labeled values behave.
-                </p>
+                <h2 className="type-heading-2 text-ink">{wsCopy.samplesHeading}</h2>
+                <p className="type-body-sm mt-1.5 text-ink-muted">{wsCopy.samplesSub}</p>
               </div>
 
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1552,7 +1596,7 @@ export function KalaKritiWorkspace({
                           <p className="mt-1 font-mono text-xs text-ink-muted">{spec.subtitle}</p>
                         </div>
                         <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                          <span>Analyze this sample</span>
+                          <span>{wsCopy.analyzeSampleCta}</span>
                           <ArrowRight
                             className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
                             aria-hidden="true"
@@ -1634,7 +1678,7 @@ export function KalaKritiWorkspace({
                   <div className="feature-card p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="type-eyebrow text-ink-muted">
-                        {verifyCopy.geminiReadingPrefix} · {language}
+                        {verifyCopy.geminiReadingPrefix} · {LANG_LABELS[lang]}
                       </p>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-green/30 bg-tint-green px-2.5 py-0.5 text-xs font-semibold tabular-nums text-accent-green">
                         <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
@@ -1697,7 +1741,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.angle_degrees,
                             inputValue: angleInput,
                             isValid: verificationStatus.angleValid,
-                            invalidMessage: 'Needs valid angle (1–89°)',
+                            invalidMessage: verifyCopy.invalidAngle,
                             lang,
                           });
                           const massSrc = getFieldSourceDisplay({
@@ -1705,7 +1749,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.mass_kg,
                             inputValue: massInput,
                             isValid: verificationStatus.massValid,
-                            invalidMessage: 'Needs valid mass (0.1–500 kg)',
+                            invalidMessage: verifyCopy.invalidMass,
                             assumedLabel: assumedUnitMass ? verifyCopy.assumedUnitMassLabel : null,
                             lang,
                           });
@@ -1714,7 +1758,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.friction_coefficient,
                             inputValue: frictionInput,
                             isValid: verificationStatus.frictionValid,
-                            invalidMessage: 'Needs valid friction (0–2)',
+                            invalidMessage: verifyCopy.invalidFriction,
                             assumedLabel: assumedFrictionless ? verifyCopy.assumedFrictionlessLabel : null,
                             lang,
                           });
@@ -1723,7 +1767,9 @@ export function KalaKritiWorkspace({
                             <>
                               <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-angle">Angle (θ)</label>
+                                  <label htmlFor="verify-angle">
+                                    <ParamLabel english="Angle" symbol="θ" hintKey="angle" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
@@ -1748,7 +1794,9 @@ export function KalaKritiWorkspace({
 
                               <tr className={massSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-mass">Mass (m)</label>
+                                  <label htmlFor="verify-mass">
+                                    <ParamLabel english="Mass" symbol="m" hintKey="mass" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
@@ -1777,7 +1825,7 @@ export function KalaKritiWorkspace({
                                         onChange={(e) => setAssumedUnitMass(e.target.checked)}
                                         className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
-                                      <span>Assume unit mass (m = 1 kg)</span>
+                                      <span>{verifyCopy.assumeUnitMassCheckbox}</span>
                                     </label>
                                   </div>
                                 </td>
@@ -1788,7 +1836,14 @@ export function KalaKritiWorkspace({
 
                               <tr className={frictionSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-friction">Friction coefficient (μ)</label>
+                                  <label htmlFor="verify-friction">
+                                    <ParamLabel
+                                      english="Friction coefficient"
+                                      symbol="μ"
+                                      hintKey="friction"
+                                      lang={lang}
+                                    />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
@@ -1814,7 +1869,7 @@ export function KalaKritiWorkspace({
                                         onChange={(e) => setAssumedFrictionless(e.target.checked)}
                                         className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
-                                      <span>Assume frictionless (μ = 0)</span>
+                                      <span>{verifyCopy.assumeFrictionlessCheckbox}</span>
                                     </label>
                                   </div>
                                 </td>
@@ -1833,7 +1888,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.length_m,
                             inputValue: lengthInput,
                             isValid: verificationStatus.lengthValid,
-                            invalidMessage: 'Needs length (0.2–50 m)',
+                            invalidMessage: verifyCopy.invalidLength,
                             lang,
                           });
                           const angleSrc = getFieldSourceDisplay({
@@ -1841,7 +1896,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.angle_degrees,
                             inputValue: angleInput,
                             isValid: verificationStatus.angleValid,
-                            invalidMessage: 'Needs angle (1–89°)',
+                            invalidMessage: verifyCopy.invalidAngle,
                             lang,
                           });
                           const massSrc = getFieldSourceDisplay({
@@ -1849,7 +1904,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.mass_kg,
                             inputValue: massInput,
                             isValid: verificationStatus.massValid,
-                            invalidMessage: 'Needs valid mass (0.1–500 kg)',
+                            invalidMessage: verifyCopy.invalidMass,
                             assumedLabel: assumedUnitMass ? verifyCopy.assumedUnitMassLabel : null,
                             lang,
                           });
@@ -1858,7 +1913,9 @@ export function KalaKritiWorkspace({
                             <>
                               <tr className={lengthSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-length">String length (L)</label>
+                                  <label htmlFor="verify-length">
+                                    <ParamLabel english="String length" symbol="L" hintKey="length" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
@@ -1883,7 +1940,9 @@ export function KalaKritiWorkspace({
 
                               <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-pend-angle">Release angle (θ₀)</label>
+                                  <label htmlFor="verify-pend-angle">
+                                    <ParamLabel english="Release angle" symbol="θ₀" hintKey="angle" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
@@ -1908,7 +1967,9 @@ export function KalaKritiWorkspace({
 
                               <tr className={massSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-pend-mass">Bob mass (m)</label>
+                                  <label htmlFor="verify-pend-mass">
+                                    <ParamLabel english="Bob mass" symbol="m" hintKey="mass" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
@@ -1937,7 +1998,7 @@ export function KalaKritiWorkspace({
                                         onChange={(e) => setAssumedUnitMass(e.target.checked)}
                                         className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
-                                      <span>Assume unit mass (m = 1 kg)</span>
+                                      <span>{verifyCopy.assumeUnitMassCheckbox}</span>
                                     </label>
                                   </div>
                                 </td>
@@ -1956,7 +2017,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.initial_velocity_mps,
                             inputValue: velocityInput,
                             isValid: verificationStatus.velocityValid,
-                            invalidMessage: 'Needs speed (1–200 m/s)',
+                            invalidMessage: verifyCopy.invalidVelocity,
                             lang,
                           });
                           const angleSrc = getFieldSourceDisplay({
@@ -1964,7 +2025,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.angle_degrees,
                             inputValue: angleInput,
                             isValid: verificationStatus.angleValid,
-                            invalidMessage: 'Needs angle (1–89°)',
+                            invalidMessage: verifyCopy.invalidAngle,
                             lang,
                           });
                           const heightSrc = getFieldSourceDisplay({
@@ -1972,7 +2033,7 @@ export function KalaKritiWorkspace({
                             extractedValue: extraction.parameters.height_m,
                             inputValue: heightInput,
                             isValid: verificationStatus.heightValid,
-                            invalidMessage: 'Needs valid height (0–200 m)',
+                            invalidMessage: verifyCopy.invalidHeight,
                             assumedLabel: assumedGroundLevel ? verifyCopy.assumedGroundLevelLabel : null,
                             lang,
                           });
@@ -1981,7 +2042,9 @@ export function KalaKritiWorkspace({
                             <>
                               <tr className={velocitySrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-vel">Launch speed (v₀)</label>
+                                  <label htmlFor="verify-vel">
+                                    <ParamLabel english="Launch speed" symbol="v₀" hintKey="speed" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
@@ -2006,7 +2069,9 @@ export function KalaKritiWorkspace({
 
                               <tr className={angleSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-proj-angle">Launch angle (θ)</label>
+                                  <label htmlFor="verify-proj-angle">
+                                    <ParamLabel english="Launch angle" symbol="θ" hintKey="angle" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="flex items-center gap-1.5">
@@ -2031,7 +2096,9 @@ export function KalaKritiWorkspace({
 
                               <tr className={heightSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                 <td className="py-3.5 pr-3 font-medium text-ink">
-                                  <label htmlFor="verify-height">Release height (h)</label>
+                                  <label htmlFor="verify-height">
+                                    <ParamLabel english="Release height" symbol="h" hintKey="height" lang={lang} />
+                                  </label>
                                 </td>
                                 <td className="py-3.5 px-3">
                                   <div className="space-y-2">
@@ -2060,7 +2127,7 @@ export function KalaKritiWorkspace({
                                         onChange={(e) => setAssumedGroundLevel(e.target.checked)}
                                         className="h-4 w-4 rounded-xs accent-primary cursor-pointer"
                                       />
-                                      <span>Assume ground level (h = 0)</span>
+                                      <span>{verifyCopy.assumeGroundLevelCheckbox}</span>
                                     </label>
                                   </div>
                                 </td>
@@ -2150,9 +2217,16 @@ export function KalaKritiWorkspace({
                                       >
                                         <td className="py-3.5 pr-3 font-medium text-ink">
                                           <label htmlFor={inputId}>
-                                            {isOptionalBulb
-                                              ? verifyCopy.bulbBranchLabel(idx + 1)
-                                              : verifyCopy.branchResistanceLabel(idx + 1)}
+                                            {isOptionalBulb ? (
+                                              verifyCopy.bulbBranchLabel(idx + 1)
+                                            ) : (
+                                              <ParamLabel
+                                                english={`Branch ${idx + 1} resistance`}
+                                                symbol={branchSymbol(idx + 1)}
+                                                hintKey="resistance"
+                                                lang={lang}
+                                              />
+                                            )}
                                           </label>
                                         </td>
                                         <td className="py-3.5 px-3">
@@ -2192,7 +2266,14 @@ export function KalaKritiWorkspace({
                               ) : (
                                 <tr className={resistanceSrc.rowHighlighted ? 'bg-tint-orange/70' : ''}>
                                   <td className="py-3.5 pr-3 font-medium text-ink">
-                                    <label htmlFor="verify-resistance">{verifyCopy.resistanceLabel}</label>
+                                    <label htmlFor="verify-resistance">
+                                      <ParamLabel
+                                        english="Total resistance"
+                                        symbol="R"
+                                        hintKey="resistance"
+                                        lang={lang}
+                                      />
+                                    </label>
                                   </td>
                                   <td className="py-3.5 px-3">
                                     <div className="flex items-center gap-1.5">
@@ -2293,8 +2374,12 @@ export function KalaKritiWorkspace({
                 <span className="badge-pill">
                   Step 3 of 5 · Predict &amp; Simulate · {activeArchetypeLabel}
                 </span>
-                <h1 className="type-heading-1 mt-3 text-ink">
-                  Predict first, then explore the forces
+                <h1
+                  className={`type-heading-1 mt-3 text-ink ${
+                    lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
+                  }`}
+                >
+                  {wsCopy.step3Heading}
                 </h1>
               </div>
 
@@ -2302,20 +2387,20 @@ export function KalaKritiWorkspace({
                 {activeArchetype === 'inclined_plane' && simAssumedFrictionless ? (
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
-                    <span>Friction assumed to be 0</span>
+                    <span>{wsCopy.assumedFrictionZeroBadge}</span>
                   </div>
                 ) : null}
                 {(activeArchetype === 'inclined_plane' || activeArchetype === 'simple_pendulum') &&
                 simAssumedUnitMass ? (
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
-                    <span>Mass assumed to be 1 kg</span>
+                    <span>{wsCopy.assumedMassOneBadge}</span>
                   </div>
                 ) : null}
                 {activeArchetype === 'projectile' && simAssumedGroundLevel ? (
                   <div className="inline-flex items-center gap-1.5 rounded-full border border-accent-orange/35 bg-tint-orange px-3 py-1.5 text-xs font-medium text-accent-orange-deep">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-accent-orange" aria-hidden="true" />
-                    <span>Height assumed to be 0 m</span>
+                    <span>{wsCopy.assumedHeightZeroBadge}</span>
                   </div>
                 ) : null}
                 {activeArchetype === 'electric_circuit' && isParallelCircuit && (() => {
@@ -2334,7 +2419,7 @@ export function KalaKritiWorkspace({
                   onClick={handleTryAnotherDiagram}
                   className="min-h-10 rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  Try another diagram
+                  {wsCopy.tryAnotherDiagram}
                 </button>
               </div>
             </div>
@@ -2568,7 +2653,7 @@ export function KalaKritiWorkspace({
                             : 'btn-utility min-h-11 px-4 py-2 text-xs font-semibold shrink-0'
                         }
                       >
-                        <span>Teach It Back</span>
+                        <span>{wsCopy.teachItBackButton}</span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
@@ -2576,16 +2661,28 @@ export function KalaKritiWorkspace({
 
                   {/* Deterministic tabular readouts: confirmed params before Play, live outcomes after Play */}
                   <div className="grid grid-cols-2 divide-x divide-y divide-hairline border-t border-hairline bg-canvas-soft sm:grid-cols-4 sm:divide-y-0">
-                    {(isOutcomeRevealed ? liveReadouts : confirmedParamReadouts).map((r) => {
-                      const isDenseParallelBranches =
-                        isOutcomeRevealed &&
-                        activeArchetype === 'electric_circuit' &&
-                        isParallelCircuit &&
-                        r.label === circuitCopy.branchCurrentsLabel &&
-                        circuitMetrics.branches.length >= 3;
+                    {(isOutcomeRevealed ? liveReadouts : confirmedParamReadouts).map(
+                      (r: { label: string; value: string; localHint?: string }) => {
+                        const isDenseParallelBranches =
+                          isOutcomeRevealed &&
+                          activeArchetype === 'electric_circuit' &&
+                          isParallelCircuit &&
+                          r.label === circuitCopy.branchCurrentsLabel &&
+                          circuitMetrics.branches.length >= 3;
+                        const localHint = !isOutcomeRevealed ? r.localHint : undefined;
+                      const displayLabel = localHint
+                        ? r.label.replace(/\s*\(([^()]+)\)$/, ' $1')
+                        : r.label;
                       return (
                         <div key={r.label} className="px-4 py-3">
-                          <p className="text-[11px] font-medium text-ink-muted">{r.label}</p>
+                          <p className="text-[11px] font-medium text-ink-muted">
+                            {displayLabel}
+                            {localHint ? (
+                              <span className="ml-1 text-[10px] font-normal text-ink-faint">
+                                ({localHint})
+                              </span>
+                            ) : null}
+                          </p>
                           <p
                             className={`mt-0.5 font-mono font-medium tabular-nums text-ink ${
                               isDenseParallelBranches ? 'text-xs leading-snug' : 'text-sm'
@@ -2604,11 +2701,11 @@ export function KalaKritiWorkspace({
               <div className="feature-card p-6 space-y-5 lg:col-span-4">
                 <div>
                   <h3 className="type-title text-ink">
-                    {isOutcomeRevealed ? 'Live parameters' : predictionCopy.confirmedParamsTitle}
+                    {isOutcomeRevealed ? wsCopy.liveParamsTitle : predictionCopy.confirmedParamsTitle}
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                     {isOutcomeRevealed
-                      ? 'Adjust any slider to test your intuition — updates happen instantaneously as you explore.'
+                      ? wsCopy.liveParamsHint
                       : predictionCopy.confirmedParamsHint}
                   </p>
                 </div>
@@ -2622,7 +2719,7 @@ export function KalaKritiWorkspace({
                       <div>
                         <div className="flex items-center justify-between text-xs">
                           <label htmlFor="ws-angle" className="font-medium text-ink">
-                            Slope angle (θ)
+                            <ParamLabel english="Slope angle" symbol="θ" hintKey="angle" lang={lang} />
                           </label>
                           <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                         </div>
@@ -2642,7 +2739,7 @@ export function KalaKritiWorkspace({
                       <div>
                         <div className="flex items-center justify-between text-xs">
                           <label htmlFor="ws-mass" className="font-medium text-ink">
-                            Block mass (m)
+                            <ParamLabel english="Block mass" symbol="m" hintKey="mass" lang={lang} />
                           </label>
                           <span className="font-mono font-medium tabular-nums text-primary">{simMass.toFixed(1)} kg</span>
                         </div>
@@ -2668,7 +2765,12 @@ export function KalaKritiWorkspace({
                       <div>
                         <div className="flex items-center justify-between text-xs">
                           <label htmlFor="ws-mu" className="font-medium text-ink">
-                            Kinetic friction (μₖ)
+                            <ParamLabel
+                              english="Kinetic friction"
+                              symbol="μₖ"
+                              hintKey="friction"
+                              lang={lang}
+                            />
                           </label>
                           <span className="font-mono font-medium tabular-nums text-primary">
                             {(simAssumedFrictionless ? 0 : simFriction).toFixed(2)}
@@ -2701,7 +2803,7 @@ export function KalaKritiWorkspace({
                     <div>
                       <div className="flex items-center justify-between text-xs">
                         <label htmlFor="ws-len" className="font-medium text-ink">
-                          String length (L)
+                          <ParamLabel english="String length" symbol="L" hintKey="length" lang={lang} />
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simLength.toFixed(1)} m</span>
                       </div>
@@ -2721,7 +2823,7 @@ export function KalaKritiWorkspace({
                     <div>
                       <div className="flex items-center justify-between text-xs">
                         <label htmlFor="ws-pangle" className="font-medium text-ink">
-                          Release angle (θ₀)
+                          <ParamLabel english="Release angle" symbol="θ₀" hintKey="angle" lang={lang} />
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                       </div>
@@ -2741,7 +2843,7 @@ export function KalaKritiWorkspace({
                     <div>
                       <div className="flex items-center justify-between text-xs">
                         <label htmlFor="ws-pmass" className="font-medium text-ink">
-                          Bob mass (m)
+                          <ParamLabel english="Bob mass" symbol="m" hintKey="mass" lang={lang} />
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simMass.toFixed(1)} kg</span>
                       </div>
@@ -2771,7 +2873,7 @@ export function KalaKritiWorkspace({
                     <div>
                       <div className="flex items-center justify-between text-xs">
                         <label htmlFor="ws-vel" className="font-medium text-ink">
-                          Launch speed (v₀)
+                          <ParamLabel english="Launch speed" symbol="v₀" hintKey="speed" lang={lang} />
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simVelocity} m/s</span>
                       </div>
@@ -2791,7 +2893,7 @@ export function KalaKritiWorkspace({
                     <div>
                       <div className="flex items-center justify-between text-xs">
                         <label htmlFor="ws-proj-angle" className="font-medium text-ink">
-                          Launch angle (θ)
+                          <ParamLabel english="Launch angle" symbol="θ" hintKey="angle" lang={lang} />
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simAngle}°</span>
                       </div>
@@ -2811,7 +2913,7 @@ export function KalaKritiWorkspace({
                     <div>
                       <div className="flex items-center justify-between text-xs">
                         <label htmlFor="ws-height" className="font-medium text-ink">
-                          Release height (h)
+                          <ParamLabel english="Release height" symbol="h" hintKey="height" lang={lang} />
                         </label>
                         <span className="font-mono font-medium tabular-nums text-primary">{simHeight} m</span>
                       </div>
@@ -2953,7 +3055,12 @@ export function KalaKritiWorkspace({
                             <div key={`ws-branch-${idx + 1}`}>
                               <div className="flex items-center justify-between text-xs">
                                 <label htmlFor={sliderId} className="font-medium text-ink">
-                                  {circuitCopy.branchSliderLabel(idx + 1)}
+                                  <ParamLabel
+                                    english={`Branch ${idx + 1} resistance`}
+                                    symbol={branchSymbol(idx + 1)}
+                                    hintKey="resistance"
+                                    lang={lang}
+                                  />
                                 </label>
                                 <span className="font-mono font-medium tabular-nums text-primary">
                                   {val} Ω
@@ -3030,7 +3137,12 @@ export function KalaKritiWorkspace({
                         <div>
                           <div className="flex items-center justify-between text-xs">
                             <label htmlFor="ws-resistance" className="font-medium text-ink">
-                              {circuitCopy.resistanceSliderLabel}
+                              <ParamLabel
+                                english="Total resistance"
+                                symbol="R"
+                                hintKey="resistance"
+                                lang={lang}
+                              />
                             </label>
                             <span className="font-mono font-medium tabular-nums text-primary">{simResistance} Ω</span>
                           </div>
@@ -3093,10 +3205,11 @@ export function KalaKritiWorkspace({
                 )}
 
                 <div className="border-t border-hairline pt-4 text-xs leading-relaxed text-ink-muted">
-                  <p className="font-semibold text-ink">Ready to check your understanding?</p>
+                  <p className="font-semibold text-ink">{wsCopy.readyToCheckTitle}</p>
                   <p className="mt-1">
-                    Click <span className="font-semibold text-ink">Teach It Back</span> to explain in your own words why
-                    the system behaves this way.
+                    {wsCopy.readyToCheckBodyPrefix}{' '}
+                    <span className="font-semibold text-ink">{wsCopy.teachItBackButton}</span>{' '}
+                    {wsCopy.readyToCheckBodySuffix}
                   </p>
                 </div>
               </div>
@@ -3108,14 +3221,14 @@ export function KalaKritiWorkspace({
         {screen === 'teachBack' && confirmedParams && (() => {
           const teachBackPlaceholder =
             activeArchetype === 'inclined_plane'
-              ? 'For example: As the angle increases, the gravity component down the slope (mg sin θ) grows larger while normal force and friction decrease, so the block slides once down-slope gravity beats friction.'
+              ? wsCopy.inclineTeachBackPlaceholder
               : activeArchetype === 'simple_pendulum'
-                ? 'For example: Gravity provides a restoring force along the arc, and the swing period depends on string length L and g rather than bob mass.'
+                ? wsCopy.pendulumTeachBackPlaceholder
                 : activeArchetype === 'electric_circuit'
                   ? isParallelCircuit
                     ? circuitCopy.parallelTeachBackPlaceholder
                     : circuitCopy.teachBackPlaceholder
-                  : 'For example: Horizontal velocity stays constant across the arc while gravity continuously accelerates the object downward, even at the peak.';
+                  : wsCopy.projectileTeachBackPlaceholder;
 
           const effectiveVoiceBlock = !supportedVoiceMimeType ? 'unsupported' : voiceBlockReason;
           const voiceBlockMessage =
@@ -3162,7 +3275,7 @@ export function KalaKritiWorkspace({
                   className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xs text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Back to Simulation</span>
+                  <span>{wsCopy.backToSimulation}</span>
                 </button>
 
                 <button
@@ -3172,7 +3285,7 @@ export function KalaKritiWorkspace({
                   className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
                 >
                   {grading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-                  <span>{grading ? 'Checking understanding…' : 'Submit Explanation'}</span>
+                  <span>{grading ? wsCopy.checkingUnderstanding : wsCopy.submitExplanation}</span>
                 </button>
               </div>
             </div>
@@ -3182,12 +3295,15 @@ export function KalaKritiWorkspace({
             <section className="mx-auto max-w-3xl space-y-6">
               <div>
                 <span className="badge-pill">Step 4 of 5 · Teach It Back</span>
-                <h1 className="type-heading-1 mt-3 text-ink">
-                  Explain what happened in your own words
+                <h1
+                  className={`type-heading-1 mt-3 text-ink ${
+                    lang !== 'en' ? 'leading-[1.22] tracking-[-0.01em]' : ''
+                  }`}
+                >
+                  {wsCopy.step4Heading}
                 </h1>
                 <p className="type-body-sm mt-2.5 leading-relaxed text-ink-secondary">
-                  Write or speak a short explanation in <span className="font-semibold text-ink">{language}</span>.
-                  Grammar and accent are never graded — Gemini checks the physics ideas against your live simulation.
+                  {wsCopy.step4Sub}
                 </p>
               </div>
 
@@ -3203,7 +3319,7 @@ export function KalaKritiWorkspace({
               <div className="feature-card-elevated p-5 sm:p-6">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <label htmlFor="teach-back-input" className="text-xs font-semibold text-ink">
-                    Your explanation ({language})
+                    {wsCopy.yourExplanationLabel} ({LANG_LABELS[lang]})
                   </label>
 
                   <div
@@ -3369,7 +3485,7 @@ export function KalaKritiWorkspace({
                             className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xs text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
                             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Back to Simulation</span>
+                            <span>{wsCopy.backToSimulation}</span>
                           </button>
 
                           <button
@@ -3424,7 +3540,7 @@ export function KalaKritiWorkspace({
                       <span>{voiceCopy.inconclusiveBadge}</span>
                     </span>
                     <span className="text-xs text-ink-muted">
-                      {activeArchetypeLabel} · {language}
+                      {activeArchetypeLabel} · {LANG_LABELS[lang]}
                     </span>
                   </div>
 
@@ -3474,7 +3590,7 @@ export function KalaKritiWorkspace({
                       onClick={handleTryAnotherDiagram}
                       className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      Try another diagram
+                      {wsCopy.tryAnotherDiagram}
                     </button>
                   </div>
                 </div>
@@ -3530,9 +3646,9 @@ export function KalaKritiWorkspace({
               <div className="feature-card-elevated px-6 py-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="type-eyebrow text-ink-muted">Rubric coverage</p>
+                    <p className="type-eyebrow text-ink-muted">{wsCopy.rubricCoverageTitle}</p>
                     <p className="type-heading-2 mt-1 tabular-nums text-ink">
-                      {teachBackResult.rubric_coverage ?? 0} of 3 principles
+                      {wsCopy.principlesCountLabel(teachBackResult.rubric_coverage ?? 0)}
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-canvas-soft px-3 py-1 text-xs font-medium text-ink-secondary">
@@ -3544,7 +3660,7 @@ export function KalaKritiWorkspace({
                       aria-hidden="true"
                     />
                     <span>
-                      {activeArchetypeLabel} · {language}
+                      {activeArchetypeLabel} · {LANG_LABELS[lang]}
                     </span>
                   </span>
                 </div>
@@ -3569,20 +3685,20 @@ export function KalaKritiWorkspace({
                 <article className="feature-card border-t-[3px] border-t-accent-green p-5">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-green px-2.5 py-0.5 text-xs font-semibold text-accent-green">
                     <span className="h-1.5 w-1.5 rounded-full bg-accent-green" aria-hidden="true" />
-                    <span>One thing you got right</span>
+                    <span>{wsCopy.gotRightBadge}</span>
                   </span>
                   <p className="mt-3 text-sm leading-relaxed text-ink">
-                    {teachBackResult.correct_point ?? 'You shared your observation of the physics simulation.'}
+                    {teachBackResult.correct_point ?? wsCopy.gotRightFallback}
                   </p>
                 </article>
 
                 <article className="feature-card border-t-[3px] border-t-accent-orange p-5">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-tint-orange px-2.5 py-0.5 text-xs font-semibold text-accent-orange-deep">
                     <span className="h-1.5 w-1.5 rounded-full bg-accent-orange" aria-hidden="true" />
-                    <span>Biggest misconception</span>
+                    <span>{wsCopy.misconceptionBadge}</span>
                   </span>
                   <p className="mt-3 text-sm leading-relaxed text-ink">
-                    {teachBackResult.misconception ?? 'No major misconception found'}
+                    {teachBackResult.misconception ?? wsCopy.noMisconceptionFallback}
                   </p>
                 </article>
               </div>
@@ -3590,13 +3706,13 @@ export function KalaKritiWorkspace({
               {/* Detailed feedback, principles demonstrated, and follow-up experiment */}
               <div className="feature-card space-y-5 p-5 sm:p-6">
                 <div>
-                  <p className="type-eyebrow text-ink-muted">Feedback</p>
+                  <p className="type-eyebrow text-ink-muted">{wsCopy.feedbackLabel}</p>
                   <p className="mt-1.5 text-sm leading-relaxed text-ink">{teachBackResult.feedback}</p>
                 </div>
 
                 {teachBackResult.principles_met.length > 0 ? (
                   <div className="border-t border-hairline pt-4">
-                    <p className="type-eyebrow text-ink-muted">Principles demonstrated</p>
+                    <p className="type-eyebrow text-ink-muted">{wsCopy.principlesDemonstratedLabel}</p>
                     <ul className="mt-2.5 space-y-2 text-sm text-ink">
                       {teachBackResult.principles_met.map((p) => (
                         <li key={p} className="flex items-start gap-2.5">
@@ -3609,7 +3725,7 @@ export function KalaKritiWorkspace({
                 ) : null}
 
                 <div className="rounded-md border border-hairline bg-canvas-soft p-4">
-                  <p className="type-eyebrow text-primary">Follow-up question</p>
+                  <p className="type-eyebrow text-primary">{wsCopy.followUpQuestionLabel}</p>
                   <p className="mt-1.5 text-sm font-medium leading-relaxed text-ink">
                     {teachBackResult.follow_up_question}
                   </p>
@@ -3625,7 +3741,7 @@ export function KalaKritiWorkspace({
                     className="btn-primary min-h-12 px-6 py-2.5 text-sm shrink-0"
                   >
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    <span>Change a slider &amp; try again</span>
+                    <span>{wsCopy.changeSliderTryAgain}</span>
                   </button>
 
                   <button
@@ -3633,7 +3749,7 @@ export function KalaKritiWorkspace({
                     onClick={handleTryAnotherDiagram}
                     className="inline-flex min-h-11 items-center justify-center rounded-xs text-sm font-medium text-primary hover:underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
-                    Try another diagram
+                    {wsCopy.tryAnotherDiagram}
                   </button>
                 </div>
               </div>
