@@ -186,30 +186,24 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
             ];
 
   return (
-    <section id="sandbox" className="scroll-mt-20 bg-canvas-soft py-20 md:py-28">
-      <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
-        <div className="mb-10 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <span className="badge-pill mb-4">{t.sandboxKicker}</span>
-            <h2
-              className={`type-heading-1 text-ink [text-wrap:balance] ${
-                lang === 'en' ? '' : 'tracking-normal leading-[1.22]'
-              }`}
-            >
-              {t.sandboxTitle}
-            </h2>
-            <p className="type-body-md mt-3 text-ink-secondary">{t.sandboxSub}</p>
-          </div>
-          <div className="inline-flex items-center gap-2 self-start rounded-full border border-hairline bg-surface px-3 py-1.5 font-mono text-xs font-medium text-ink-muted tabular-nums lg:self-end">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-accent-green" aria-hidden="true" />
-            <span>{t.offlineBadge}</span>
-          </div>
+    <section id="sandbox" className="scroll-mt-20 bg-transparent py-20 md:py-28">
+      <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
+        <div className="mb-10">
+          <p className="type-eyebrow mb-2 text-primary">{t.sandboxKicker}</p>
+          <h2
+            className={`type-heading-1 text-ink ${
+              lang === 'en' ? '' : 'tracking-normal leading-[1.22]'
+            }`}
+          >
+            {t.sandboxTitle}
+          </h2>
+          <p className="type-body-md mt-3 text-ink-secondary">{t.sandboxSub}</p>
         </div>
 
         {/* Archetype segmented switcher + toolbar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 md:flex-nowrap">
           <div
-            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface p-1"
+            className="inline-flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface p-1 sm:flex-nowrap"
             role="tablist"
             aria-label="Physics archetypes"
           >
@@ -233,7 +227,7 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <button
               type="button"
               onClick={() => setSketchMode((v) => !v)}
@@ -295,8 +289,8 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
               )}
 
               {/* Playback + formula strip */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline bg-surface px-5 py-3.5">
-                <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline bg-surface px-5 py-3.5 md:flex-nowrap">
+                <div className="flex items-center gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => setIsPlaying((p) => !p)}
@@ -319,15 +313,15 @@ export function SandboxSection({ lang }: Readonly<SandboxSectionProps>) {
                   </button>
                 </div>
 
-                <p className="font-mono text-xs text-ink-muted tabular-nums">{t.archetypes[archetype].formula}</p>
+                <p className="font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap">{t.archetypes[archetype].formula}</p>
               </div>
 
               {/* Tabular live readout strip */}
               <div className="grid grid-cols-2 divide-x divide-y divide-hairline border-t border-hairline bg-canvas-soft sm:grid-cols-4 sm:divide-y-0">
                 {readouts.map((r) => (
                   <div key={r.label} className="px-4 py-3.5">
-                    <p className="text-xs font-medium text-ink-muted">{r.label}</p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink">{r.value}</p>
+                    <p className="text-xs font-medium text-ink-muted whitespace-nowrap">{r.label}</p>
+                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink whitespace-nowrap">{r.value}</p>
                   </div>
                 ))}
               </div>

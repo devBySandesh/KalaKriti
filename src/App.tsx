@@ -3,10 +3,10 @@ import { KalaKritiWorkspace } from './components/KalaKritiWorkspace';
 import { SandboxSection } from './components/SandboxSection';
 import { ArchitectureSection } from './components/landing/ArchitectureSection';
 import { ComparisonSection } from './components/landing/ComparisonSection';
+import { PageFloatingDiagrams } from './components/landing/FloatingDiagrams';
 import { HeroSection } from './components/landing/HeroSection';
 import { LandingFooter } from './components/landing/LandingFooter';
 import { LandingHeader } from './components/landing/LandingHeader';
-import { PilotSection } from './components/landing/PilotSection';
 import { PipelineSection } from './components/landing/PipelineSection';
 import {
   BRAND_NAME,
@@ -62,7 +62,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas-soft text-ink">
+    <div className="relative min-h-screen paper-grid-bg text-ink">
+      <PageFloatingDiagrams />
+
       <LandingHeader
         brandName={BRAND_NAME}
         navLinks={NAV_LINKS}
@@ -70,7 +72,7 @@ export default function App() {
         onOpenWorkspace={openWorkspace}
       />
 
-      <main id="top">
+      <main id="top" className="relative z-10">
         <HeroSection
           lang={lang}
           copy={t}
@@ -79,7 +81,7 @@ export default function App() {
           onOpenWorkspace={openWorkspace}
         />
 
-        <div className="border-t border-hairline bg-canvas-soft">
+        <div className="border-t border-hairline bg-transparent">
           <SandboxSection lang={lang} />
         </div>
 
@@ -92,8 +94,6 @@ export default function App() {
         <ComparisonSection lang={lang} copy={t} />
 
         <ArchitectureSection copy={t} />
-
-        <PilotSection copy={t} />
       </main>
 
       <LandingFooter

@@ -12,8 +12,8 @@ export function LandingFooter({
   navLinks,
 }: Readonly<LandingFooterProps>) {
   return (
-    <footer className="border-t border-hairline bg-canvas-soft py-14">
-      <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-8 px-6 sm:flex-row sm:items-center sm:px-8">
+    <footer className="relative z-10 border-t border-hairline bg-surface/85 py-12 backdrop-blur-xs">
+      <div className="flex w-full flex-col items-start justify-between gap-8 px-5 sm:flex-row sm:items-center sm:px-8 lg:px-10 xl:px-12">
         <div>
           <a
             href="#top"
@@ -45,14 +45,14 @@ export function LandingFooter({
         </div>
 
         <nav
-          className="flex flex-wrap items-center gap-x-7 gap-y-3 text-sm font-medium text-ink-secondary"
+          className="flex flex-wrap items-center gap-x-7 gap-y-3 text-sm font-medium text-ink-secondary sm:flex-nowrap"
           aria-label="Footer"
         >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="rounded-xs transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+              className="rounded-xs whitespace-nowrap transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >
               {link.label}
             </a>

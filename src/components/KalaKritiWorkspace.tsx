@@ -1249,7 +1249,7 @@ export function KalaKritiWorkspace({
             ];
 
   return (
-    <div className="min-h-screen bg-canvas-soft text-ink">
+    <div className="min-h-screen paper-grid-bg text-ink">
       {/* Top Bar Contract: 3 clean zones (Notion nav-bar) */}
       <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-8">
@@ -1446,17 +1446,8 @@ export function KalaKritiWorkspace({
               </div>
 
               {/* Right 5-step session loop summary */}
-<<<<<<< HEAD
-              <div className="rounded-xl border border-rule bg-paper-card p-6 lg:col-span-5">
-                <p className="font-mono text-xs font-medium text-vector">How your session works · 5 quick steps</p>
-                <ol className="mt-4 space-y-3 text-sm leading-relaxed text-ink-soft">
-                  <li>
-                    <span className="font-semibold text-ink">1. Read:</span> KalaKriti reads mechanics values (angles,
-                    mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
-                    without inventing missing numbers.
-=======
               <div className="feature-card p-6 lg:col-span-5">
-                <p className="type-eyebrow text-ink-muted">Session loop · 2 AI calls total</p>
+                <p className="type-eyebrow text-ink-muted">How your session works · 5 quick steps</p>
                 <ol className="mt-4 space-y-3.5 text-sm leading-relaxed text-ink-secondary">
                   <li className="flex items-start gap-3">
                     <span
@@ -1464,11 +1455,10 @@ export function KalaKritiWorkspace({
                       aria-hidden="true"
                     />
                     <span>
-                      <span className="font-semibold text-ink">1. Extract:</span> Gemini reads mechanics values (angles,
+                      <span className="font-semibold text-ink">1. Read:</span> KalaKriti reads mechanics values (angles,
                       mass, length, velocity, friction) and electric circuit values (voltage, resistance, switch state)
                       without inventing missing numbers.
                     </span>
->>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
                   </li>
                   <li className="flex items-start gap-3">
                     <span
@@ -1480,21 +1470,15 @@ export function KalaKritiWorkspace({
                       choose “Assume frictionless”.
                     </span>
                   </li>
-<<<<<<< HEAD
-                  <li>
-                    <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction, then
-                    press play to see the physics react live.
-=======
                   <li className="flex items-start gap-3">
                     <span
                       className={`mt-1.5 h-2.5 w-2.5 rounded-full shrink-0 ${SESSION_LOOP_DOT_COLORS[2]}`}
                       aria-hidden="true"
                     />
                     <span>
-                      <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction before
-                      running live Matter.js physics (0 AI calls).
+                      <span className="font-semibold text-ink">3. Predict &amp; Simulate:</span> Make a prediction, then
+                      press play to see the physics react live.
                     </span>
->>>>>>> 478f9d3 (UI Refresh and Circuits Improvement)
                   </li>
                   <li className="flex items-start gap-3">
                     <span

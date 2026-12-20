@@ -29,19 +29,17 @@ export function ArchitectureSection({ copy }: Readonly<ArchitectureSectionProps>
   return (
     <section
       id="architecture"
-      className="scroll-mt-20 border-t border-hairline bg-canvas-soft py-20 md:py-28"
+      className="scroll-mt-20 border-t border-hairline bg-transparent py-20 md:py-28"
     >
-      <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
-        <div className="max-w-3xl">
-          <span className="badge-pill inline-flex items-center rounded-full border border-hairline bg-surface px-3 py-1 type-eyebrow text-primary">
-            {copy.archKicker}
-          </span>
-          <h2 className="mt-4 type-heading-1 text-ink [text-wrap:balance]">
+      <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
+        <div>
+          <p className="type-eyebrow text-primary">{copy.archKicker}</p>
+          <h2 className="mt-2.5 type-heading-1 text-ink">
             {copy.archTitle}
           </h2>
         </div>
 
-        <div className="mt-12 grid gap-6 lg:grid-cols-12">
+        <div className="mt-10 grid gap-6 lg:grid-cols-12">
           <div className="feature-card grid overflow-hidden rounded-lg border border-hairline bg-surface sm:grid-cols-2 lg:col-span-8">
             {ARCHITECTURE_SPECS.map((spec, index) => (
               <div key={spec.num} className={`p-6 ${CELL_BORDER_CLASSES[index] ?? ''}`}>
@@ -73,10 +71,10 @@ export function ArchitectureSection({ copy }: Readonly<ArchitectureSectionProps>
               <ol className="mt-4 space-y-3 text-sm leading-snug text-ink-secondary">
                 {LIVE_DEMO_WALKTHROUGH.steps.map((step) => (
                   <li key={step.step} className="flex items-start gap-3">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary-tint font-mono text-[11px] font-semibold text-primary tabular-nums shrink-0">
+                    <span className="pt-0.5 font-mono text-xs font-semibold text-primary tabular-nums shrink-0">
                       {step.step}
                     </span>
-                    <span className="pt-0.5">{step.text}</span>
+                    <span>{step.text}</span>
                   </li>
                 ))}
               </ol>
@@ -87,15 +85,17 @@ export function ArchitectureSection({ copy }: Readonly<ArchitectureSectionProps>
           </div>
         </div>
 
-        <div className="mt-8 grid gap-6 border-t border-hairline pt-6 text-sm leading-relaxed text-ink-secondary md:grid-cols-2">
-          <p>
+        <div className="mt-8 grid gap-6 border-t border-hairline pt-6 text-sm leading-relaxed text-ink-secondary lg:grid-cols-12 lg:items-center">
+          <p className="lg:col-span-5">
             <span className="font-semibold text-ink">{ARCHITECTURE_SCOPE_NOTES.boundaryLead}</span>{' '}
             {ARCHITECTURE_SCOPE_NOTES.boundaryBody}
           </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="font-semibold text-ink">{ARCHITECTURE_SCOPE_NOTES.verifiedLead}</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:col-span-7 lg:justify-end xl:flex-nowrap">
+            <span className="font-semibold text-ink whitespace-nowrap shrink-0">
+              {ARCHITECTURE_SCOPE_NOTES.verifiedLead}
+            </span>
             {ARCHITECTURE_SCOPE_NOTES.verifiedItems.map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-1.5">
+              <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                 <CheckCircle2
                   className="h-4 w-4 shrink-0 text-accent-green"
                   strokeWidth={2}

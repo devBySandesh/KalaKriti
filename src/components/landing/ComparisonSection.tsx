@@ -19,19 +19,17 @@ export function ComparisonSection({ lang, copy }: Readonly<ComparisonSectionProp
   return (
     <section
       id="compare"
-      className="scroll-mt-20 border-t border-hairline bg-canvas-soft py-20 md:py-28"
+      className="scroll-mt-20 border-t border-hairline bg-transparent py-20 md:py-28"
     >
-      <div className="mx-auto max-w-[1200px] px-6 sm:px-8">
-        <div className="max-w-2xl">
-          <span className="badge-pill inline-flex items-center rounded-full border border-hairline bg-surface px-3 py-1 type-eyebrow text-primary">
-            {copy.compareKicker}
-          </span>
-          <h2 className="mt-4 type-heading-1 text-ink [text-wrap:balance]">
+      <div className="w-full px-5 sm:px-8 lg:px-10 xl:px-12">
+        <div>
+          <p className="type-eyebrow text-primary">{copy.compareKicker}</p>
+          <h2 className="mt-2.5 type-heading-1 text-ink">
             {copy.compareTitle}
           </h2>
         </div>
 
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
+        <div className="mt-10 grid gap-6 md:grid-cols-3">
           {copy.compareItems.map((item, index) => (
             <div
               key={item.name}
@@ -41,7 +39,7 @@ export function ComparisonSection({ lang, copy }: Readonly<ComparisonSectionProp
                   : ''
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 whitespace-nowrap">
                 <p
                   className={`font-mono text-xs tabular-nums ${
                     item.highlight ? 'font-semibold text-primary' : 'text-ink-muted'
@@ -50,7 +48,7 @@ export function ComparisonSection({ lang, copy }: Readonly<ComparisonSectionProp
                   {metaLabels[index] ?? `0${index + 1}`}
                 </p>
                 {item.highlight && (
-                  <span className="badge-pill inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary-tint px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  <span className="font-mono text-xs font-semibold text-primary">
                     {RECOMMENDED_LABEL[lang]}
                   </span>
                 )}

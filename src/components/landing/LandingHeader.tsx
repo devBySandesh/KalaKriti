@@ -30,7 +30,7 @@ export function LandingHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-6 sm:px-8">
+      <div className="flex h-16 w-full items-center justify-between gap-6 px-5 sm:px-8 lg:px-10 xl:px-12">
         <a
           href="#top"
           className="inline-flex items-center gap-2.5 rounded-xs text-[17px] font-bold tracking-[-0.025em] text-ink whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
