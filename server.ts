@@ -224,14 +224,14 @@ async function createSchemaTeachBackInteraction(
         }
       );
     } catch (err) {
-      if (!isRateLimitError(err) || controller.signal.aborted) {
+      if (controller.signal.aborted) {
         throw err;
       }
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 1000) {
         throw err;
       }
-      console.warn('[Gemini] gemini-4-hydrogen rate-limited, falling back to gemini-3.5-flash-lite');
+      console.warn('[Gemini] gemini-4-hydrogen failed, falling back to gemini-3.5-flash-lite');
       return await ai.interactions.create(
         {
           model: 'gemini-3.5-flash-lite',
@@ -271,10 +271,7 @@ async function createJsonInteractionWithFallback(
       store: false,
     });
   } catch (err) {
-    if (!isRateLimitError(err)) {
-      throw err;
-    }
-    console.warn('[Gemini] gemini-4-hydrogen rate-limited, falling back to gemini-3.5-flash-lite');
+    console.warn('[Gemini] gemini-4-hydrogen failed, falling back to gemini-3.5-flash-lite');
     return await ai.interactions.create({
       model: 'gemini-3.5-flash-lite',
       input,

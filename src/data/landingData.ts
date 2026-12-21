@@ -95,7 +95,7 @@ export const ARCHITECTURE_SPECS: readonly ArchitectureSpecItem[] = [
     num: '01',
     title: 'Built with',
     items: [
-      'gemini-4-hydrogen via Gemini API (fallback: gemini-3.5-flash-lite)',
+      'gemini-4-hydrogen via Gemini API (automatic fallback: gemini-3.5-flash-lite)',
       'React, Vite, TypeScript, Matter.js, and SVG',
       'Node and Express on Google Cloud Run',
     ],
