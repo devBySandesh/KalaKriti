@@ -311,13 +311,12 @@ function getTeachBackLanguageInstruction(language: LanguageOption): string {
   ].join('\n');
 }
 
-async function startServer() {
-  const app = express();
-  app.use(express.json({ limit: '10mb' }));
+export const app = express();
+app.use(express.json({ limit: '10mb' }));
 
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true });
-  });
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ ok: true });
+});
 
   app.post('/api/extract', async (req: Request, res: Response) => {
     const ai = getGeminiClient();
@@ -905,6 +904,9 @@ Return strict JSON matching the schema only.`;
     }
   });
 
+export default app;
+
+async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -934,7 +936,9 @@ Return strict JSON matching the schema only.`;
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
