@@ -1,4 +1,4 @@
-# KalaKriti
+# KalaKritii
 
 ### Draw it. Predict it. Watch physics grade you.
 
@@ -6,16 +6,16 @@
 
 Physics usually starts as a rough sketch in a notebook. Students copy the diagram, memorise the formula, and never actually see what happens.
 
-KalaKriti turns that sketch into the lesson. Upload a hand-drawn physics diagram, verify the values it reads, predict what will happen, watch the simulation run, and then teach the concept back in your own words.
+KalaKritii turns that sketch into the lesson. Upload a hand-drawn physics diagram, verify the values it reads, predict what will happen, watch the simulation run, and then teach the concept back in your own words.
 
 ## How it works
 
 1. **Draw** a physics diagram on paper, or pick a built-in sample.
 2. **Upload** a photo or image of your diagram.
-3. **Verify** the values KalaKriti reads from your sketch. You can correct anything before moving ahead.
+3. **Verify** the values KalaKritii reads from your sketch. You can correct anything before moving ahead.
 4. **Predict** the outcome before the simulation starts. No spoilers, the readouts stay hidden until you commit to an answer.
 5. **Explore** the live simulation. Change values with sliders, open and close switches, and watch every readout update.
-6. **Teach it back** by typing or speaking. KalaKriti checks your explanation, points out misconceptions if it finds any, and asks one follow-up question you can answer to fix your thinking.
+6. **Teach it back** by typing or speaking. KalaKritii checks your explanation, points out misconceptions if it finds any, and asks one follow-up question you can answer to fix your thinking.
 
 ## What you can try
 
@@ -26,11 +26,11 @@ KalaKriti turns that sketch into the lesson. Upload a hand-drawn physics diagram
 
 ## Built for real student sketches
 
-Real notebook diagrams are messy, so KalaKriti is designed around that:
+Real notebook diagrams are messy, so KalaKritii is designed around that:
 
 - Crossed-out values are ignored in favour of the corrected value.
-- If a value is missing from your sketch, it stays missing. KalaKriti will ask you to enter it instead of quietly inventing a number.
-- If a diagram is not supported yet, KalaKriti says so clearly instead of guessing.
+- If a value is missing from your sketch, it stays missing. KalaKritii will ask you to enter it instead of quietly inventing a number.
+- If a diagram is not supported yet, KalaKritii says so clearly instead of guessing.
 - Teach-back works in English, Hindi and Marathi, mixed with English physics terms, the way students actually speak in class.
 - A correct explanation gets no fake criticism. A wrong one gets the exact misconception named, like believing current gets used up as it passes through resistors.
 
@@ -42,11 +42,11 @@ Predicting first forces you to commit to an idea, so the result actually teaches
 
 ## A quick example
 
-Upload a messy parallel circuit with a crossed-out 9 V, a corrected 12 V, and one missing resistance. KalaKriti reads 12 V, refuses to invent the missing value, and waits for you to enter it. Predict whether branch currents stay the same, close the switch, and watch each branch carry its own current while the total adds up. Then explain why, and get checked on it.
+Upload a messy parallel circuit with a crossed-out 9 V, a corrected 12 V, and one missing resistance. KalaKritii reads 12 V, refuses to invent the missing value, and waits for you to enter it. Predict whether branch currents stay the same, close the switch, and watch each branch carry its own current while the total adds up. Then explain why, and get checked on it.
 
 ## Privacy
 
-Your uploaded diagram and voice teach-back are sent to Google Gemini for reading and assessment. They are not stored by KalaKriti. Please avoid uploading images containing personal information.
+Your uploaded diagram and voice teach-back are sent to Google Gemini for reading and assessment. They are not stored by KalaKritii. Please avoid uploading images containing personal information.
 
 ## Built with
 
