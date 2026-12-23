@@ -106,6 +106,9 @@ interface KalaKritiWorkspaceProps {
   onBackToLanding: () => void;
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+const MAX_IMAGE_PAYLOAD_BYTES = 5_000_000;
+
 const LANG_TO_OPTION: Record<Lang, LanguageOption> = {
   en: 'English',
   hi: 'Hindi',
@@ -537,7 +540,10 @@ export function KalaKritiWorkspace({
     resetFollowUpState();
     resetPredictionState();
     try {
-      const response = await fetch('/api/extract', {
+      if (dataUrl.length > MAX_IMAGE_PAYLOAD_BYTES) {
+        throw new Error('Image is too large to upload (must stay under 5 MB). Please choose a smaller image.');
+      }
+      const response = await fetch(`${API_BASE_URL}/api/extract`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -861,7 +867,7 @@ export function KalaKritiWorkspace({
 
     try {
       const audioBase64 = await blobToBase64(blob, wsCopy.readAudioError);
-      const response = await fetch('/api/teach-back', {
+      const response = await fetch(`${API_BASE_URL}/api/teach-back`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1017,7 +1023,7 @@ export function KalaKritiWorkspace({
     setGradeError('');
 
     try {
-      const response = await fetch('/api/teach-back', {
+      const response = await fetch(`${API_BASE_URL}/api/teach-back`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1070,7 +1076,7 @@ export function KalaKritiWorkspace({
     setFollowUpTextError('');
 
     try {
-      const response = await fetch('/api/teach-back', {
+      const response = await fetch(`${API_BASE_URL}/api/teach-back`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1157,7 +1163,7 @@ export function KalaKritiWorkspace({
       const audioBase64 = await blobToBase64(blob, wsCopy.readAudioError);
       if (followUpRequestIdRef.current !== reqId) return;
 
-      const response = await fetch('/api/teach-back', {
+      const response = await fetch(`${API_BASE_URL}/api/teach-back`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
